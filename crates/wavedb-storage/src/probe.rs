@@ -27,6 +27,10 @@
 //! context, decompression, wire body and map. The record cache's `heads`
 //! are `head:live_n/live_KiB:dead_n/dead_KiB` — what its log spends its
 //! bytes on, superseded copies included.
+//!
+//! A `memory` line follows each bench phase's `reads` line, and ends every
+//! upload: the process heap beside what the store accounts for
+//! ([`crate::probe_memory`]).
 
 use std::collections::BTreeMap;
 use std::fmt::Write as _;
@@ -111,7 +115,7 @@ fn page(
 
 /// Append `line` where [`DESTINATION`] says. A probe that cannot write
 /// drops the line: it never fails the round it watches.
-fn emit(line: &str) {
+pub fn emit(line: &str) {
     match std::env::var_os(DESTINATION) {
         Some(path) => {
             let file = std::fs::OpenOptions::new()

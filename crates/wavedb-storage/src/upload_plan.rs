@@ -28,7 +28,7 @@ use crate::plan::{PlannedPage, image_of};
 use crate::record_cache::Records;
 use crate::shape::weight;
 use crate::shape::{Rules, Shaped, shape};
-use crate::upload::{IN_FLIGHT, UPLOAD_INPUT_BLOCKS};
+use crate::upload::{IN_FLIGHT, UPLOAD_INPUT_BLOCKS, UPLOAD_READ_BLOCKS};
 
 /// Blocks a remote page should hold (128 KiB): a target, as on disk — a
 /// page over it is cut in the upload that rewrites it.
@@ -112,12 +112,14 @@ impl PageStore {
     pub(crate) fn take_flagged(
         &self,
     ) -> StorageResult<(Vec<SlotUpload>, bool)> {
-        let (mut taken, mut cut) = (0, true);
+        let (mut taken, mut reading, mut cut) = (0, 0, true);
         let mut moving = crate::remote_compact::MOVE_BLOCKS;
         let mut work = Vec::new();
         for (idx, slot) in self.types.iter().enumerate() {
             let moved = self.moves_of(idx, &mut moving);
             let mut flagged = Vec::new();
+            let remote = slot.remote_directory().borrow();
+            let mut met = BTreeSet::new();
             if let Some(disk) = slot.directory().borrow().as_ref() {
                 for (at, page) in disk.entries_all() {
                     let flags = page.map_or_else(
@@ -134,6 +136,23 @@ impl PageStore {
                     let (lo, hi) = coverage(disk, at).ok_or(
                         StorageError::Corrupt("a flagged entry without a key"),
                     )?;
+                    // The remote pages it meets are read whole, decoded and
+                    // rebuilt: the bound is on those, not only on the disk
+                    // pages, since a few scattered ones meet many.
+                    let runs = remote.as_ref().map_or_else(Vec::new, |r| {
+                        entries_between(r, &lo, hi.as_deref())
+                            .into_iter()
+                            .filter_map(|(_, p)| p.map(run_of))
+                            .filter(|run| !met.contains(run))
+                            .collect()
+                    });
+                    let wants: u64 = runs.iter().map(|run| run.count).sum();
+                    if reading > 0 && reading + wants > UPLOAD_READ_BLOCKS {
+                        cut = false;
+                        continue;
+                    }
+                    reading += wants;
+                    met.extend(runs);
                     let records = match page {
                         Some(page) => clip(
                             read_page(
@@ -159,7 +178,7 @@ impl PageStore {
             if flagged.is_empty() && moved.is_empty() {
                 continue;
             }
-            let remote = slot.remote_directory().borrow().clone();
+            let remote = (*remote).clone();
             work.push(SlotUpload {
                 idx,
                 flagged,

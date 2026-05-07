@@ -121,6 +121,7 @@ impl PageStore {
     #[cfg(feature = "probe")]
     pub fn probe_mark(&self, phase: &str) {
         crate::probe::mark(phase, || self.probe_census());
+        self.probe_memory(phase);
     }
 
     /// Finish a read [`read_now`](Self::read_now) began: at the object store

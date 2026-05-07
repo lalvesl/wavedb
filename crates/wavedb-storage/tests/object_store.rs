@@ -15,7 +15,8 @@
 mod common;
 
 use common::{
-    Fixture, RECORDS, SH, SLOT, assert_uploaded, fill, id, record, upload_all,
+    Fixture, RECORDS, SH, SLOT, assert_uploaded, big, big_id, fill, id, record,
+    upload_all,
 };
 use wavedb_core::{Store, Write};
 use wavedb_platform::carrier::block_on;
@@ -183,4 +184,50 @@ fn the_mode_is_fixed_at_creation() {
         block_on(disk_only.upload()),
         Err(StorageError::NotObjectBacked)
     ));
+}
+
+/// Scattered rewrites meet many remote pages, and an upload holds those
+/// decoded and rebuilt: it reads at most `UPLOAD_READ_BLOCKS` of them and
+/// leaves the rest flagged for the next, so its RAM follows the bound and
+/// not the number of disk pages it took. What it left goes up in the
+/// turns after, and a reopen in between loses none of it.
+#[test]
+fn an_upload_reads_a_bounded_share_of_the_object_store() {
+    const KEYS: u64 = 400;
+    fn put(s: &PageStore, keys: impl Iterator<Item = u64>, v: u64) {
+        block_on(async {
+            for k in keys {
+                s.apply(&[Write::Put(big_id(k), big(k, v))]).await.unwrap();
+            }
+        });
+        s.drain().unwrap();
+    }
+    let fx = Fixture::new();
+    {
+        let s = fx.open();
+        put(&s, 0..KEYS, 0);
+        upload_all(&s);
+        // One in five, spread over the whole range: every remote page.
+        put(&s, (0..KEYS).filter(|k| k % 5 == 0), 1);
+        let flagged = s.pending_upload_bytes();
+        let first = block_on(s.upload()).unwrap();
+        assert!(first.pages > 0, "{first:?}");
+        let left = s.pending_upload_bytes();
+        assert!(left > 0 && left < flagged, "{left} of {flagged} bytes left");
+        assert!(
+            s.unuploaded_for().is_some(),
+            "a take that left some is no cut"
+        );
+    }
+    // The reopen finds the flags the first upload did not clear.
+    let s = fx.open();
+    assert!(s.pending_upload_bytes() > 0);
+    upload_all(&s);
+    block_on(async {
+        for k in (0..KEYS).step_by(5) {
+            let want = big(k, u64::from(k % 5 == 0));
+            let got = s.read_uploaded(SH, big_id(k)).await.unwrap();
+            assert_eq!(got, Some(want), "record {k} in the object store");
+        }
+    });
 }

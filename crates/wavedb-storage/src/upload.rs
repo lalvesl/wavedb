@@ -5,7 +5,8 @@
 //! 1. **Settle, then take** — with no await between: every committed batch
 //!    goes into the pages, then the flagged pages are taken, up to
 //!    [`UPLOAD_INPUT_BLOCKS`] — each the whole truth about its disk bucket,
-//!    removals included. A take that leaves nothing flagged behind is a
+//!    removals included — and at [`UPLOAD_READ_BLOCKS`] of remote pages
+//!    met. A take that leaves nothing flagged behind is a
 //!    **cut** (`Header::end_of_batch`): with the uploads before it, it holds
 //!    every batch up to here and no batch in part, and only a cut is ever
 //!    recovered (`crate::recover`).
@@ -41,6 +42,14 @@ use crate::upload_plan::SlotUpload;
 /// Blocks of flagged disk pages one upload takes (8 MiB) — a pacing bound,
 /// so the files it builds stay a few, and a backlog drains over several.
 pub const UPLOAD_INPUT_BLOCKS: u64 = 2048;
+
+/// Blocks of remote pages one upload reads (4 MiB) — the other half of the
+/// pacing: those pages are held decoded, copied into the records to rebuild
+/// and rebuilt, so what an upload costs in RAM follows them, not the disk
+/// pages it takes. A few scattered disk pages meet many remote ones; a take
+/// that would pass this stops short and leaves them flagged for the next
+/// upload (one flagged page always goes, whatever it meets).
+pub const UPLOAD_READ_BLOCKS: u64 = 1024;
 
 /// Object-store requests one upload keeps in flight.
 pub const IN_FLIGHT: usize = 32;
@@ -112,6 +121,8 @@ impl PageStore {
         };
         let moved = work.iter().map(|w| w.moved.len()).sum();
         let shipped = self.ship(work, cut).await;
+        #[cfg(feature = "probe")]
+        self.probe_memory("upload");
         let whole = matches!(shipped, Ok((_, true)));
         if !whole && let Some(at) = carried {
             object.oldest_write.set(Some(at));
