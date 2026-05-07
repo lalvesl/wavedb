@@ -54,6 +54,10 @@ scripts/registry_size.sh   # per-struct wasm cost of the exposure match
 # `reads` line per 20 000 typed reads and per bench phase (record- and
 # page-cache hits, page read and decode time by part, what the record
 # cache's log holds live and dead)
+# a `memory` line per bench phase and per upload (the process heap — live,
+# peak since the last line, allocations, from a counting allocator — beside
+# what the store accounts for: caches, page indexes, heat stamps, pages
+# not yet uploaded)
 # (wavedb-storage `probe` feature; a probe build records no bench rows)
 WAVEDB_PROBE=/tmp/probe.log cargo test -p wavedb-storage --features probe --test durability
 (cd benches && cargo build --release --features probe --bins && \

@@ -52,6 +52,9 @@ mod partial;
 mod plan;
 #[cfg(feature = "probe")]
 mod probe;
+#[cfg(feature = "probe")]
+#[allow(unsafe_code)] // the counting allocator
+mod probe_memory;
 mod read_through;
 mod reader;
 mod record_cache;

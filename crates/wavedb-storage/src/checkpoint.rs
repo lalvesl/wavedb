@@ -305,6 +305,11 @@ impl PageStore {
                 // budget pushes it out — the run itself once no entry names
                 // it.
                 self.release(run, hash);
+                // Its stamp goes with it: the stamps stay as many as the pages
+                // the indexes name, not as the pages ever written.
+                if let Some(object) = &self.object {
+                    object.heat.borrow_mut().forget(plan.idx, run.start);
+                }
             }
         }
         if flags.is_some() {

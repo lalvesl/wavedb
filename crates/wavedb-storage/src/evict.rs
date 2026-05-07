@@ -70,6 +70,12 @@ impl Heat {
     pub fn forget(&mut self, idx: usize, start: u64) {
         self.stamps.remove(&(idx, start));
     }
+
+    /// Pages stamped (the probe's `memory` line).
+    #[cfg(feature = "probe")]
+    pub fn len(&self) -> usize {
+        self.stamps.len()
+    }
 }
 
 impl PageStore {
