@@ -217,7 +217,7 @@ pub struct EntryRecord {
 
 ### 7. What a durable round writes, page by page (under discussion)
 
-Opened 2026-11-25, to be settled before it is built. §6 still writes the
+Opened 2026-11-25, to be settled before it is built. [RFC 0087] (2026-11-27) proposes writes as deltas beside the entry's page instead, which would replace rules 2 and 3 below. §6 still writes the
 recency's tail page whole and the unset's span as it is cut today; this
 section is what would make a durable round one block whatever it
 touches.
@@ -342,3 +342,4 @@ every run is compressed.
 [RFC 0079]: 0079-headers-sized-to-their-change-WIP.md
 [RFC 0081]: 0081-commit-blocks-slices-and-the-cleaner-PLANNED.md
 [RFC 0082]: 0082-the-page-index-as-a-tree-of-bit-windows-WIP.md
+[RFC 0087]: 0087-one-ordered-structure-writes-as-deltas-PLANNED.md
