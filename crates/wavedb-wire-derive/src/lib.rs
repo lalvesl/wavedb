@@ -11,6 +11,10 @@
 //! [`WaveWire`]: https://docs.rs/wavedb-wire
 //! [`wavedb-wire`]: https://docs.rs/wavedb-wire
 
+// No unsafe code in the workspace: the one exception is the storage
+// probe's counting allocator, built only under its `probe` feature.
+#![forbid(unsafe_code)]
+
 use proc_macro::TokenStream;
 use quote::quote;
 use syn::parse_macro_input;

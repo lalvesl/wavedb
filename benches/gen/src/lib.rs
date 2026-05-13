@@ -10,6 +10,10 @@
 //! re-exports it, so the harness reads the same schema the seeds were filled
 //! from — the STRUCT_HASHes cannot drift apart.
 
+// No unsafe code in the workspace: the one exception is the storage
+// probe's counting allocator, built only under its `probe` feature.
+#![forbid(unsafe_code)]
+
 // Bench-scale arithmetic: row counts and byte totals are far inside the
 // ranges these lints guard.
 #![allow(

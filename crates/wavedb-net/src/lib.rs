@@ -43,6 +43,9 @@
 //! the gates + `Exposure::execute`, encoding the `Response`) lives in
 //! `wavedb-quick-node`, which owns the storage engine the node dispatches to.
 
+// No unsafe code in the workspace: the one exception is the storage
+// probe's counting allocator, built only under its `probe` feature.
+#![forbid(unsafe_code)]
 // Browser-side transport futures hold `JsValue`s (never `Send`); the native
 // path runs current-thread. Established stance across the workspace.
 #![allow(clippy::future_not_send)]

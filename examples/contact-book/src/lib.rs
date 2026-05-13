@@ -14,6 +14,9 @@
 //! the `#[server]` bodies never reach the wasm artifact — see the features
 //! table in `Cargo.toml` and the todo-app schema for the full story).
 
+// No unsafe code in the workspace: the one exception is the storage
+// probe's counting allocator, built only under its `probe` feature.
+#![forbid(unsafe_code)]
 // The typed handle futures hold `&Db` across awaits — non-Send by design
 // (current-thread model), the workspace stance.
 #![allow(clippy::future_not_send)]

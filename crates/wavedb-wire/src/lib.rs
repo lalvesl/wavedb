@@ -23,6 +23,9 @@
 //! - **Unit** (each `Vec` element): the value is self-contained
 //!   `[stack][heap]` back-to-back inside the parent's heap region.
 
+// No unsafe code in the workspace: the one exception is the storage
+// probe's counting allocator, built only under its `probe` feature.
+#![forbid(unsafe_code)]
 // Pedantic/nursery lints that fight terse, byte-precise (de)serialization code.
 #![allow(
     clippy::cast_possible_truncation,

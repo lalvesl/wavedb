@@ -18,6 +18,10 @@
 //!
 //! Unions are rejected.
 
+// No unsafe code in the workspace: the one exception is the storage
+// probe's counting allocator, built only under its `probe` feature.
+#![forbid(unsafe_code)]
+
 use proc_macro2::{Ident, TokenStream};
 use quote::{format_ident, quote};
 use syn::{Data, DataStruct, DeriveInput, Fields, spanned::Spanned};

@@ -4,6 +4,9 @@
 //!
 //! See `crates/wavedb-core/README.md` for the design.
 
+// No unsafe code in the workspace: the one exception is the storage
+// probe's counting allocator, built only under its `probe` feature.
+#![forbid(unsafe_code)]
 // Pedantic/nursery lints that fight terse, byte-precise (de)serialization code.
 #![allow(
     clippy::cast_possible_truncation,

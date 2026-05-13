@@ -14,6 +14,10 @@
 //! heterogeneous). All are Unique — a NonUnique adds its generated
 //! Pivot/Chain machinery on top, which is schema code, not registry cost.
 
+// No unsafe code in the workspace: the one exception is the storage
+// probe's counting allocator, built only under its `probe` feature.
+#![forbid(unsafe_code)]
+
 use wavedb::prelude::*;
 
 /// Define one measured struct per `name : extra-field-type` pair.

@@ -14,6 +14,10 @@
 //! WaveDB seed genuinely takes a while to build. That is the same missing group
 //! commit the benchmark exists to measure, met from the other side.
 
+// No unsafe code in the workspace: the one exception is the storage
+// probe's counting allocator, built only under its `probe` feature.
+#![forbid(unsafe_code)]
+
 use std::path::PathBuf;
 use std::process::ExitCode;
 
