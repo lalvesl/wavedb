@@ -24,6 +24,9 @@
 //! under "Private helpers" below — carry `#[cfg(feature = "server-side")]`
 //! by hand: that is the schema author's half of the no-leak contract.
 
+// No unsafe code in the workspace: the one exception is the storage
+// probe's counting allocator, built only under its `probe` feature.
+#![forbid(unsafe_code)]
 // The DbHandle-generic helpers hold `&D` across awaits: their futures are
 // only `Send` when the context is — the workspace stance on every
 // Store-generic seam.

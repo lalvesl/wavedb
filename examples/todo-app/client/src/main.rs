@@ -3,6 +3,9 @@
 //! functions. Every call here is a `#[server]` stub; no struct is
 //! wire-addressable.
 
+// No unsafe code in the workspace: the one exception is the storage
+// probe's counting allocator, built only under its `probe` feature.
+#![forbid(unsafe_code)]
 // The client's local cache is the engine, used from one thread: its futures
 // are not `Send`, and nothing here needs them to be.
 #![allow(clippy::future_not_send)]
