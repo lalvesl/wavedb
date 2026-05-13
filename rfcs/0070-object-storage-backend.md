@@ -169,6 +169,14 @@ fill one or more files:
    carry no flag.
 2. **The remote pages that change** are those that can share records with a
    flagged disk bucket (§2's congruence).
+   An upload holds them decoded, copied and rebuilt, so it takes flagged
+   pages only while the remote pages they meet stay within 4 MiB
+   (`UPLOAD_READ_BLOCKS`), as well as within the 8 MiB input bound: a few
+   scattered disk pages meet many remote ones, and an 8 MiB input of
+   random updates once met the whole database (measured: the
+   `wavedb/object durable micro` row, killed at the 500 MB cage). One
+   flagged page always goes. The rest wait for the next upload, a take
+   that leaves any behind being no cut.
 3. **Each new remote page** is the old one minus every record whose disk
    bucket is flagged, plus the flagged pages' records that route to it. A
    record removed from a disk page therefore leaves the remote page too.
@@ -390,7 +398,7 @@ Built in phase 6 (`object_mode.rs`, `backing.rs`):
   leaves nothing flagged behind, the upload is a **cut**
   (`FileHeader::cut`), and with the uploads before it holds every batch up
   to that point and no batch in part. Recovery takes the newest whole cut.
-  An upload of part of a backlog — the 8 MiB input bound leaving pages
+  An upload of part of a backlog — the input or read bound leaving pages
   behind — is never recovered on its own: a batch's writes to two buckets
   could otherwise come back one without the other. (This held for phase 5's
   disaster recovery too, which took any whole upload; the cut fixes both.)
