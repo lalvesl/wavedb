@@ -47,6 +47,28 @@ pub enum Error {
     /// [`Write::Expect`]: crate::Write::Expect
     #[error("write conflict at {0:?}")]
     Conflict(Id),
+    /// A batch's asserting lane write — [`Write::SetNew`] or
+    /// [`Write::UnsetPresent`] — found its key in the other state: a "new"
+    /// key already held, or a "present" one absent. The caller's plan was
+    /// wrong about what it had read, so nothing was written; a store checks
+    /// it in debug builds (the page engine) or always (the in-memory
+    /// stores).
+    ///
+    /// [`Write::SetNew`]: crate::Write::SetNew
+    /// [`Write::UnsetPresent`]: crate::Write::UnsetPresent
+    #[error(
+        "lane {lane:#018x}: key {key:02x?} was asserted {}",
+        if *expected_present { "present, and is absent" } else { "new, and is held" }
+    )]
+    PresenceMismatch {
+        /// The ordered lane the write targets.
+        lane: u64,
+        /// The key it asserted about.
+        key: Vec<u8>,
+        /// What the write asserted: `true` for present (an unset), `false`
+        /// for new (a set).
+        expected_present: bool,
+    },
     /// The record at a live anchor carried an archive's `Succession::Next`
     /// — the version chain at this id is corrupt.
     #[error("version chain corrupt at {0:?}")]

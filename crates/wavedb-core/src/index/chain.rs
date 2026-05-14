@@ -11,6 +11,10 @@
 //!   planned from the same state cannot clobber each other;
 //! - a **removal** is one [`Write::Unset`]; [`plan_remove`](Chain::plan_remove)
 //!   reads first, for the callers whose verdict is whether the key was there;
+//! - a caller that **knows** the prior state says so —
+//!   [`insert_new`](Chain::insert_new) asserts the key is absent,
+//!   [`remove_present`](Chain::remove_present) that it is held — and a store
+//!   that checks refuses the batch when the claim is wrong (RFC 0087 §4);
 //! - a **read** is a [`Store::scan`] of the range, from a key or from either
 //!   end, skipping as far as asked ([`chain_scan`](super::chain_scan)).
 //!
@@ -142,8 +146,40 @@ impl<P: WaveWire> Chain<P> {
         Write::Unset(self.lane, self.entry_key(key))
     }
 
+    /// The write putting `payload` under `key`, **asserting the key is
+    /// new** (RFC 0087 §4): for a caller that knows the chain does not hold
+    /// it — an entry keyed by an instant it just minted, or by an anchor
+    /// that has none yet. A store that checks refuses the batch otherwise
+    /// ([`Error::PresenceMismatch`]), so say it only when it is known.
+    #[must_use]
+    pub fn insert_new(&self, key: &SecKey, payload: &P) -> Write {
+        Write::SetNew(self.lane, self.entry_key(key), to_wire(payload))
+    }
+
+    /// The write taking `key` out, **asserting the chain holds it** (RFC 0087
+    /// §4): for a caller that read it there, or that holds the invariant
+    /// that puts it there. A store that checks refuses the batch otherwise
+    /// ([`Error::PresenceMismatch`]), so say it only when it is known.
+    #[must_use]
+    pub fn remove_present(&self, key: &SecKey) -> Write {
+        Write::UnsetPresent(self.lane, self.entry_key(key))
+    }
+
+    /// [`insert_new`](Self::insert_new) when `new` — the caller knows the
+    /// key is not held — and the blind [`insert`](Self::insert) otherwise.
+    #[must_use]
+    pub fn insert_as(&self, key: &SecKey, payload: &P, new: bool) -> Write {
+        if new {
+            self.insert_new(key, payload)
+        } else {
+            self.insert(key, payload)
+        }
+    }
+
     /// The write taking `key` out, when the chain holds it — the verdict a
-    /// caller gates on: `None` is a key that was not there.
+    /// caller gates on: `None` is a key that was not there. The write
+    /// asserts what the read found ([`remove_present`](Self::remove_present)),
+    /// so it belongs in the batch planned from this read.
     ///
     /// # Errors
     /// A [`Store`] failure.
@@ -152,7 +188,10 @@ impl<P: WaveWire> Chain<P> {
         store: &S,
         key: &SecKey,
     ) -> Result<Option<Write>> {
-        Ok(self.holds(store, key).await?.then(|| self.remove(key)))
+        Ok(self
+            .holds(store, key)
+            .await?
+            .then(|| self.remove_present(key)))
     }
 
     /// Whether the chain holds `key`.

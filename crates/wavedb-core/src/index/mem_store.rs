@@ -3,9 +3,11 @@
 use std::collections::BTreeMap;
 use std::sync::Mutex;
 
-use crate::error::Result;
+use crate::error::{Error, Result};
 use crate::id::Id;
-use crate::store::{Entry, Span, Store, Write, read_count, read_span};
+use crate::store::{
+    Entry, Presence, Span, Store, Write, read_count, read_span,
+};
 
 /// Every ordered lane, by lane hash.
 type Lanes = BTreeMap<u64, BTreeMap<Vec<u8>, Vec<u8>>>;
@@ -97,6 +99,16 @@ impl MemStore {
                 return Err(crate::error::Error::Conflict(*id));
             }
         }
+        // So do the asserting lane writes — always, here: the in-memory
+        // stores are what the index and collection tests run over.
+        let mut presence = Presence::new();
+        for w in batch {
+            presence.step(w, |lane, key| {
+                Ok::<_, Error>(
+                    lanes.get(&lane).is_some_and(|l| l.contains_key(key)),
+                )
+            })?;
+        }
         for w in batch {
             match w {
                 Write::Put(id, b) => {
@@ -105,13 +117,14 @@ impl MemStore {
                 Write::Remove(_, id) => {
                     m.remove(&id.raw());
                 }
-                Write::Set(lane, key, value) => {
+                Write::Set(lane, key, value)
+                | Write::SetNew(lane, key, value) => {
                     lanes
                         .entry(*lane)
                         .or_default()
                         .insert(key.clone(), value.clone());
                 }
-                Write::Unset(lane, key) => {
+                Write::Unset(lane, key) | Write::UnsetPresent(lane, key) => {
                     if let Some(l) = lanes.get_mut(lane) {
                         l.remove(key);
                     }
