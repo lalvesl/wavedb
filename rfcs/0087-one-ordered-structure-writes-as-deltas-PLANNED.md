@@ -1,6 +1,6 @@
 # RFC 0087 — One ordered structure: orderings as copies, writes as deltas
 
-- **Status:** Planned (draft, opened 2026-11-27; open questions at the end)
+- **Status:** Planned (opened 2026-11-27; its open questions settled the same day, at the end)
 - **Builds on:** [RFC 0051] (declared lists), [RFC 0054] (no duplication
   by default), [RFC 0068] (the record cache as a log), [RFC 0078] (ordered
   lanes over the page index), [RFC 0081] (§2–§3 spans, §6 consolidation,
@@ -132,7 +132,7 @@ is the record's section, the deltas and the tracker in one block.
 - **Appends are deltas too.** A key past an entry's last is a delta of the
   last entry, so the lane's tail page of one block is no longer rewritten
   for every append.
-- **Bound.** An entry holds at most `D` deltas (open question 2); a round
+- **Bound.** An entry holds at most `D` deltas (4, settled below); a round
   that would pass it folds the entry's deltas into its page, which is the
   one case where a write path reads a page.
 
@@ -231,15 +231,18 @@ column searched branchless so the compiler vectorizes it on x86-64 and
 wasm alike — is a bit-twiddling RFC of its own, beside [RFC 0084]. It
 matters here only if the reads by `Id` not cached come out close.
 
-## Open questions
+## Settled
 
-1. **A delta and the cache entry:** one copy of the bytes, shared, or two?
-2. **`D`, the bound on deltas per entry,** and whether it is counted in
-   deltas or in bytes.
-3. **The object store:** upload an entry's page and deltas as they are, or
-   fold them before the upload?
-4. **A delta in RAM under pressure:** written early and dropped, or held
-   past `pressure_percent`?
+Settled 2026-11-27, with the user:
+
+1. **A delta and the cache entry** hold two copies of the bytes at first;
+   sharing them waits for a measurement.
+2. **`D` is counted in deltas, 4 an entry.** A round that would pass it
+   folds the entry into its page.
+3. **The object store** gets an entry folded before its upload: a PUT is
+   what it charges for, and its pages are 128 KiB.
+4. **A delta under pressure** (past `pressure_percent`) is written early
+   and leaves RAM; nothing is held.
 
 [RFC 0051]: 0051-ordered-record-lists.md
 [RFC 0054]: 0054-no-duplication-by-default.md
