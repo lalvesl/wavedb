@@ -70,6 +70,7 @@ pub mod route;
 pub mod route_handle;
 mod route_reply;
 pub mod store;
+mod store_presence;
 mod store_span;
 pub mod traits;
 pub mod u48;

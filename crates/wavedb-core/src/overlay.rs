@@ -42,11 +42,12 @@ impl<'a, S: Store> Overlay<'a, S> {
                 Write::Remove(_, id) => {
                     self.pending.insert(id.raw(), None);
                 }
-                Write::Set(lane, key, value) => {
+                Write::Set(lane, key, value)
+                | Write::SetNew(lane, key, value) => {
                     let lane = self.lanes.entry(*lane).or_default();
                     lane.insert(key.clone(), Some(value.clone()));
                 }
-                Write::Unset(lane, key) => {
+                Write::Unset(lane, key) | Write::UnsetPresent(lane, key) => {
                     self.lanes
                         .entry(*lane)
                         .or_default()
