@@ -132,6 +132,9 @@ pub enum NodeErrorKind {
     /// A `#[server]` body reached past the owners it holds (RFC 0067 §5) —
     /// a node-side programming fault, reported to the caller as one.
     LockOrder,
+    /// An asserting lane write found its key in the other state — a
+    /// node-side programming fault (RFC 0087 §4), reported as one.
+    PresenceMismatch,
 }
 
 /// A structured node-side rejection, riding **inside** the 200 response —
@@ -172,6 +175,9 @@ impl NodeError {
             CoreError::FuzzyOutOfRange(_) => NodeErrorKind::FuzzyOutOfRange,
             CoreError::IdentityMismatch(..) => NodeErrorKind::IdentityMismatch,
             CoreError::LockOrder(_) => NodeErrorKind::LockOrder,
+            CoreError::PresenceMismatch { .. } => {
+                NodeErrorKind::PresenceMismatch
+            }
         };
         Self {
             kind,

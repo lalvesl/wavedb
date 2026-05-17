@@ -16,6 +16,7 @@ use crate::error::Result;
 use crate::id::Id;
 use crate::wire::WaveWire;
 
+pub use crate::store_presence::Presence;
 pub use crate::store_span::{Entry, Span, read_count, read_span, successor};
 
 /// One write inside an atomic [`Store::apply`] batch.
@@ -50,10 +51,25 @@ pub enum Write {
     /// written. A guard is not state — a durable backend validates it but
     /// never persists it.
     Expect(u64, Id, Option<Vec<u8>>),
-    /// Set `key` in the ordered lane `lane` to `value`.
+    /// Set `key` in the ordered lane `lane` to `value` — whether or not the
+    /// key was there.
     Set(u64, Vec<u8>, Vec<u8>),
-    /// Delete `key` from the ordered lane `lane`.
+    /// Delete `key` from the ordered lane `lane` — whether or not the key
+    /// was there.
     Unset(u64, Vec<u8>),
+    /// [`Set`](Self::Set), asserting that `key` is **new**: absent from the
+    /// lane before this write (RFC 0087 §4). It is what lets a store count
+    /// the entry without reading the page it lands in. A key that is held
+    /// is the caller's fault: the batch is refused as
+    /// [`Error::PresenceMismatch`](crate::Error::PresenceMismatch) by a
+    /// store that checks ([`Presence`]).
+    SetNew(u64, Vec<u8>, Vec<u8>),
+    /// [`Unset`](Self::Unset), asserting that `key` is **present** in the
+    /// lane before this write (RFC 0087 §4). An absent key is the caller's
+    /// fault: the batch is refused as
+    /// [`Error::PresenceMismatch`](crate::Error::PresenceMismatch) by a
+    /// store that checks, rather than a count the store guesses.
+    UnsetPresent(u64, Vec<u8>),
 }
 
 impl Write {
@@ -64,7 +80,10 @@ impl Write {
             Self::Put(id, _) | Self::Remove(_, id) | Self::Expect(_, id, _) => {
                 Some(*id)
             }
-            Self::Set(..) | Self::Unset(..) => None,
+            Self::Set(..)
+            | Self::Unset(..)
+            | Self::SetNew(..)
+            | Self::UnsetPresent(..) => None,
         }
     }
 
@@ -78,7 +97,9 @@ impl Write {
             Self::Remove(hash, _)
             | Self::Expect(hash, _, _)
             | Self::Set(hash, _, _)
-            | Self::Unset(hash, _) => Some(*hash),
+            | Self::Unset(hash, _)
+            | Self::SetNew(hash, _, _)
+            | Self::UnsetPresent(hash, _) => Some(*hash),
         }
     }
 }
@@ -314,7 +335,9 @@ mod tests {
                         }
                         Write::Expect(..)
                         | Write::Set(..)
-                        | Write::Unset(..) => {}
+                        | Write::Unset(..)
+                        | Write::SetNew(..)
+                        | Write::UnsetPresent(..) => {}
                     }
                 }
             }

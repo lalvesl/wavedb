@@ -45,7 +45,9 @@ impl PageStore {
     /// Commit `batch` to the types' logs, where a settle cycle finds it —
     /// durable once that cycle's batch is.
     ///
-    /// Synchronous, and memory work only: routing, the guards, the commit.
+    /// Synchronous, and memory work only: routing, the guards, the commit
+    /// (and, in a debug build, the asserting writes' check, which also reads
+    /// the page a key falls in).
     /// One commit at a time comes free: the store is used from one thread
     /// and this does not suspend, so the logs' order is the commits' order,
     /// which a cycle's mark relies on.
@@ -59,6 +61,8 @@ impl PageStore {
             self.check_failed()?;
         }
         let effective = self.validate_guards(batch)?;
+        #[cfg(debug_assertions)]
+        self.check_presence(&effective)?;
         self.commit_to_caches(&effective);
         self.note_unuploaded();
         Ok(())
@@ -135,7 +139,7 @@ impl PageStore {
                     return Err(StorageError::RecordTooLarge(bytes.len()));
                 }
                 Write::Put(_, bytes) => struct_hash_of(bytes)?,
-                Write::Set(_, key, value)
+                Write::Set(_, key, value) | Write::SetNew(_, key, value)
                     if key.len() > MAX_KEY
                         || key.len() + value.len() > MAX_COMMIT =>
                 {
@@ -143,12 +147,16 @@ impl PageStore {
                         key.len() + value.len(),
                     ));
                 }
-                Write::Unset(_, key) if key.len() > MAX_KEY => {
+                Write::Unset(_, key) | Write::UnsetPresent(_, key)
+                    if key.len() > MAX_KEY =>
+                {
                     return Err(StorageError::RecordTooLarge(key.len()));
                 }
                 Write::Remove(hash, _)
                 | Write::Expect(hash, _, _)
                 | Write::Set(hash, _, _)
+                | Write::SetNew(hash, _, _)
+                | Write::UnsetPresent(hash, _)
                 | Write::Unset(hash, _) => *hash,
             };
             if self.slot_of(sh).is_none() {
@@ -184,12 +192,13 @@ impl PageStore {
                         cache.put(idx, &key_of_id(*id), None);
                     }
                 }
-                Write::Set(lane, key, value) => {
+                Write::Set(lane, key, value)
+                | Write::SetNew(lane, key, value) => {
                     if let Some(idx) = self.slot_index(*lane) {
                         cache.put_ordered(idx, key, Some(value));
                     }
                 }
-                Write::Unset(lane, key) => {
+                Write::Unset(lane, key) | Write::UnsetPresent(lane, key) => {
                     if let Some(idx) = self.slot_index(*lane) {
                         cache.put_ordered(idx, key, None);
                     }

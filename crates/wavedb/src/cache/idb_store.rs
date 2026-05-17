@@ -123,7 +123,8 @@ impl IdbStore {
                         .delete(&Self::key(*id).into())
                         .map_err(|e| backend("delete", &e))?;
                 }
-                Write::Set(lane, key, value) => {
+                Write::Set(lane, key, value)
+                | Write::SetNew(lane, key, value) => {
                     lanes
                         .put_with_key(
                             &Uint8Array::from(value.as_slice()).into(),
@@ -131,7 +132,7 @@ impl IdbStore {
                         )
                         .map_err(|e| backend("put", &e))?;
                 }
-                Write::Unset(lane, key) => {
+                Write::Unset(lane, key) | Write::UnsetPresent(lane, key) => {
                     lanes
                         .delete(&lane_key(*lane, key).into())
                         .map_err(|e| backend("delete", &e))?;
