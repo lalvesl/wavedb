@@ -56,6 +56,8 @@ pub mod page_store;
 pub mod pages;
 mod partial;
 mod plan;
+#[cfg(debug_assertions)]
+mod presence;
 #[cfg(feature = "probe")]
 mod probe;
 #[cfg(feature = "probe")]

@@ -751,13 +751,15 @@ mod tests {
                         Write::Remove(_, id) => {
                             m.remove(&id.raw());
                         }
-                        Write::Set(lane, key, value) => {
+                        Write::Set(lane, key, value)
+                        | Write::SetNew(lane, key, value) => {
                             lanes
                                 .entry(*lane)
                                 .or_default()
                                 .insert(key.clone(), value.clone());
                         }
-                        Write::Unset(lane, key) => {
+                        Write::Unset(lane, key)
+                        | Write::UnsetPresent(lane, key) => {
                             if let Some(l) = lanes.get_mut(lane) {
                                 l.remove(key);
                             }

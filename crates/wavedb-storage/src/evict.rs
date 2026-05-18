@@ -190,9 +190,10 @@ impl PageStore {
                 Write::Remove(hash, id) | Write::Expect(hash, id, _) => {
                     (*hash, key_of_id(*id).to_vec())
                 }
-                Write::Set(lane, key, _) | Write::Unset(lane, key) => {
-                    (*lane, key.clone())
-                }
+                Write::Set(lane, key, _)
+                | Write::SetNew(lane, key, _)
+                | Write::Unset(lane, key)
+                | Write::UnsetPresent(lane, key) => (*lane, key.clone()),
             };
             let Some(idx) = self.slot_index(hash) else {
                 continue;
