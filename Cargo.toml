@@ -5,6 +5,7 @@ resolver = "2"
 # workspace resolves. Move a crate from `exclude` to `members` once it builds.
 members = [
   "crates/seahash",
+  "crates/tools",
   "crates/wavedb-wire",
   "crates/wavedb-wire-derive",
   "crates/wavedb-wire-codegen",
@@ -50,6 +51,8 @@ trivially_copy_pass_by_ref = "allow"
 
 [workspace.dependencies]
 # Shared versions; sub-crates pick what they need.
+# Low-level building blocks; the one crate where `unsafe` is allowed.
+tools = { path = "crates/tools" }
 # The standalone Wire codec (pure value ⇄ bytes, no STRUCT_HASH). `wavedb-core`
 # re-exports it as `wavedb_core::wire`.
 wavedb-wire = { path = "crates/wavedb-wire" }

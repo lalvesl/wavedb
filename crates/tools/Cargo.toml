@@ -1,0 +1,11 @@
+[package]
+name = "tools"
+version = "0.1.0"
+description = "Low-level building blocks the rest of the workspace may not write: the one crate where `unsafe` is allowed."
+publish = false
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+
+[lints]
+workspace = true
