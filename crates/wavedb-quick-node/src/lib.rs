@@ -25,8 +25,8 @@
 //! [`StorageRegistry`]: wavedb_storage::StorageRegistry
 //! [`StructStorage`]: wavedb_storage::StructStorage
 
-// No unsafe code in the workspace: the one exception is the storage
-// probe's counting allocator, built only under its `probe` feature.
+// No unsafe code in this crate: `unsafe` lives in `crates/tools` alone
+// (and the storage probe's counting allocator, under its `probe` feature).
 #![forbid(unsafe_code)]
 // The node runs each thread on one Embassy executor (see `serve`, RFC 0066),
 // so the `Store`-generic engine futures are deliberately non-`Send` — an

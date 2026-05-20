@@ -30,8 +30,8 @@
 //! compilation is the dispatch (no traits, no `dyn`). The server halves of
 //! both transports stay in `wavedb-net`: a node is never a browser.
 
-// No unsafe code in the workspace: the one exception is the storage
-// probe's counting allocator, built only under its `probe` feature.
+// No unsafe code in this crate: `unsafe` lives in `crates/tools` alone
+// (and the storage probe's counting allocator, under its `probe` feature).
 #![forbid(unsafe_code)]
 // Browser futures hold `JsValue`s, which are never `Send`; the native client
 // path runs on the same current-thread model as the engine. Established

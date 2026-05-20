@@ -3,9 +3,10 @@
 //! pipeline whose batches are the durability point (RFC 0072). See
 //! `crates/wavedb-storage/README.md` for the design.
 
-// No unsafe code in the workspace. The one exception is the probe's counting
-// allocator (`probe_memory`): a build without the `probe` feature forbids
-// it outright, and a probe build allows it in that module alone.
+// No unsafe code in this crate (`unsafe` lives in `crates/tools`), but for
+// the probe's counting allocator (`probe_memory`): a build without the
+// `probe` feature forbids it outright, and a probe build allows it in that
+// module alone.
 #![cfg_attr(not(feature = "probe"), forbid(unsafe_code))]
 #![cfg_attr(feature = "probe", deny(unsafe_code))]
 // Byte-precise packing/hashing code casts deliberately between integer widths.

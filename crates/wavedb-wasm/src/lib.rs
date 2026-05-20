@@ -19,8 +19,8 @@
 //! above are plain text because the wasm-only re-exports don't resolve
 //! in a native doc build.
 
-// No unsafe code in the workspace: the one exception is the storage
-// probe's counting allocator, built only under its `probe` feature.
+// No unsafe code in this crate: `unsafe` lives in `crates/tools` alone
+// (and the storage probe's counting allocator, under its `probe` feature).
 #![forbid(unsafe_code)]
 // Browser futures hold `JsValue`s, which are never `Send`. Established
 // stance across the workspace.

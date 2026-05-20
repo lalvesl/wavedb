@@ -4,8 +4,8 @@
 //!
 //! See `crates/wavedb-core/README.md` for the design.
 
-// No unsafe code in the workspace: the one exception is the storage
-// probe's counting allocator, built only under its `probe` feature.
+// No unsafe code in this crate: `unsafe` lives in `crates/tools` alone
+// (and the storage probe's counting allocator, under its `probe` feature).
 #![forbid(unsafe_code)]
 // Pedantic/nursery lints that fight terse, byte-precise (de)serialization code.
 #![allow(

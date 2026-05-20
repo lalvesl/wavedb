@@ -5,8 +5,8 @@
 //! cached seed derivation (§6), where nothing is timed — is the
 //! `wavedb-bench-gen` crate in `gen/`.
 
-// No unsafe code in the workspace: the one exception is the storage
-// probe's counting allocator, built only under its `probe` feature.
+// No unsafe code in this crate: `unsafe` lives in `crates/tools` alone
+// (and the storage probe's counting allocator, under its `probe` feature).
 #![forbid(unsafe_code)]
 
 // Bench-scale arithmetic: row counts, byte totals and nanosecond sums are all

@@ -102,9 +102,14 @@ Full rationale in `docs/development_standards.md`. The load-bearing ones:
   database is simply unsupported.
 - **No `unsafe`, no locks, no atomics.** Every crate root holds
   `#![forbid(unsafe_code)]`; a store is used from one thread (`Cell`/`RefCell`).
-  The one exception is diagnostic: under wavedb-storage's `probe` feature the
-  counting allocator (`probe_memory`) is `unsafe` and atomic, in that module
-  alone — a plain build forbids it (`cfg_attr(not(feature = "probe"), …)`).
+  Two exceptions. `crates/tools` is the one crate where `unsafe` is
+  allowed: low-level building blocks (`TaggedBox<T>`, a box with a `u8` in
+  its pointer's top byte), each `unsafe` block under a `// SAFETY:` comment
+  (`clippy::undocumented_unsafe_blocks` denied there) and tested on its own —
+  `unsafe` code goes there, not into another crate. The other is
+  diagnostic: under wavedb-storage's `probe` feature the counting allocator
+  (`probe_memory`) is `unsafe` and atomic, in that module alone — a plain
+  build forbids it (`cfg_attr(not(feature = "probe"), …)`).
 - **Errors are typed per layer** (`wavedb_wire::Error`, `wavedb_core::Error`,
   `StorageError`, net/node/client errors). Never fabricate a foreign layer's error
   inline — convert at the documented seam (`StorageError` → `core::Error::Backend`,
@@ -120,7 +125,8 @@ Full rationale in `docs/development_standards.md`. The load-bearing ones:
 ## Architecture (bottom-up)
 
 Dependency chain: {`wire`, `platform`} → `core` → {`macros`, `storage`} → `net` →
-`quick-node` → `wavedb` → `wavedb-wasm`.
+`quick-node` → `wavedb` → `wavedb-wasm`; `tools` (no dependencies) sits below
+them all, for whichever needs it.
 The schema crate compiles into client and node — the schema IS the protocol; there is
 no DTO layer and no query DSL (filtered reads = `#[server]` functions).
 

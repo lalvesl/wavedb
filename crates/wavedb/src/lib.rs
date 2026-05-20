@@ -30,8 +30,8 @@
 //! reads are buffered under the hood; streaming frames are a transport
 //! refinement that won't change the call sites.
 
-// No unsafe code in the workspace: the one exception is the storage
-// probe's counting allocator, built only under its `probe` feature.
+// No unsafe code in this crate: `unsafe` lives in `crates/tools` alone
+// (and the storage probe's counting allocator, under its `probe` feature).
 #![forbid(unsafe_code)]
 // Typed calls hold `&Db` across awaits: their futures are only `Send` when the
 // transport is, which the current-thread client path never requires. The typed
