@@ -17,8 +17,8 @@
 //! terminal `cargo run -p showcase --example client` (see the README for
 //! the offline and polling variants).
 
-// No unsafe code in the workspace: the one exception is the storage
-// probe's counting allocator, built only under its `probe` feature.
+// No unsafe code in this crate: `unsafe` lives in `crates/tools` alone
+// (and the storage probe's counting allocator, under its `probe` feature).
 #![forbid(unsafe_code)]
 // The typed handle futures hold `&Db` across awaits — non-Send by design
 // (current-thread model), the workspace stance.

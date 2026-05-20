@@ -14,8 +14,8 @@
 //! the `#[server]` bodies never reach the wasm artifact — see the features
 //! table in `Cargo.toml` and the todo-app schema for the full story).
 
-// No unsafe code in the workspace: the one exception is the storage
-// probe's counting allocator, built only under its `probe` feature.
+// No unsafe code in this crate: `unsafe` lives in `crates/tools` alone
+// (and the storage probe's counting allocator, under its `probe` feature).
 #![forbid(unsafe_code)]
 // The typed handle futures hold `&Db` across awaits — non-Send by design
 // (current-thread model), the workspace stance.

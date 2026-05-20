@@ -74,8 +74,8 @@
 //! expose_server! { Probe184, Probe185 }
 //! ```
 
-// No unsafe code in the workspace: the one exception is the storage
-// probe's counting allocator, built only under its `probe` feature.
+// No unsafe code in this crate: `unsafe` lives in `crates/tools` alone
+// (and the storage probe's counting allocator, under its `probe` feature).
 #![forbid(unsafe_code)]
 
 use wavedb_macros::{expose_client, expose_server, wavedb};
