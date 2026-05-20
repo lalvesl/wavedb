@@ -11,5 +11,7 @@ extern crate alloc;
 extern crate std;
 
 mod tagged_box;
+#[cfg(target_arch = "x86_64")]
+mod top_byte;
 
 pub use tagged_box::TaggedBox;

@@ -1,19 +1,11 @@
-//! x86-64: the tag in the pointer's top byte.
-//!
-//! A user-space address fits in 56 bits whatever the paging mode — 47 with
-//! four levels, 56 with five (LA57) — so the top byte of a pointer the
-//! allocator hands out is zero. Every access masks the tag off first, by
-//! `map_addr`, which keeps the pointer's provenance.
+//! x86-64: the tag in the pointer's top byte (`crate::top_byte`).
 
 use alloc::boxed::Box;
 use core::marker::PhantomData;
 use core::mem::ManuallyDrop;
 use core::ptr::NonNull;
 
-/// Where the tag starts.
-const SHIFT: u32 = usize::BITS - 8;
-/// The bits of the address.
-const ADDRESS: usize = (1 << SHIFT) - 1;
+use crate::top_byte::{tag_of, untagged, with_tag};
 
 /// A box's pointer, its tag in the top byte.
 pub struct Repr<T> {
@@ -24,57 +16,43 @@ pub struct Repr<T> {
 
 impl<T> Repr<T> {
     pub fn new(boxed: Box<T>, tag: u8) -> Self {
-        let raw = NonNull::from(Box::leak(boxed));
-        debug_assert_eq!(
-            raw.addr().get() & !ADDRESS,
-            0,
-            "a user-space address fits in 56 bits"
-        );
         Self {
-            raw: raw.map_addr(|a| a | (usize::from(tag) << SHIFT)),
+            raw: with_tag(NonNull::from(Box::leak(boxed)), tag),
             owns: PhantomData,
         }
     }
 
     pub fn tag(&self) -> u8 {
-        self.raw.addr().get().to_be_bytes()[0]
+        tag_of(self.raw)
     }
 
     pub fn set_tag(&mut self, tag: u8) {
-        self.raw = self.address().map_addr(|a| a | (usize::from(tag) << SHIFT));
+        self.raw = with_tag(untagged(self.raw), tag);
     }
 
     pub fn get(&self) -> &T {
-        // SAFETY: `address` is the live allocation this value owns, and the
-        // shared borrow of `self` bounds the reference.
-        unsafe { self.address().as_ref() }
+        // SAFETY: the untagged pointer is the live allocation this value
+        // owns, and the shared borrow of `self` bounds the reference.
+        unsafe { untagged(self.raw).as_ref() }
     }
 
     pub fn get_mut(&mut self) -> &mut T {
         // SAFETY: as in `get`, and the borrow of `self` is exclusive.
-        unsafe { self.address().as_mut() }
+        unsafe { untagged(self.raw).as_mut() }
     }
 
     pub fn into_box(self) -> Box<T> {
         let me = ManuallyDrop::new(self);
         // SAFETY: the pointer came from `Box::leak` and goes back once: `me`
         // never drops.
-        unsafe { Box::from_raw(me.address().as_ptr()) }
-    }
-
-    /// The pointer without its tag.
-    fn address(&self) -> NonNull<T> {
-        let ptr = self.raw.as_ptr().map_addr(|a| a & ADDRESS);
-        // SAFETY: the low 56 bits are the box's own address, never null (a
-        // zero-sized value's is its alignment).
-        unsafe { NonNull::new_unchecked(ptr) }
+        unsafe { Box::from_raw(untagged(me.raw).as_ptr()) }
     }
 }
 
 impl<T> Drop for Repr<T> {
     fn drop(&mut self) {
         // SAFETY: the box's own pointer, from `Box::leak`, released once.
-        drop(unsafe { Box::from_raw(self.address().as_ptr()) });
+        drop(unsafe { Box::from_raw(untagged(self.raw).as_ptr()) });
     }
 }
 
