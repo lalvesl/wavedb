@@ -8,6 +8,7 @@ is denied here), and each building block is tested on its own.
 | item | what |
 |------|------|
 | `TaggedBox<T>` | a `Box<T>` carrying a `u8` tag in its pointer's top byte: 8 bytes on x86-64, with `Option<TaggedBox<T>>` the same size |
+| `ThinSlice<T>` | a `Box<[T]>` behind one word — its length at the head of its own block — and a `u8` tag: 8 bytes on any 64-bit target, `Option` too |
 
 ## `TaggedBox<T>`
 
@@ -23,4 +24,24 @@ but memory tagging (MTE) and some allocators keep their own tag in it, and
 overwriting it would break the pointer. The API is the same on every target.
 
 Sized `T` only: a `Box<[T]>` or `Box<dyn …>` is a fat pointer, whose second
-word is not an address.
+word is not an address. A slice goes in a `ThinSlice`.
+
+## `ThinSlice<T>`
+
+One allocation, `[len][T; len]`: the handle is the pointer alone, where a
+`Box<[T]>` carries the length beside it (two words). Its tag rides the
+pointer's top byte on x86-64 (read without touching the block), and sits in
+the block's head elsewhere — so the handle is one word on every 64-bit
+target.
+
+Sized exactly, as a `Box<[T]>` is: `insert` and `remove` reallocate the
+block to its new length (`realloc`, which glibc and jemalloc often do in
+place when shrinking or when the next chunk is free) and move the items
+after the index. A removal whose shrink fails puts the item back before
+reporting the allocation failure, so the slice is never left half-changed.
+An out-of-range `insert` hands the value back, an out-of-range `remove` is
+`None`: no panics.
+
+Checked under Valgrind (`nix shell nixpkgs#valgrind`, the crate's test
+binary): no invalid access, no leak. Miri is not shipped for the pinned
+toolchain.
