@@ -77,6 +77,7 @@ impl<T: NonUniqueStruct> Collection<T> {
         value: &T,
         current: Option<Vec<u8>>,
     ) -> Result<()> {
+        let vacant = current.is_none();
         let floor = self.instant_floor(store).await?;
         let plan = SavePlan {
             hash: T::STRUCT_HASH,
@@ -101,10 +102,17 @@ impl<T: NonUniqueStruct> Collection<T> {
         // record's prior copy left it when the key was removed, so there is
         // nothing to relocate — only to insert, at the new live instant. Every
         // declared list re-enters the same way.
-        batch.push(self.recency_chain().insert(&key, &()));
-        self.plan_list_inserts(&mut batch, id, &envelope, value);
+        //
+        // The entries are written as new only for a **vacant** anchor (the
+        // guard on `None` refuses the batch when it is not still): nothing
+        // was ever filed under it. A dead one is a revival, and a dead record
+        // saved by address may have re-keyed its secondaries since, so
+        // nothing is asserted there.
+        batch.push(self.recency_chain().insert_as(&key, &(), vacant));
+        self.plan_list_inserts(&mut batch, id, &envelope, value, vacant);
         for (i, chain) in self.sec_chains().iter().enumerate() {
-            batch.push(chain.insert(&Self::sec_key(value, i, id), &()));
+            let key = Self::sec_key(value, i, id);
+            batch.push(chain.insert_as(&key, &(), vacant));
         }
         self.plan_fuzzy_inserts(&mut batch, id, value);
         store.apply(&batch).await?;

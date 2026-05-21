@@ -42,21 +42,26 @@ use crate::traits::NonUniqueStruct;
 use crate::wire::Wire;
 
 impl<T: NonUniqueStruct> Collection<T> {
-    /// File a freshly inserted record into every declared list.
+    /// File a freshly inserted record into every declared list. `new` says
+    /// the caller knows the record is in none of them — its anchor was just
+    /// minted — so each entry is written as new.
     pub(crate) fn plan_list_inserts(
         &self,
         batch: &mut Vec<Write>,
         id: Id,
         envelope: &[u8],
         value: &T,
+        new: bool,
     ) {
         for (i, chain) in self.list_chains().iter().enumerate() {
             let key = Self::list_key(value, i, id);
-            batch.push(chain.insert(&key, &envelope.to_vec()));
+            batch.push(chain.insert_as(&key, &envelope.to_vec(), new));
         }
     }
 
-    /// Re-file a saved record in every declared list.
+    /// Re-file a saved record in every declared list — only for a record the
+    /// built-in chain holds (the caller's gate), which is what the entries it
+    /// asserts rest on.
     ///
     /// The record's bytes are duplicated in each list, so **every** list is
     /// rewritten whether or not its property changed — that is the cost RFC 0051
@@ -84,10 +89,17 @@ impl<T: NonUniqueStruct> Collection<T> {
         for (i, chain) in lists.iter().enumerate() {
             let old_key = Self::list_key(old_value, i, id);
             let new_key = Self::list_key(value, i, id);
-            if old_key != new_key {
-                batch.push(chain.remove(&old_key));
+            // The caller's gate — the recency chain holds the record — means
+            // every list holds it, at the key its old value gave: a list is
+            // filed in the same batch as the chain entry. A moved key is
+            // therefore taken out (held) and put back (new); an unchanged one
+            // is a replace, which stays a plain `Set`.
+            if old_key == new_key {
+                batch.push(chain.insert(&new_key, &envelope.to_vec()));
+            } else {
+                batch.push(chain.remove_present(&old_key));
+                batch.push(chain.insert_new(&new_key, &envelope.to_vec()));
             }
-            batch.push(chain.insert(&new_key, &envelope.to_vec()));
         }
     }
 

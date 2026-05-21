@@ -74,6 +74,7 @@ impl<T: NonUniqueStruct> Collection<T> {
                 value,
             )
             .await?;
+        let indexed = moved.is_some();
         if let Some(envelope) = moved {
             Self::plan_list_moves(
                 batch,
@@ -88,6 +89,7 @@ impl<T: NonUniqueStruct> Collection<T> {
             &moving.secs,
             id,
             (old_value, value),
+            indexed,
         );
         Self::plan_fuzzy_moves(batch, &moving.fuzzy, id, (old_value, value));
         Ok(())
@@ -98,19 +100,31 @@ impl<T: NonUniqueStruct> Collection<T> {
     /// An index whose fields are untouched is skipped outright: a secondary
     /// stores a key and an anchor, never the record, so nothing about it can
     /// go stale when another field moves.
+    ///
+    /// `indexed` is the recency chain's verdict: the record is living in
+    /// every chain, so the old key is held and the new one is not, and the
+    /// writes say so. A record the chain does not hold (a dead one saved by
+    /// address) is re-keyed blind, as before: nothing is known of where its
+    /// entries are.
     fn plan_secondary_rekeys(
         batch: &mut Vec<Write>,
         secs: &[Chain<()>],
         id: Id,
         values: (&T, &T),
+        indexed: bool,
     ) {
         let (old_value, value) = values;
         for (i, chain) in secs.iter().enumerate() {
             let old_key = Self::sec_key(old_value, i, id);
             let new_key = Self::sec_key(value, i, id);
             if old_key != new_key {
-                batch.push(chain.remove(&old_key));
-                batch.push(chain.insert(&new_key, &()));
+                if indexed {
+                    batch.push(chain.remove_present(&old_key));
+                    batch.push(chain.insert_new(&new_key, &()));
+                } else {
+                    batch.push(chain.remove(&old_key));
+                    batch.push(chain.insert(&new_key, &()));
+                }
             }
         }
     }

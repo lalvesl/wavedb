@@ -90,7 +90,7 @@ impl<T: NonUniqueStruct> Collection<T> {
                 self.chain_into_living(store, id, None, value, current)
                     .await
             }
-            Anchor::Vacant => self.insert_at(store, id, value).await,
+            Anchor::Vacant => self.insert_at(store, id, value, false).await,
         }
     }
 
@@ -129,7 +129,7 @@ impl<T: NonUniqueStruct> Collection<T> {
                     .await
             }
             Anchor::Vacant => {
-                self.insert_with_meta(store, id, meta, value).await
+                self.insert_with_meta(store, id, meta, value, false).await
             }
         }
     }

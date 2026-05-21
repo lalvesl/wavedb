@@ -66,13 +66,21 @@ impl<T: NonUniqueStruct> Collection<T> {
                 &value,
             ),
         ));
+        // These unsets stay blind. A living anchor is *not* proof that the
+        // chains hold it: a `save` to a never-inserted id writes a chainless,
+        // unindexed first version (see `save`), and removing that one has
+        // nothing to take out. Asserting here needs the invariant "living
+        // implies filed" first (RFC 0087 §4); `plan_chain_move`, which reads
+        // the chain, is where a save asserts.
         if let Succession::CreatedAt(instant) = meta.succession {
             let key = Self::instant_key(instant, anchor);
             batch.push(self.recency_chain().remove(&key));
         }
         self.plan_list_removes(&mut batch, id, &value);
         let logged = Self::instant_key(removed_at, anchor);
-        batch.push(self.dead_log().insert(&logged, &()));
+        // The removal instant was just minted above the floor, which the
+        // dead log's own maximum is part of: the entry is new.
+        batch.push(self.dead_log().insert_new(&logged, &()));
         for (i, chain) in self.sec_chains().iter().enumerate() {
             batch.push(chain.remove(&Self::sec_key(&value, i, id)));
         }

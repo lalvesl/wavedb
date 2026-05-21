@@ -114,11 +114,16 @@ impl<T: NonUniqueStruct> Collection<T> {
         // chainless first version — must not *enter* the living set through a
         // save. Without this the record would reappear in `all()` while its own
         // anchor still reads removed.
+        // `plan_remove` read the entry: its unset asserts it is there.
         let Some(write) = records.plan_remove(&*view, &old_key).await? else {
             return Ok(None);
         };
+        // The entry just read is out, and the chain holds one entry per
+        // living record — so the record's key at its new instant is new.
+        // (The batch applies in order: the unset above lands first, which is
+        // what makes it so when the instant did not move.)
         let insert = records
-            .insert(&Self::instant_key(instant, LocalId::from_id(id)), &());
+            .insert_new(&Self::instant_key(instant, LocalId::from_id(id)), &());
         let writes = [write, insert];
         view.stage(&writes);
         batch.extend(writes);
