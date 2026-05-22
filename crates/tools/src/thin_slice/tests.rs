@@ -37,6 +37,27 @@ fn every_tag_reads_back_and_survives_a_reallocation() {
 }
 
 #[test]
+fn every_tag_lives_beside_the_option_s_none() {
+    for tag in 0..=u8::MAX {
+        let mut thin = ThinSlice::from_vec(vec![tag; 3]);
+        thin.set_tag(tag);
+        let mut slot = Some(thin);
+        assert!(slot.is_some(), "tag {tag} is no None");
+        if let Some(thin) = slot.as_mut() {
+            assert_eq!(thin.insert(0, 0), Ok(()));
+        }
+        let taken = slot.take();
+        assert!(slot.is_none());
+        assert_eq!(
+            taken.map(|t| (t.tag(), t.into_vec())),
+            Some((tag, vec![0, tag, tag, tag]))
+        );
+    }
+    let none: Option<ThinSlice<u8>> = None;
+    assert!(none.is_none());
+}
+
+#[test]
 fn an_insert_lands_at_its_index() {
     let mut thin: ThinSlice<String> = ThinSlice::default();
     for (at, s) in [(0, "b"), (0, "a"), (2, "d"), (2, "c"), (4, "e")] {

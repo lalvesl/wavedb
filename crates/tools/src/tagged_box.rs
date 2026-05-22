@@ -127,6 +127,26 @@ mod tests {
     }
 
     #[test]
+    fn every_tag_lives_beside_the_option_s_none() {
+        for tag in 0..=u8::MAX {
+            let mut slot = Some(TaggedBox::new(u32::from(tag), tag));
+            assert!(slot.is_some(), "tag {tag} is no None");
+            assert_eq!(
+                slot.as_ref().map(|b| (b.tag(), **b)),
+                Some((tag, u32::from(tag)))
+            );
+            let taken = slot.take();
+            assert!(slot.is_none());
+            assert_eq!(
+                taken.map(|b| (b.tag(), b.into_inner())),
+                Some((tag, u32::from(tag)))
+            );
+        }
+        let none: Option<TaggedBox<u32>> = None;
+        assert!(none.is_none());
+    }
+
+    #[test]
     fn every_tag_reads_back_beside_its_value() {
         for tag in 0..=u8::MAX {
             let b = TaggedBox::new(u64::from(tag) * 1_000_003, tag);
