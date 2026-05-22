@@ -42,18 +42,24 @@ impl<T: NonUniqueStruct> Collection<T> {
         }
         let floor = self.instant_floor(store).await?;
         let id = mint_floored_id(self.tenant(), T::STRUCT_HASH, floor);
-        self.insert_at(store, id, value).await?;
+        self.insert_at(store, id, value, true).await?;
         Ok(id)
     }
 
     /// [`insert`](Self::insert)'s body with the identity supplied instead of
     /// minted — the seam [`adopt`](Self::adopt) writes a **node-minted** `Id`
     /// through when mirroring a record into a local cache store.
+    ///
+    /// `minted` says the `id` was minted here, just now, above the
+    /// collection's floor: every chain entry the insert files is then new,
+    /// and is written as such. A foreign id is not known to be: a mirror may
+    /// meet an entry its own earlier write left.
     pub(crate) async fn insert_at<S: Store>(
         &self,
         store: &S,
         id: Id,
         value: &T,
+        minted: bool,
     ) -> Result<()> {
         // First version: no chain yet; the pivot back-link is stamped here
         // and the writer identity is the tenant until node auth exists (M8).
@@ -65,18 +71,20 @@ impl<T: NonUniqueStruct> Collection<T> {
             user: self.user(),
             ..Metadata::default()
         };
-        self.insert_with_meta(store, id, meta, value).await
+        self.insert_with_meta(store, id, meta, value, minted).await
     }
 
     /// The indexed first-version write, with the [`Metadata`] supplied —
     /// [`adopt_with`](Self::adopt_with) passes the **node's** verbatim, so a
-    /// mirror carries authoritative chain data.
+    /// mirror carries authoritative chain data. `minted` as for
+    /// [`insert_at`](Self::insert_at).
     pub(crate) async fn insert_with_meta<S: Store>(
         &self,
         store: &S,
         id: Id,
         meta: Metadata,
         value: &T,
+        minted: bool,
     ) -> Result<()> {
         // A first version is live by definition; its instant keys the
         // recency entry.
@@ -88,12 +96,15 @@ impl<T: NonUniqueStruct> Collection<T> {
         let mut batch = vec![Write::Put(id, envelope.clone())];
         // One recency entry: the membership set and the modification log at
         // once (RFC 0050)…
-        batch.push(self.recency_chain().insert(&key, &()));
+        // (`minted`: the id's instant is above both chains' maxima, and its
+        // anchor is in no list or secondary yet — every key here is new.)
+        batch.push(self.recency_chain().insert_as(&key, &(), minted));
         // …one more copy per declared list, sorted by its own property
         // (RFC 0051)…
-        self.plan_list_inserts(&mut batch, id, &envelope, value);
+        self.plan_list_inserts(&mut batch, id, &envelope, value, minted);
         for (i, chain) in self.sec_chains().iter().enumerate() {
-            batch.push(chain.insert(&Self::sec_key(value, i, id), &()));
+            let key = Self::sec_key(value, i, id);
+            batch.push(chain.insert_as(&key, &(), minted));
         }
         // …and `L + n - 1` postings per fuzzy declaration (RFC 0056).
         self.plan_fuzzy_inserts(&mut batch, id, value);

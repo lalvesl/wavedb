@@ -1190,4 +1190,28 @@ mod tests {
             assert_eq!(col.dead_log().len(&store).await.unwrap(), 1);
         });
     }
+
+    // Why `remove`'s unsets stay blind (RFC 0087 §4): a save to a
+    // never-inserted id writes a living but unindexed first version, so a
+    // living anchor does not mean the chains hold it. Removing that record
+    // must still work — an asserting unset would refuse it.
+    #[test]
+    fn a_record_saved_unindexed_is_removable_though_no_chain_holds_it() {
+        block_on(async {
+            let store = MemStore::default();
+            let pivot =
+                Collection::<Doc>::create(&store, tenant()).await.unwrap();
+            let col = Collection::<Doc>::at(pivot, tenant());
+            let id = crate::record::mint_floored_id(
+                tenant(),
+                <Doc as WaveDbStruct>::STRUCT_HASH,
+                0,
+            );
+            col.save(&store, id, &Doc { n: 1 }).await.unwrap();
+            assert_eq!(col.recency_chain().len(&store).await.unwrap(), 0);
+
+            assert!(col.remove(&store, id).await.unwrap());
+            assert_eq!(col.dead_log().len(&store).await.unwrap(), 1);
+        });
+    }
 }
