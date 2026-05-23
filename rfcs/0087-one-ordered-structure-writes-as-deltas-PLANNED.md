@@ -237,6 +237,32 @@ Phase 2 needs "living implies filed", which means giving that save the
 filing an insert has, or a removal that reads first; until then a count
 kept from `remove`'s unsets would be a guess.
 
+### Settled after phase 1 (2026-11-27, with the user)
+
+- **Living implies filed.** A `save` to a never-inserted id is filed as an
+  insert is: the recency entry, every ordering's copy, every secondary.
+  Then a living anchor is in every chain, and `remove` — by `Id` only,
+  never by another property — asserts every unset it makes: the recency's
+  and one per ordering the record is copied into (`UnsetPresent`). Built
+  with phase 2.
+- **A wrong assertion heals.** A release build checks nothing. An
+  asserting unset of a key the entry never held decrements the entry's
+  count anyway; the first read of the entry merges its page and deltas,
+  finds that the tombstone took out no key, and puts the count right in
+  the index (one read, the one a read of the entry makes anyway). The
+  cleaner, folding the entry, meets the same tombstone, finds no key under
+  it and drops it. Until a read or the cleaner reaches the entry, a skip by
+  counts can land one record off; a removal of an id that never existed is
+  the only way to get there, and `remove` reads the anchor first, so it
+  takes a store that disagrees with itself.
+- **The browser is untouched.** The wasm store is IndexedDB
+  (`crates/wavedb/src/cache/idb_lanes.rs`): one `lanes` object store keyed
+  `[lane hash][key]`, a span one cursor over its range, `count` and
+  `advance` the browser's. IndexedDB is itself an ordered tree with its own
+  write path, so there is no page, delta or settle of ours to change: the
+  orderings stay copies, as records of that store, and the asserting writes
+  are applied as their blind twins there.
+
 ## Hypotheses to measure
 
 | case | expected |
