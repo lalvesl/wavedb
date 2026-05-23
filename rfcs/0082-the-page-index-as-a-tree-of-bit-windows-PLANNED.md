@@ -2,39 +2,43 @@
 
 - **Status:** Planned. Opened 2026-11-20.
 - **Revises:** [0078](0078-ordered-lanes-over-a-quantized-page-index-WIP.md)
-  §3–§4 (the index in RAM; splitting, and new sub-headers) and §6 (the
-  records a header carries), [0081](0081-commit-blocks-slices-and-the-cleaner-PLANNED.md)
-  §3a (the sub-header in bits); answers 0081's open questions 8 (how a
-  range's prefix is held) and 10 (a span its range cannot name).
-- **Keeps:** one `u32` per page, `[q: u16 | address and size: 16 bits]`; a
-  page boundary is a quantum boundary; holes; one read per point lookup; the
-  index rebuilt from the headers at every open, nothing replayed.
-- **Crates:** `tools` (two new building blocks), `wavedb-storage`
+  §3–§4 (the index in RAM; splitting, and new sub-headers), §6 (the records
+  a header carries) and §7 (a page's count),
+  [0081](0081-commit-blocks-slices-and-the-cleaner-PLANNED.md) §3a (the
+  sub-header in bits); answers 0081's open questions 8 (how a range's prefix
+  is held) and 10 (a span its range cannot name).
+- **Keeps:** a page boundary is a quantum boundary; holes; one read per
+  point lookup outside a collision; the index rebuilt from the headers at
+  every open, nothing replayed.
+- **Crates:** `tools` (the building blocks), `wavedb-storage`
 - **Code (today):** `ordered/` (`index.rs`, `head.rs`, `reshape.rs`,
   `fold.rs`, `journal.rs`, `persist.rs`, `access.rs`), `plan.rs`,
-  `partial.rs`, `regroup.rs`, `restate.rs`
+  `partial.rs`, `cut.rs`, `regroup.rs`, `restate.rs`, `pages.rs`
 
 ## Summary
 
-A lane's page index stops being a sorted list of ranges and becomes a tree.
-Every node is **16 bytes**: one pointer word, one data word.
+A lane's page index stops being a sorted list of ranges and becomes a
+radix tree whose nodes are **16 bytes**.
 
-- An **inner node** reads a **window** of the key: `cons` bits starting a
-  number of bits into it. Its children are sorted by their value in that
-  window. Bits every key below a node shares are **skipped**, and kept
-  beside the node so a key that leaves them is still routed. So a descent
-  can consider bits, skip bits, and consider bits again, as deep as the
-  keys need.
-- A **leaf** holds the entries of up to 1 024 pages. A key's quantum there
-  is a **difference**, `(key − start) >> shift`, not the 16 bits after a
-  prefix. So no quantum boundary depends on where a carry falls in the key.
-- A leaf holds pages from **several places on disk**: a run of entries
-  whose addresses its base cannot reach gets a **group**, a base of its
-  own, inside the leaf. A span written far from its page no longer cuts
-  the range in three.
+- **An inner node** reads a **window** of the key: the `cons` bits right
+  after its parent's. Its children are the values present there. No bit is
+  skipped, so no bit has to be kept to check one.
+- **A leaf** is one allocation holding the entries of up to 1 024 pages. A
+  key's quantum there is a **difference** from the leaf's start, so no
+  quantum boundary depends on where a carry falls. The leaf keeps only the
+  bits of its start that its path does not already say: its **residue**.
+- **An entry** is one word of 40 bits (48 in a list's lane): the quantum,
+  three flags, the page's address and size, and in a list its count. The
+  meta byte and the count byte fold into it, and the address gains the bits
+  they wasted: a group reaches 256 MiB of file, where a range reaches 16.
+- **A leaf holds groups:** runs of entries with a base of their own. A span
+  written far from its page no longer cuts its range in three.
+- **Keys the index cannot tell apart collide.** Past a depth of 64 bytes, a
+  quantum may hold several pages, flagged as a **run**, in key order. A cut
+  never fails, and the tree never grows deeper than that depth.
 
-Only leaves are written to the headers. The inner nodes are rebuilt from
-the leaves' starts when the index is.
+Only leaves are written to the headers. The inner nodes are rebuilt from the
+leaves' starts when the index is.
 
 ## Motivation
 
@@ -44,16 +48,17 @@ the leaves' starts when the index is.
 - The update bench's index holds ~25 000 ranges. Each one is a `SubHeader`,
   a boxed prefix and three vectors: ~200 bytes and 3–4 allocations.
 
-The clone is not the root cause. The ranges are, for two reasons:
+The clone makes the count expensive; the count is what this RFC removes.
+Ranges multiply for three reasons:
 
 1. **A span cannot be named from its page's range.** A span (RFC 0081 §3,
    `partial.rs`) is written in the newest window, at the active file's end.
-   Its page lies wherever it was written. When the span's address is out of
-   the range's reach, `SubHeader::encode` refuses it, and `isolate` gives
-   the span a range of its own: the range is cut in three. Under updates
-   spread over the keys, ranges multiply with the spans. The regroup moves
-   them back together on idle time; under a steady load it does not keep
-   up.
+   Its page lies wherever it was written. With 12 address bits the range
+   reaches 16 MiB from its base; past that, `SubHeader::encode` refuses the
+   span and `isolate` gives it a range of its own, cutting the range in
+   three. Under updates spread over the keys, ranges multiply with the
+   spans. The regroup moves them back together on idle time, and under a
+   steady load it does not keep up.
 2. **A prefix of bits breaks at every carry.** A range's quanta are the 16
    bits after its prefix (RFC 0081 §3a). A stream whose keys cross a carry
    (`…0FFFF` to `…10000`) leaves its prefix, and a new range opens there.
