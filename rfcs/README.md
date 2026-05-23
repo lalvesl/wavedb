@@ -86,6 +86,12 @@ _A snapshot for orientation; each RFC's status header is authoritative._
   budget and an idle-time cleaner consolidate into full pages of one type.
   Phase 0 measures first: a page census and compression with and without
   dictionaries.
+- **The page index as a tree of bit windows (opened 2026-11-20,
+  [0082](0082-the-page-index-as-a-tree-of-bit-windows-PLANNED.md), Planned):**
+  the sorted ranges become a tree of 16-byte nodes. Spans out of their
+  page's reach become groups inside a leaf, and a leaf's quanta are a
+  difference from its start: the two causes of the ~25 000 ranges behind
+  the durable update regression.
 - **The storage write path (2026-07-28 → 07-29):**
   [0041](0041-single-barrier-checkpoint.md) *(Implemented)* replaced the per-id
   settle — which read-modify-wrote a bucket page once per record — with a
@@ -678,6 +684,7 @@ _A snapshot for orientation; each RFC's status header is authoritative._
 | [0079](0079-headers-sized-to-their-change-WIP.md) | Headers sized to their change (whole blocks instead of 32 KiB; every pointer to a header carries its size, so each is one read; a trailer finds the newest; a 32–128 KiB restating header when the walk passes K) | WIP (phases 1–4 landed: links carry the size; disk and object-store headers sized, trailer, restating headers; the walk read back a chunk at a time — phase 5: bytes measured, −16% per durable insert; the open timed by the suite from the next run) |
 | [0080](0080-streamed-writes-to-object-stores-PLANNED-LOW.md) | Streamed writes to object stores (draft: append, resumable and multipart uploads surveyed; a stream file per storage shard, the mechanism fixed in the `MANIFEST`) | Planned (low) |
 | [0081](0081-commit-blocks-slices-and-the-cleaner-PLANNED.md) | Commit blocks, slices and the cleaner (a round writes one commit block — its new data a section per type, the index diff, the trailer — and the index points into it: appends become fragments, changes in the middle become slices laid over the range (~12 B each, the old page untouched); references counted in RAM, derived at open; the sub-header in bits; an index budget and an idle-time cleaner consolidate into full pages of one type; the rightmost split; compression without dictionaries, decided by measurement) | Planned |
+| [0082](0082-the-page-index-as-a-tree-of-bit-windows-PLANNED.md) | The page index as a tree of bit windows (16-byte nodes: an inner node reads a window of the key's bits, skipping the bits its keys share and keeping them to route a key that leaves them; a leaf quantizes by difference from its start, so no carry breaks it, and holds groups — bases of its own — so a span far from its page no longer cuts its range; only leaves reach the headers; the union in `tools`) | Planned |
 
 ### Deprecated / superseded
 | # | Title | Superseded by |
