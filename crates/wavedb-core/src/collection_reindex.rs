@@ -51,7 +51,7 @@ impl<T: NonUniqueStruct> Collection<T> {
     /// changed from `old_value` to `value`.
     ///
     /// `at` is the record's `(anchor, previous authoring instant)` — the chain
-    /// entry to vacate. The recency chain's verdict gates the lists: a record
+    /// entry to vacate. The recency chain's verdict gates every derived chain: a record
     /// it does not hold must not enter any other chain.
     pub(crate) async fn plan_reindex<S: Store>(
         &self,
@@ -74,7 +74,11 @@ impl<T: NonUniqueStruct> Collection<T> {
                 value,
             )
             .await?;
-        let indexed = moved.is_some();
+        // A record the chain does not hold — a dead one saved by address —
+        // is in no chain, so none of them is touched: it must not enter the
+        // living set through a save, and a dead record's entries are all out
+        // (its `remove` took them), which is what lets a revival file it as
+        // new.
         if let Some(envelope) = moved {
             Self::plan_list_moves(
                 batch,
@@ -83,15 +87,19 @@ impl<T: NonUniqueStruct> Collection<T> {
                 &envelope,
                 (old_value, value),
             );
+            Self::plan_secondary_rekeys(
+                batch,
+                &moving.secs,
+                id,
+                (old_value, value),
+            );
+            Self::plan_fuzzy_moves(
+                batch,
+                &moving.fuzzy,
+                id,
+                (old_value, value),
+            );
         }
-        Self::plan_secondary_rekeys(
-            batch,
-            &moving.secs,
-            id,
-            (old_value, value),
-            indexed,
-        );
-        Self::plan_fuzzy_moves(batch, &moving.fuzzy, id, (old_value, value));
         Ok(())
     }
 
@@ -101,30 +109,22 @@ impl<T: NonUniqueStruct> Collection<T> {
     /// stores a key and an anchor, never the record, so nothing about it can
     /// go stale when another field moves.
     ///
-    /// `indexed` is the recency chain's verdict: the record is living in
-    /// every chain, so the old key is held and the new one is not, and the
-    /// writes say so. A record the chain does not hold (a dead one saved by
-    /// address) is re-keyed blind, as before: nothing is known of where its
-    /// entries are.
+    /// The caller gates this on the recency chain's verdict: the record is
+    /// living, so it is filed in every chain, the old key is held and the new
+    /// one is not, and the writes say so.
     fn plan_secondary_rekeys(
         batch: &mut Vec<Write>,
         secs: &[Chain<()>],
         id: Id,
         values: (&T, &T),
-        indexed: bool,
     ) {
         let (old_value, value) = values;
         for (i, chain) in secs.iter().enumerate() {
             let old_key = Self::sec_key(old_value, i, id);
             let new_key = Self::sec_key(value, i, id);
             if old_key != new_key {
-                if indexed {
-                    batch.push(chain.remove_present(&old_key));
-                    batch.push(chain.insert_new(&new_key, &()));
-                } else {
-                    batch.push(chain.remove(&old_key));
-                    batch.push(chain.insert(&new_key, &()));
-                }
+                batch.push(chain.remove_present(&old_key));
+                batch.push(chain.insert_new(&new_key, &()));
             }
         }
     }

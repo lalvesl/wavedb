@@ -465,7 +465,7 @@ let todos = Todo::create_pivot(&store, tenant).await?; // explicit, never automa
 let col   = Todo::collection(todos, tenant);           // cheap typed handle
 
 let id = col.insert(&store, &Todo { title, completed: false }).await?; // → stable Id
-col.save(&store, id, &updated).await?;    // update at the same Id (no reindex)
+col.save(&store, id, &updated).await?;    // update at the same Id; a vacant id is filed as an insert (RFC 0087)
 col.remove(&store, id).await?;            // current → dead; bytes kept (history)
 col.get(&store, id).await?;               // direct address → Option<Todo>
 col.all(&store);                          // Stream<Item = Result<(Id, Todo)>>, newest write first

@@ -110,10 +110,9 @@ impl<T: NonUniqueStruct> Collection<T> {
             return Err(crate::Error::ChainCorrupt(id));
         };
         // Same guard `plan_recency_rekey` applies, and for the same reason: a
-        // record the chain does not hold — a dead one saved by address, a
-        // chainless first version — must not *enter* the living set through a
-        // save. Without this the record would reappear in `all()` while its own
-        // anchor still reads removed.
+        // record the chain does not hold — a dead one saved by address — must
+        // not *enter* the living set through a save. Without this the record
+        // would reappear in `all()` while its own anchor still reads removed.
         // `plan_remove` read the entry: its unset asserts it is there.
         let Some(write) = records.plan_remove(&*view, &old_key).await? else {
             return Ok(None);

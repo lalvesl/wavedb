@@ -437,7 +437,8 @@ no DTO layer and no query DSL (filtered reads = `#[server]` functions).
   it is state review, not domain data, and ends at the STRUCT_HASH boundary.
 - NonUnique record identity `Id` is minted at `insert` and never changes; `save`
   re-keys only the secondary indexes whose fields changed (primary key is the
-  immutable `CREATED_AT`). All minting bottoms out in `platform::time::key_nanos()`
+  immutable `CREATED_AT`; a `save` to a never-inserted id files it as an
+  insert does, so a living record is in every chain). All minting bottoms out in `platform::time::key_nanos()`
   — real ms × 1e6 + a process counter in the sub-ms digits (same formula both
   targets; collision-free even on the browser's millisecond clock).
 - `#[wavedb::key(f1, …)]` (NonUnique only) makes identity **content-derived**:

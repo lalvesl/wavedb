@@ -106,7 +106,8 @@ impl<T: NonUniqueStruct> Collection<T> {
     /// Take a removed record out of every declared list.
     ///
     /// A list holds only living records — the anchor keeps the bytes, and the
-    /// removal log keeps the event.
+    /// removal log keeps the event. The record is living, so it is in every
+    /// list: each unset asserts it.
     pub(crate) fn plan_list_removes(
         &self,
         batch: &mut Vec<Write>,
@@ -114,7 +115,7 @@ impl<T: NonUniqueStruct> Collection<T> {
         value: &T,
     ) {
         for (i, chain) in self.list_chains().iter().enumerate() {
-            batch.push(chain.remove(&Self::list_key(value, i, id)));
+            batch.push(chain.remove_present(&Self::list_key(value, i, id)));
         }
     }
 

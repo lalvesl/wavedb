@@ -55,16 +55,18 @@ impl<T: NonUniqueStruct> Collection<T> {
             .collect()
     }
 
-    /// File a freshly inserted record in every fuzzy index.
+    /// File a record in every fuzzy index. `new` says the caller knows it is
+    /// in none of them, so each posting is written as new.
     pub(crate) fn plan_fuzzy_inserts(
         &self,
         batch: &mut Vec<Write>,
         id: Id,
         value: &T,
+        new: bool,
     ) {
         for (i, chain) in self.fuzzy_chains().iter().enumerate() {
             for key in Self::fuzzy_keys(value, i, id) {
-                batch.push(chain.insert(&key, &()));
+                batch.push(chain.insert_as(&key, &(), new));
             }
         }
     }
@@ -74,6 +76,10 @@ impl<T: NonUniqueStruct> Collection<T> {
     /// An unchanged indexed field yields two identical sets and therefore an
     /// empty difference both ways — no writes emitted. That is the whole
     /// reason a posting holds no record bytes.
+    ///
+    /// The caller gates this on the record being filed (living): every key
+    /// of `old` is then held, and the keys of a record are distinct (a
+    /// `GramSet`), so each is taken out once and put in once.
     pub(crate) fn plan_fuzzy_moves(
         batch: &mut Vec<Write>,
         chains: &[Chain<()>],
@@ -85,15 +91,17 @@ impl<T: NonUniqueStruct> Collection<T> {
             let old: Vec<SecKey> = Self::fuzzy_keys(old_value, i, id);
             let new: Vec<SecKey> = Self::fuzzy_keys(value, i, id);
             for key in old.iter().filter(|k| !new.contains(k)) {
-                batch.push(chain.remove(key));
+                batch.push(chain.remove_present(key));
             }
             for key in new.iter().filter(|k| !old.contains(k)) {
-                batch.push(chain.insert(key, &()));
+                batch.push(chain.insert_new(key, &()));
             }
         }
     }
 
     /// Take a removed record out of every fuzzy index.
+    ///
+    /// Its postings are all held — a living record is filed — and distinct.
     pub(crate) fn plan_fuzzy_removes(
         &self,
         batch: &mut Vec<Write>,
@@ -102,7 +110,7 @@ impl<T: NonUniqueStruct> Collection<T> {
     ) {
         for (i, chain) in self.fuzzy_chains().iter().enumerate() {
             for key in Self::fuzzy_keys(value, i, id) {
-                batch.push(chain.remove(&key));
+                batch.push(chain.remove_present(&key));
             }
         }
     }

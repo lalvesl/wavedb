@@ -77,7 +77,6 @@ impl<T: NonUniqueStruct> Collection<T> {
         value: &T,
         current: Option<Vec<u8>>,
     ) -> Result<()> {
-        let vacant = current.is_none();
         let floor = self.instant_floor(store).await?;
         let plan = SavePlan {
             hash: T::STRUCT_HASH,
@@ -103,18 +102,16 @@ impl<T: NonUniqueStruct> Collection<T> {
         // nothing to relocate — only to insert, at the new live instant. Every
         // declared list re-enters the same way.
         //
-        // The entries are written as new only for a **vacant** anchor (the
-        // guard on `None` refuses the batch when it is not still): nothing
-        // was ever filed under it. A dead one is a revival, and a dead record
-        // saved by address may have re-keyed its secondaries since, so
-        // nothing is asserted there.
-        batch.push(self.recency_chain().insert_as(&key, &(), vacant));
-        self.plan_list_inserts(&mut batch, id, &envelope, value, vacant);
+        // Every entry is new: a vacant anchor was never filed, and a dead one
+        // was taken out of every chain by its `remove` (a save to a dead
+        // anchor re-keys nothing, `plan_reindex`). The guard on the anchor's
+        // bytes refuses the batch if either has changed by the commit.
+        batch.push(self.recency_chain().insert_new(&key, &()));
+        self.plan_list_inserts(&mut batch, id, &envelope, value, true);
         for (i, chain) in self.sec_chains().iter().enumerate() {
-            let key = Self::sec_key(value, i, id);
-            batch.push(chain.insert_as(&key, &(), vacant));
+            batch.push(chain.insert_new(&Self::sec_key(value, i, id), &()));
         }
-        self.plan_fuzzy_inserts(&mut batch, id, value);
+        self.plan_fuzzy_inserts(&mut batch, id, value, true);
         store.apply(&batch).await?;
         store.note_mutation(|| Mutation {
             struct_hash: T::STRUCT_HASH,
