@@ -350,6 +350,13 @@ pub enum Write {
     Expect(u64, Id, Option<Vec<u8>>),
     Set(u64, Vec<u8>, Vec<u8>),   // an ordered lane's key, set
     Unset(u64, Vec<u8>),          // …and taken out
+    // The same two, asserting what the caller knows of the key before the
+    // write (RFC 0087 §4): `SetNew` that it was absent, `UnsetPresent` that
+    // it was held. A store that checks (the in-memory ones always, the page
+    // engine in a debug build) refuses a wrong claim as
+    // `Error::PresenceMismatch`.
+    SetNew(u64, Vec<u8>, Vec<u8>),
+    UnsetPresent(u64, Vec<u8>),
 }
 ```
 

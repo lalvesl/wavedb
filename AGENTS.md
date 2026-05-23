@@ -170,7 +170,10 @@ no DTO layer and no query DSL (filtered reads = `#[server]` functions).
   and every forwarding store must forward it), `Durability<S>` (a store
   whose `apply` goes durable on a flag — every `_durable` operation is its
   plain twin over it, RFC 0072 §12), ordered **lanes** in the same seam
-  (`Write::Set(lane, key, value)` / `Write::Unset(lane, key)`,
+  (`Write::Set(lane, key, value)` / `Write::Unset(lane, key)`, and their
+  asserting twins `SetNew` / `UnsetPresent` for a caller that knows the
+  key's prior state — checked by the in-memory stores always and by the page
+  engine in a debug build, RFC 0087 §4 —
   `scan(lane, &Span)` — `[lo, hi)`, either way, past a skip, to a limit —
   and `count(lane, lo, hi)`; `read_span`/`read_count` answer them for a
   sorted map), the `Store`-generic `Chain<P>` every index is (the key range

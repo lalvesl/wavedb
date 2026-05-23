@@ -1,6 +1,6 @@
 # RFC 0087 — One ordered structure: orderings as copies, writes as deltas
 
-- **Status:** Planned (opened 2026-11-27; its open questions settled the same day, at the end)
+- **Status:** Planned (opened 2026-11-27; its open questions settled the same day, at the end). Phase 1, the asserting writes, is built (2026-11-27); phases 2–5 are not
 - **Builds on:** [RFC 0051] (declared lists), [RFC 0054] (no duplication
   by default), [RFC 0068] (the record cache as a log), [RFC 0078] (ordered
   lanes over the page index), [RFC 0081] (§2–§3 spans, §6 consolidation,
@@ -194,6 +194,48 @@ are that record), and the cache as the source of a settle round.
 4. **Folding** (§3): the cleaner and the consolidation fold deltas first,
    oldest entry first.
 5. **Measuring**, against the hypotheses below.
+
+### Built: phase 1 (2026-11-27)
+
+The batch says what core knows. `Write::SetNew(lane, key, value)` asserts
+the key is absent before the write and `Write::UnsetPresent(lane, key)`
+that it is held; `Set` and `Unset` stay, for a caller that does not know,
+and neither says anything. `Chain` has the matching `insert_new` and
+`remove_present` (and `insert_as`, one or the other by a flag the caller
+holds), and `plan_remove`, which has just read the key, emits the
+asserting unset.
+
+A violated assertion is the caller's fault, so it is a typed refusal —
+`Error::PresenceMismatch { lane, key, expected_present }`, on the wire
+`NodeErrorKind::PresenceMismatch` — before anything of the batch is
+written. The check is `store::Presence`, one step per write in the batch's
+order, so a key unset and set again in one batch is checked against the
+batch's own writes. The in-memory stores make it always; the page engine
+only in a debug build (`presence.rs`, `cfg(debug_assertions)`), against
+the record cache and then the page, through the read the `Expect` guard
+makes — so the whole debug test suite meets every asserting call site with
+real state, and a release build commits blind as before.
+
+Core asserts only where it can show the prior state:
+
+- **insert** of a minted id — the recency entry, every list entry and
+  every secondary are `SetNew` (the instant is above both chains' maxima,
+  the anchor is new); the removal log's entry in `remove` the same;
+- **save** — the recency move (`plan_chain_move`, which read the entry:
+  `UnsetPresent`, then `SetNew` at the new instant), and, gated on that
+  read, every list whose key moved and every secondary re-keyed;
+- a **keyed insert** at a vacant anchor, which the `Expect` guard keeps
+  vacant to the commit.
+
+The rest stays blind: a list entry rewritten in place (a replace, not a
+new key), the fuzzy postings (a text's grams may repeat), a revival, a
+mirror's adopt (a foreign id), and — the finding that changes phase 2 —
+**`remove`'s unsets**. A living anchor does not imply that the chains
+hold it: a `save` to a never-inserted id writes a living, unindexed first
+version (the documented upsert), and removing it has nothing to take out.
+Phase 2 needs "living implies filed", which means giving that save the
+filing an insert has, or a removal that reads first; until then a count
+kept from `remove`'s unsets would be a guess.
 
 ## Hypotheses to measure
 
