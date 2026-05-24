@@ -1191,27 +1191,87 @@ mod tests {
         });
     }
 
-    // Why `remove`'s unsets stay blind (RFC 0087 §4): a save to a
-    // never-inserted id writes a living but unindexed first version, so a
-    // living anchor does not mean the chains hold it. Removing that record
-    // must still work — an asserting unset would refuse it.
+    // A save to a never-inserted id is filed as an insert is (RFC 0087):
+    // the record is walked and found by its secondary, a later save re-keys
+    // it, and `remove` takes every entry out — each of its unsets asserting
+    // the entry is held, which `MemStore` checks.
     #[test]
-    fn a_record_saved_unindexed_is_removable_though_no_chain_holds_it() {
+    fn a_save_to_a_vacant_id_files_the_record_and_remove_takes_it_out() {
+        use crate::index::IndexKey;
+
+        async fn labelled(
+            col: Collection<Tagged>,
+            store: &MemStore,
+            label: &str,
+        ) -> usize {
+            col.search_by(
+                store,
+                0,
+                crate::index::Bound::Exact(label.key_bytes()),
+            )
+            .try_collect::<Vec<_>>()
+            .await
+            .unwrap()
+            .len()
+        }
+
         block_on(async {
             let store = MemStore::default();
-            let pivot =
-                Collection::<Doc>::create(&store, tenant()).await.unwrap();
-            let col = Collection::<Doc>::at(pivot, tenant());
+            let pivot = Collection::<Tagged>::create(&store, tenant())
+                .await
+                .unwrap();
+            let col = Collection::<Tagged>::at(pivot, tenant());
             let id = crate::record::mint_floored_id(
                 tenant(),
-                <Doc as WaveDbStruct>::STRUCT_HASH,
+                <Tagged as WaveDbStruct>::STRUCT_HASH,
                 0,
             );
-            col.save(&store, id, &Doc { n: 1 }).await.unwrap();
-            assert_eq!(col.recency_chain().len(&store).await.unwrap(), 0);
+            let tag = |label: &str, n| Tagged {
+                label: label.into(),
+                n,
+            };
+
+            col.save(&store, id, &tag("red", 1)).await.unwrap();
+            assert_eq!(col.recency_chain().len(&store).await.unwrap(), 1);
+            assert_eq!(labelled(col, &store, "red").await, 1);
+
+            col.save(&store, id, &tag("blue", 2)).await.unwrap();
+            assert_eq!(col.recency_chain().len(&store).await.unwrap(), 1);
+            assert_eq!(labelled(col, &store, "red").await, 0);
+            assert_eq!(labelled(col, &store, "blue").await, 1);
 
             assert!(col.remove(&store, id).await.unwrap());
+            assert_eq!(col.recency_chain().len(&store).await.unwrap(), 0);
+            assert_eq!(labelled(col, &store, "blue").await, 0);
             assert_eq!(col.dead_log().len(&store).await.unwrap(), 1);
+        });
+    }
+
+    // A dead record saved by address stays dead and out of every chain: its
+    // `remove` took its entries, so a save re-keys nothing.
+    #[test]
+    fn a_save_to_a_dead_record_leaves_every_chain_alone() {
+        block_on(async {
+            let store = MemStore::default();
+            let pivot = Collection::<Tagged>::create(&store, tenant())
+                .await
+                .unwrap();
+            let col = Collection::<Tagged>::at(pivot, tenant());
+            let tag = |label: &str, n| Tagged {
+                label: label.into(),
+                n,
+            };
+            let id = col.insert(&store, &tag("red", 1)).await.unwrap();
+            assert!(col.remove(&store, id).await.unwrap());
+
+            col.save(&store, id, &tag("blue", 2)).await.unwrap();
+            assert_eq!(col.recency_chain().len(&store).await.unwrap(), 0);
+            assert_eq!(
+                col.sec_chains()[0].len(&store).await.unwrap(),
+                0,
+                "a dead record is in no secondary"
+            );
+            assert!(!col.remove(&store, id).await.unwrap(), "still dead");
         });
     }
 }

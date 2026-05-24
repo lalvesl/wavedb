@@ -66,15 +66,13 @@ impl<T: NonUniqueStruct> Collection<T> {
                 &value,
             ),
         ));
-        // These unsets stay blind. A living anchor is *not* proof that the
-        // chains hold it: a `save` to a never-inserted id writes a chainless,
-        // unindexed first version (see `save`), and removing that one has
-        // nothing to take out. Asserting here needs the invariant "living
-        // implies filed" first (RFC 0087 §4); `plan_chain_move`, which reads
-        // the chain, is where a save asserts.
+        // Every unset below asserts its key is held: the anchor read living,
+        // and a living record is filed in every chain — an insert, a save to
+        // a vacant id, a revival and a mirror's adopt all file it, and
+        // `remove` by `Id` is the only thing that takes it out (RFC 0087 §4).
         if let Succession::CreatedAt(instant) = meta.succession {
             let key = Self::instant_key(instant, anchor);
-            batch.push(self.recency_chain().remove(&key));
+            batch.push(self.recency_chain().remove_present(&key));
         }
         self.plan_list_removes(&mut batch, id, &value);
         let logged = Self::instant_key(removed_at, anchor);
@@ -82,7 +80,7 @@ impl<T: NonUniqueStruct> Collection<T> {
         // dead log's own maximum is part of: the entry is new.
         batch.push(self.dead_log().insert_new(&logged, &()));
         for (i, chain) in self.sec_chains().iter().enumerate() {
-            batch.push(chain.remove(&Self::sec_key(&value, i, id)));
+            batch.push(chain.remove_present(&Self::sec_key(&value, i, id)));
         }
         self.plan_fuzzy_removes(&mut batch, id, &value);
         match store.apply(&batch).await {
