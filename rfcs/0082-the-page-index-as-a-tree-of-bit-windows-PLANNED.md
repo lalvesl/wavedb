@@ -204,54 +204,96 @@ carry costs one split, not a range at every power of two.
 [residue: ⌈width/8⌉ B, when not inline][groups: 10 B each][entries: 5 or 6 B each]
 ```
 
-/// Entries from `first` on whose addresses count from `base_block`.
-struct Group {
-    first: u16,
-    base_block: u64,
-    shape: Shape,
+```rust
+/// In the block's header, beside its length.
+struct LeafHead {
+    entries: u16,
+    groups: u8,
+    /// 5, or 6 in a list's lane.
+    entry_bytes: u8,
 }
 ```
 
-**The quantum is a difference.** A key in the leaf lies at or past
-`start`, so `d = bits(key, o, 128) − start₁₂₈` is not negative. `q = d >>
-shift`.
-- `q` past 65 535: the key is past the leaf's quanta. It belongs to the
-  leaf's last entry, whose coverage runs to the next leaf's start.
-- Otherwise its entry is the last one whose quantum is at or before `q`: a
-  binary search over the `u32`s, as today.
+**An entry** is one word read from its bytes (`u64::from_le_bytes` over a
+copy, safe code):
 
-So a leaf's quanta start where the leaf does, wherever that is in the
-key's bits, and no carry breaks it: a leaf over `…0FFF0` to `…10010` is one
-leaf with `start = …0FFF0`.
+| lane | bytes | layout |
+|---|---|---|
+| any | 5 | `q` 16 · flags 3 · address and size 21 |
+| a list's | 6 | `q` 16 · flags 3 · count 12 · address and size 17 |
 
-**A page's address.** An entry's group is the last group whose `first` is
-at or before it; usually there is only the node's. The entry is decoded
-from that group's base and shape, with a hole as today. A span its group
-cannot reach starts a group, and the entries after it start another one at
-the base they had. Two groups is ~24 bytes, against today's two ranges and
-one more.
+- **Flags:** `PENDING` and `EVICTED`, the store's (today's meta byte, which
+  used two bits of eight), and `RUN` (§6). The `meta` column and its
+  generic `M` go.
+- **Count:** up to 4 095 a page, which a page of 32 KiB of small entries
+  stays under. RFC 0078 §7's 255 meant a saturated page was read; this one
+  rarely saturates.
+- **Address and size:** split by the group's shape, as today. A disk lane's
+  default becomes 16 address bits and 5 size bits: a window of 256 MiB of
+  4 KiB blocks, against today's 16 MiB. A list's lane, with 17 bits, keeps
+  today's reach: 12 and 5.
 
-**Reshaping a leaf.** A difference re-bases by subtraction, so every
-reshape keeps every page where it is:
-- **A cut** inserts an entry at `q(right_first)`, as today. When both keys
-  lie past the leaf's quanta, the right half opens a new leaf starting at
-  `right_first`.
-- **A page in one quantum** is refined. The page gets a leaf of its own
-  starting at its first key, with the coarsest shift that tells its keys
-  apart. The entries after it go to a leaf starting at the next quantum,
-  each `q` less the quantum's. This is today's refine, without the 16-bit
-  step: the shift can be anything from 0 to 112.
-- **A leaf of 1 024 entries** splits at its middle entry `m`. The right
-  leaf starts at `start + (q_m << shift)`, and its entries' `q` drop by
-  `q_m`.
-- **Two neighbouring leaves fold** when one shift and one start can hold
-  them both, within 1 024 entries. Their groups go along, so their
-  addresses need not be near.
+With `q` in the high bits, the binary search compares the masked words
+directly. An insert in the middle is one `resize` and one `copy_within`.
 
-The cap stays at today's `MAX_RANGE_ENTRIES`: a leaf restated whole takes
-~5 KiB of a header.
+**A group** is a run of entries whose addresses count from a base of their
+own: `first` (u16, the run's first entry), then `base_block` (43 bits) and
+the shape (21: address bits 5, address factor 8, size factor 8) in one
+`u64`. Every leaf has at least one. An entry's group is the last whose
+`first` is at or before it. A span its group cannot reach starts a group,
+and the entries after it start another one at the base they had: ~20 bytes,
+where today it is two ranges more.
 
-### 5. Slots
+**A leaf costs** 16 bytes in its parent, 8 of block header, 4 of
+`LeafHead`, 10 per group: ~40 bytes and one allocation, against ~200 and
+3–4 for a range.
+
+### 5. Reshaping a leaf
+
+A difference re-bases by subtraction, so no reshape moves a page:
+- **A cut** inserts an entry at `q(right_first)`. Past the leaf's quanta,
+  the right half opens a leaf starting at `right_first`.
+- **A page in one quantum** is refined: it gets a leaf of its own starting
+  at its first key, with the least `width` that tells its keys apart — any
+  width, not steps of 16 — and the entries after it go to a leaf starting
+  at the next quantum, each `q` less that quantum.
+- **A leaf of 1 024 entries** splits at its middle entry `m`: the right leaf
+  starts at `start + q_m`, its entries' `q` less `q_m`.
+- **Two neighbouring leaves fold** when one width and one start hold them
+  both within 1 024 entries. Their groups go along, so their addresses need
+  not be near.
+
+The cap stays `MAX_RANGE_ENTRIES`: a leaf restated whole takes ~5 KiB of a
+header.
+
+### 6. Collisions
+
+The index resolves keys down to **64 bytes**. A leaf whose `o + cons +
+width` would pass bit 512 does not refine; two keys in one quantum there
+**collide**.
+
+A page over target whose keys collide is cut anyway. The right half's entry
+takes the **same `q`**, flagged `RUN`: the quantum's pages are consecutive
+entries, in key order, disjoint. `q` repeats in every entry of the run, so
+the column stays sorted for the binary search; `RUN` makes the run explicit
+to a lookup and to the records.
+
+| | in a run |
+|---|---|
+| scan | unchanged: the pages are in order |
+| a key past the run's last | the run's last page, where the search lands: the hot one. Full, it is cut, and the run gains an entry |
+| a key in the middle | the index cannot tell which page: a binary search over the run's pages by their first keys, log₂ k reads, most in the page cache |
+| count | each page's own |
+
+So `CutOutcome::Inseparable` goes, but for keys equal when padded, which are
+one key. `find` answers `Found::Run { first, last }` for a quantum of more
+than one page, and the readers that search a page for a key (`lane_read`,
+`get`) probe the run's.
+
+Only keys that collide pay, and they pay in reads, not RAM: the tree never
+grows past 9 inner levels.
+
+### 7. Slots
 
 A slot names an entry by its path: the child taken at each level, then the
 entry in the leaf. With at most 128 children a level, eight levels name
