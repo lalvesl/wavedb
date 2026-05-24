@@ -114,40 +114,95 @@ before the one it takes — the subtree just before its path.
    - `prefix < w` above inner nodes: the key lies past every key of the
      child. Its entry is the child's last.
    - `prefix = w`: descend.
-3. **At a leaf,** the quantum (§4).
+2. Above leaves, the leaf is the last one whose start is at or before the
+   key (§4); none is as above.
+3. In the leaf, the quantum (§4).
 
-This is a floor search, and it is exact. A key whose window value is
-strictly between two children's lies after the first child's keys and
-before the second's. One whose value equals a child's is decided by the
-bits after, which the child's skip and its own children decide.
+The floor is exact. A key's bits are each compared, in order, once.
 
-**Choosing a window.** A node's `o` is where its children's first keys
-first differ. `cons` is the fewest bits from `o` that tell them all apart,
-at most 58 above inner nodes and 16 above leaves. Children that 16 bits
-cannot tell apart go under an inner node of their own.
+**Shapes.** A node past 128 children splits in two; one under 32 merges with
+a neighbour or takes some of its children. A chain of nodes with one child
+each is what long shared bytes cost: 58 bits a level, at most 9 levels to
+the 64-byte depth (§6).
 
-Nodes hold 32 to 128 children. A node past 128 splits in two. A node under
-32 merges with a neighbour, or takes some of its children. Adding a child
-before a node's first or after its last can move its `o`; the node then
-reads its children's prefixes again. Those come from their first keys,
-which a descent carries.
+### 3. Nodes
+
+Both kinds are 16 bytes on x86-64: one pointer word, one `u64`.
+
+**The pointer word.** User-space addresses have 47 bits on x86-64 (56 with
+five-level paging). The top byte is free, as `tools::TaggedBox` already uses
+it. Every block the index points at is aligned to 8, so the 3 low bits are
+free too.
+
+```rust
+/// 16 B. Pointer: the children, inner (left) or leaves (right).
+/// Word: `prefix` 58 | `cons` 6.
+struct Inner {
+    children: ThinEither<ThinSlice<Inner>, ThinSlice<LeafNode>>,
+    word: u64,
+}
+
+/// 16 B. Pointer: the leaf's block.
+/// Word: `prefix` 16 | `width` 7 | residue inline 41, when it fits.
+struct LeafNode {
+    block: ThinSlice<u8, LeafHead>,
+    word: u64,
+}
+```
+
+The root is always an inner node, so a lookup starts the same way in every
+index: one leaf is a root with one child.
+
+Off x86-64 the pointer has no spare byte (on AArch64 the top byte belongs to
+MTE where it is on), and a node is 24 bytes. Nothing else changes.
+
+**Where `unsafe` lives.** An inner node's pointer is one of two types. A Rust
+`enum` of two variants that each hold a pointer and a `u64` has no niche
+left for its tag, so it takes 24 bytes. The union is a `tools` type, safe to
+use, and `wavedb-storage` keeps `#![forbid(unsafe_code)]`:
+- `tools::ThinSlice<T, H>`: the slice gains a header value `H` in its block,
+  beside its length, and `resize(len, fill)` reallocates it exactly.
+  `ThinSlice<T>` is `ThinSlice<T, ()>`.
+- `tools::ThinEither<A, B>`: one word holding either an `A` or a `B`, both
+  owning pointers aligned to at least 8 (`unsafe trait Thin`, for `Box<T>`
+  and `ThinSlice<T, H>`). The side is a low bit, and a `u8` tag rides the
+  top byte. Borrowing a side yields a guard that derefs to it; the mutable
+  guard writes the pointer back when dropped, since a block that grows may
+  move.
 
 ### 4. Leaves
 
-```rust
-struct Leaf<M> {
-    /// The leaf's first key: the bits after its parent's window's start,
-    /// skipped and then 128 more. Every key in it shares the skipped ones.
-    start: [u8; 32],
-    /// Quantization: `q = (bits(key, o, 128) − start₁₂₈) >> shift`.
-    shift: u8,
-    /// Groups after the first (that one is in the node), by first entry.
-    groups: Vec<Group>,
-    /// One per page, by quantum: `q << 16 | address << size_bits | size`.
-    pages: Vec<u32>,
-    meta: Vec<M>,
-    counts: Option<Vec<u8>>,
-}
+**The start.** A leaf starts at a key. Its path says the start's bits down
+to its parent's window, and its `prefix` says the window's. The leaf keeps
+the rest, down to its resolution: the **residue**, `width` bits (0 to 112)
+after the parent's window. It lives in the node's word when it fits in 41
+bits, else at the head of the block.
+
+**The quantum is a difference.** For a key whose window value is the leaf's
+`prefix`:
+
+```
+d = bits(key, o + cons, width) − residue
+d < 0       → the key lies before the leaf: the previous leaf's last entry
+d > 0xFFFF  → past the leaf's quanta: its last entry
+otherwise   → q = d, the last entry whose quantum is at or before it
+```
+
+A quantum is one unit at the bit `o + cons + width`; a leaf spans 65 536 of
+them from its start. Its quanta start where the leaf does, so no carry in
+the residue breaks it: a leaf over `…0FFF0` to `…10010` is one leaf. The
+leaves sharing a `prefix` are told apart by the same comparison, the last
+one with `d ≥ 0`.
+
+**A leaf never crosses its parent's window value.** A leaf reaching the end
+of its value splits there; the halves each keep their full resolution, so a
+carry costs one split, not a range at every power of two.
+
+**The block,** one allocation:
+
+```
+[residue: ⌈width/8⌉ B, when not inline][groups: 10 B each][entries: 5 or 6 B each]
+```
 
 /// Entries from `first` on whose addresses count from `base_block`.
 struct Group {
