@@ -60,117 +60,59 @@ Ranges multiply for three reasons:
    spans. The regroup moves them back together on idle time, and under a
    steady load it does not keep up.
 2. **A prefix of bits breaks at every carry.** A range's quanta are the 16
-   bits after its prefix (RFC 0081 §3a). A stream whose keys cross a carry
-   (`…0FFFF` to `…10000`) leaves its prefix, and a new range opens there.
-   The same happens wherever a range's keys straddle a power of two: their
-   shared prefix is short and 16 bits after it cannot tell the pages apart.
+   bits after its prefix (RFC 0081 §3a). A stream crossing a carry
+   (`…0FFFF` to `…10000`) leaves its prefix and opens a range. So does any
+   range whose keys straddle a power of two: their shared prefix is short,
+   and 16 bits after it cannot tell the pages apart.
+3. **Every range holds its prefix whole,** a `Box<[u8]>`. Neighbouring
+   ranges of one collection repeat the same bytes (0081 question 8).
 
-And one cost of its own: **every range holds its prefix whole**, as a
-`Box<[u8]>`. Neighbouring ranges of one collection repeat the same bytes
-(0081 question 8).
+And a page that cannot be cut, because its keys share a quantum at every
+depth (`CutOutcome::Inseparable`, `cut.rs`), grows past its target without
+bound.
 
 ## Design
 
 ### 1. Keys as bits
 
-A key is a string of bits, padded with zeros past its end, which is the
-order the index has always used (`key::cmp_padded`). Two keys equal when
-padded are one key to the index.
+A key is a string of bits, padded with zeros past its end: the order the
+index has always used (`key::cmp_padded`). Two keys equal when padded are
+one key to the index.
 
-`bits(key, at, n)` is the `n` bits of the key starting at bit `at`, as an
-unsigned number. `n` is at most 64 for a window and 128 for a leaf's start.
+`bits(key, at, n)` is the `n` bits of the key from bit `at`, as an unsigned
+number: up to 58 for a window, 112 for a residue.
 
-### 2. Nodes
+### 2. The tree
 
-Both kinds are 16 bytes on x86-64: one pointer word, one `u64`.
+**Inner nodes** form the top, **leaves** the bottom. Each node reads its
+children through a window, `cons` bits starting at its `o`:
+- the root's `o` is 0;
+- a child's `o` is its parent's `o` plus its parent's `cons`.
 
-**The pointer word.** User-space addresses have 47 bits on x86-64 (56 with
-five-level paging). The top byte is free, as `tools::TaggedBox` already
-uses it. Every allocation the index points at is aligned to 8, so the 3
-low bits are free too. A node therefore has 75 bits beside its pointer:
-- 8 in the top byte;
-- 3 in the low bits;
-- 64 in the data word.
+The windows are contiguous: every bit of a key down to a leaf is read by
+exactly one node on its path. This is a radix tree with digits of any width
+up to 58 bits. A node holds only the values present, at most 128 of them.
 
-**An inner node:**
+**An inner child holds the keys of one value.** Its `prefix` is that value
+of its parent's window, and every key under it has it. The children are
+sorted by `prefix`, strictly.
 
-| field | bits | meaning |
-|---|---|---|
-| `kind` | 1 | what its children are: inner nodes or leaves |
-| `prefix` | 58 | its own value in its parent's window |
-| `skip` | 7 | bits its keys share after its parent's window starts (§3) |
-| `cons` | 6 | its children's window: how many bits |
-| spare | 3 | |
+**A leaf child holds keys of one value too,** and starts anywhere within
+it: several leaves may share a `prefix`, sorted by their residues (§4).
 
-Its pointer is to one allocation: `[header][child; n]`, the children
-sorted by `prefix`. The header holds the skipped bits (§3).
+**A node's children are all of one kind:** inner nodes, or leaves. Above
+leaves, `cons` is at most 16, the width of a leaf's `prefix`.
 
-**A leaf node:**
+**Routing a key.** A descent carries the key, and at every level the child
+before the one it takes — the subtree just before its path.
 
-| field | bits | meaning |
-|---|---|---|
-| `prefix` | 16 | its own value in its parent's window |
-| `skip` | 7 | as an inner node's |
-| `base_block` | 43 | its first group's base (2^43 blocks of 4 KiB) |
-| `shape` | 6 | its first group's address and size fields |
-| spare | 3 | |
-
-Its pointer is to the leaf (§4).
-
-**A node's children are all of one kind.** The parent's `kind` says which,
-and so says how wide their `prefix` is: 58 bits for inner nodes, 16 for
-leaves. A parent's `cons` is never wider than its children's `prefix`.
-
-Off x86-64 the pointer has no spare byte (on AArch64 the top byte belongs
-to MTE where it is on), and a node is 24 bytes. Nothing else changes.
-
-**Where `unsafe` lives.** An inner node's pointer is one of two types,
-chosen by its `kind`. A Rust `enum` of two variants that each hold a
-pointer and a `u64` has no niche left for its tag, so it takes 24 bytes.
-The union is a `tools` type, safe to use, and `wavedb-storage` keeps
-`#![forbid(unsafe_code)]`:
-- `tools::ThinSlice<T, H>`: the slice gains a header value `H` in its
-  block, beside its length. `ThinSlice<T>` is `ThinSlice<T, ()>`.
-- `tools::ThinEither<A, B>`: one word holding either an `A` or a `B`,
-  both owning pointers aligned to at least 8. The side is a low bit; a `u8`
-  tag rides the top byte, and the two other low bits are spare. Borrowing
-  a side yields a guard that derefs to it. The mutable guard writes the
-  pointer back when dropped, since a slice that grows may move.
-
-### 3. Windows and skips
-
-Every node `N` reads its children through a window: `cons` bits of the key
-starting at bit `o(N)`.
-- The root's `o` is its `skip`.
-- A child's `o` is its parent's `o` plus its own `skip`.
-
-**A child's `prefix`** is its subtree's first key, read in its parent's
-window. The children of a node are sorted by it, strictly increasing: two
-children with one value in the window are one child.
-
-**The skip.** Every key under a child shares the bits from its parent's
-`o` to its own `o`. They are the bits a descent does not consider at this
-step. The child's header keeps them, up to 127 bits (a longer run is a
-chain of nodes with one child each). The descent does not need them for a
-key that is in the subtree. It needs them for one that is not.
-
-**Routing a key.** A descent carries the key and keeps, at every level, the
-child before the one it takes: the subtree just before its path.
-
-1. **At a node, the skipped bits.** The key's bits from the parent's `o` to
-   the node's `o` are compared with the node's.
-   - Equal: go on.
-   - The key's are greater: the key lies past every key in the subtree.
-     Its entry is the subtree's last.
-   - The key's are less: it lies before the subtree. Its entry is the last
-     one of the subtree before the path, and if there is none, the key is
-     before every page: uncovered.
-2. **The window.** `w = bits(key, o, cons)`. The child is the last one
-   whose `prefix ≤ w`: a branchless count over at most 128 prefixes, which
-   the compiler vectorizes.
-   - No child: the key is before the subtree (as above).
-   - `prefix < w`: the key is past the child's every key: its subtree's
-     last entry.
+1. At an inner node, `w = bits(key, o, cons)`, and the child is the last
+   one whose `prefix ≤ w`: a branchless count over at most 128 prefixes,
+   which the compiler vectorizes.
+   - No such child: the key lies before the node's keys. Its entry is the
+     last one of the subtree before the path, or none at all (uncovered).
+   - `prefix < w` above inner nodes: the key lies past every key of the
+     child. Its entry is the child's last.
    - `prefix = w`: descend.
 3. **At a leaf,** the quantum (§4).
 
