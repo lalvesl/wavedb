@@ -352,27 +352,37 @@ clone is still there, smaller in proportion.
 
 ## Alternatives
 
+- **Skipping bits** (a Patricia tree's path compression). A node would read
+  its window deeper than its parent's end, the bits between shared by its
+  keys. A key that differs there must still be routed, so the bits have to
+  be kept and compared; ignored and not kept, a key lands in a page beside
+  keys it does not neighbour, scans come out of order, and once the window
+  moves the key is found nowhere. Kept, they cost the bytes this RFC
+  removes. The 64-byte depth and the runs bound what contiguous windows
+  cost instead.
+- **A difference at every level.** A start beside each child and 128-bit
+  arithmetic a level, where windows of 58 bits rarely meet a carry.
 - **Gray code for the quanta.** Its highest differing bit between two keys
   is the binary one's, so its prefixes split the keys where binary ones do,
   and it loses the order a range scan needs.
-- **A difference at every level, without bit windows.** A start per inner
-  node, accumulated down the path. Correct, but every level needs 128-bit
-  arithmetic and a start beside each child, and the windows above the
-  leaves have 58 bits, which a carry rarely exhausts.
 - **A B+-tree with whole keys as separators.** Exact and plain, but a
-  separator is a key, up to tens of bytes, which is the prefix cost this
-  RFC removes.
-- **An `enum` node in `wavedb-storage`.** 24 bytes, no `unsafe`; the union
-  in `tools` gives 16.
-- **`unsafe` in `wavedb-storage` for the union.** Rejected: `tools` is the
-  one crate allowed it, and the union is generic.
+  separator is a key, up to tens of bytes: the prefix cost again.
+- **Pushing every colliding key at the run's end.** Right while the keys
+  come in order (a stream, a growing field), which is the run's fast path
+  above. Out of order, the run's pages would overlap: a scan would merge
+  them and a removal would need a tombstone.
+- **The run marked by a repeated `q` alone,** with no flag: it costs no bit,
+  but a lookup must look at its neighbours to know it is in a run.
+- **`unsafe` in `wavedb-storage` for the union.** `tools` is the one crate
+  allowed it, and the union is generic.
 
 ## Open questions
 
-1. A leaf's cap: 1 024 keeps a `Whole` record at ~5 KiB. A larger one needs
-   finer records first.
-2. A list lane's counts: `u8` per page, saturating, as today. RFC 0078 §7
-   says a counted page splits at 255 and the code does not. A `u16` per
-   page and sums per node are for later.
-3. The round's clone (`plan_slot`): this RFC makes it smaller. Planning the
-   round, reserving once and applying without a clone is the next step.
+1. A leaf's cap: 1 024 keeps a `Whole` at ~5 KiB. A larger one needs finer
+   records first.
+2. Sums of counts per node, for a list's skip without walking every leaf.
+   The inner node has no room for one; the leaf node's spare bits have.
+3. The round's clone (`plan_slot`): this RFC shrinks it. Planning the round,
+   reserving once and applying without a clone is the next step.
+4. The depth: 64 bytes covers a chain's 17-byte prefix and 47 bytes of
+   field. Whether a lane should choose its own.
