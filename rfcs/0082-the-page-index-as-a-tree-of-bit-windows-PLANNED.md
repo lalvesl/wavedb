@@ -296,64 +296,59 @@ grows past 9 inner levels.
 ### 7. Slots
 
 A slot names an entry by its path: the child taken at each level, then the
-entry in the leaf. With at most 128 children a level, eight levels name
-2^56 leaves. A slot is `Copy`, `Eq`, `Hash`, `Ord`, and its order is the
-key order. Like today's, it is valid until the index changes. `next` and
-`prev` walk the path.
+entry in the leaf. A slot is `Copy`, `Eq`, `Hash`, `Ord`, its order the key
+order, and like today's valid until the index changes. `next` and `prev`
+walk the path. Callers that compare `at.range` (`merge_runs.rs`,
+`regroup.rs`, `regroup_merge.rs`) ask `same_leaf` instead.
 
-Callers that compare `at.range` (`merge_runs.rs`, `regroup.rs`,
-`regroup_merge.rs`) ask `same_leaf` instead.
+### 8. On disk
 
-### 6. On disk
-
-The records stay what RFC 0078 §6 made them, one level down: a header names
-**leaves**, by their first key.
-- `Whole`: the leaf's first key in full, its shift, its groups, and its
-  entries.
-- `Entries`: some entries of a leaf whose shift and groups have not changed
-  since its last `Whole`, by quantum, each with its group's base and shape.
+A header names **leaves**, by their start: the key, trailing zero bytes
+trimmed.
+- `Whole`: the start, the width, the groups and the entries.
+- `Entries`: some entries of a leaf whose width and groups have not changed
+  since its last `Whole`, each named by its quantum and its place in the
+  quantum's run, with its group restated.
 - `Gone`: no leaf starts there any more.
 
-A reopen gathers the leaves as today (`Rebuild`), sorts them by first key,
-and builds the inner nodes bottom up: runs of up to 128 leaves that 16 bits
-can tell apart, then nodes over those, up to the root. Restating (the
-spare room of a header, `restate.rs`) goes a leaf at a time, as it went a
-range at a time.
+A reopen gathers the leaves as today (`Rebuild`), sorts them by start, and
+builds the tree bottom up: leaves under a parent while 16 bits tell their
+values apart, then inner levels up to the root. Restating (`restate.rs`)
+goes a leaf at a time. No format version changes; nothing written before
+this RFC is read after it.
 
-No format version changes. Nothing written before this RFC is read after
-it.
-
-### 7. What it costs
+### 9. What it costs
 
 | | today | here |
 |---|---|---|
-| a range or leaf, beside its entries | ~200 B, 3–4 allocations | 16 B node + ~80 B leaf, 4 allocations |
-| an inner node | — | 16 B in its parent + its children's block |
-| a span out of its page's reach | a range cut in three | two groups, ~24 B |
-| a stream across a carry | a range opened | nothing |
-| lookup | binary search over every range, then the entries | a count over ≤ 128 prefixes a level, then the entries |
-| the round's clone | every range | every leaf (fewer, larger) |
+| a range or leaf, beside its entries | ~200 B, 3–4 allocations | ~40 B, 1 allocation |
+| an entry | 4 B + meta 1 (+ count 1), three columns | 5 B (6), one column |
+| an entry's reach from its base | 16 MiB | 256 MiB |
+| a span out of reach | a range cut in three | two groups, ~20 B |
+| a stream across a carry | a range opened | a leaf split |
+| a page of colliding keys | grows without bound | cut, as a run |
+| lookup | binary search over every range, then the entries | ≤ 128-wide count a level, then the entries |
 
-Leaves are a thousandth of the pages. A store of 1 M pages holds ~1 000
-leaves and ~10 inner nodes, where the same data under spans holds tens of
-thousands of ranges.
+A store of 1 M pages holds ~1 000 leaves and a handful of inner nodes, where
+the same data under spans holds tens of thousands of ranges. The round's
+clone is still there, smaller in proportion.
 
 ## Phases
 
-1. **`tools`.** `ThinSlice<T, H>`, then `ThinEither<A, B>`, each with its
-   tests and a Valgrind run.
-2. **Keys.** `bits` at any offset, the 128-bit difference, the comparison
-   of skipped bits: in `ordered/key.rs`, against a model over byte strings.
-3. **The leaf.** Quantum by difference, groups, cut, refine, split, fold:
-   the same model tests `ordered/mod.rs` runs today, every key looked up
-   again after every change.
-4. **The tree.** Nodes, the descent, slots, bulk build, split and merge of
-   inner nodes. `PageIndex` keeps its API, so the store's code changes
-   only where it read `Slot::range`.
-5. **Records.** Leaves in the headers, `Rebuild`, restate; the durability
-   tests reopening a store whose index has many leaves and groups.
-6. **Measured.** The durable update bench, its probe (ranges, leaves,
-   groups, the round's clone), against RFC 0081's numbers.
+1. **`tools`.** `ThinSlice<T, H>` and `resize`, then `ThinEither<A, B>`,
+   each with its tests and a Valgrind run.
+2. **Keys.** `bits` at any offset, the residue difference: in
+   `ordered/key.rs`, against a model over byte strings.
+3. **The leaf.** Entries as words, groups, the difference, cut, refine,
+   split, fold, runs: the model tests of `ordered/mod.rs`, every key looked
+   up again after every change.
+4. **The tree.** Nodes, the descent, slots, bulk build, split and merge.
+   `PageIndex` keeps its API but `meta` (now flags) and `Found::Run`; the
+   store changes where it read `Slot::range` or searched a page.
+5. **Records.** Leaves in the headers, `Rebuild`, restate; durability tests
+   reopening a store whose index has many leaves, groups and runs.
+6. **Measured.** The durable update bench and its probe (leaves, groups,
+   runs, the round's clone), against RFC 0081's numbers.
 
 ## Alternatives
 
