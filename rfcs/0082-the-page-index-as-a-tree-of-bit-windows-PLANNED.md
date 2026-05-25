@@ -386,3 +386,7 @@ clone is still there, smaller in proportion.
    reserving once and applying without a clone is the next step.
 4. The depth: 64 bytes covers a chain's 17-byte prefix and 47 bytes of
    field. Whether a lane should choose its own.
+5. A run's `q` repeats in every entry, 16 bits that say nothing past the
+   first. They could widen a run entry's address and size, if the binary
+   search stopped at a run's first entry and walked the run by its `RUN`
+   flags. Left for after the measurements.
