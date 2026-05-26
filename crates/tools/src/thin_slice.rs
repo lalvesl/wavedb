@@ -1,46 +1,56 @@
-//! A boxed slice behind one thin pointer: its length at the head of its own
-//! allocation, `[Header][T; len]`, so the handle is one word where a
-//! `Box<[T]>` is two — and a `u8` tag rides it (see the README).
+//! A boxed slice behind one thin pointer: its length — and a header value
+//! `H` of the caller's — at the head of its own allocation,
+//! `[len, H][T; len]`, so the handle is one word where a `Box<[T]>` is two,
+//! and a `u8` tag rides it (see the README).
 //!
-//! Sized exactly, as a `Box<[T]>` is: an insert or a removal reallocates
-//! the block to its new length, which the allocator may do in place.
+//! Sized exactly, as a `Box<[T]>` is: an insert, a removal or a resize
+//! reallocates the block to its new length, which the allocator may do in
+//! place.
 
-use alloc::alloc::{Layout, alloc, dealloc, handle_alloc_error, realloc};
+use alloc::alloc::{Layout, alloc, dealloc, handle_alloc_error};
 use alloc::vec::Vec;
 use core::marker::PhantomData;
 use core::mem::ManuallyDrop;
-use core::ops::{Deref, DerefMut};
 use core::ptr::{self, NonNull};
-use core::{fmt, slice};
+use core::slice;
 
 #[cfg(target_arch = "x86_64")]
 use crate::top_byte::{tag_of, untagged, with_tag};
 
+mod edit;
+mod traits;
+
 /// The head of the block.
 #[repr(C)]
-struct Header {
+struct Header<H> {
     len: usize,
     /// Where the pointer has no spare byte, the tag is here.
     #[cfg(not(target_arch = "x86_64"))]
     tag: u8,
+    /// The caller's value beside the length.
+    head: H,
 }
 
-/// A slice of `T` in one allocation behind a one-word handle, and a `u8`
-/// tag: in the pointer's top byte on x86-64 (read without touching the
-/// block), in the block's head elsewhere.
+/// A slice of `T` in one allocation behind a one-word handle.
 ///
-/// It owns its items as a `Box<[T]>` does and derefs to `[T]`.
-pub struct ThinSlice<T> {
+/// A header value `H` sits in the block beside its length (none by
+/// default), and a `u8` tag rides along: in the pointer's top byte on
+/// x86-64 (read without touching the block), in the block's head
+/// elsewhere.
+///
+/// It owns its items and its head as a `Box<(H, [T])>` would, and derefs to
+/// `[T]`. The block is aligned to at least a `usize`.
+pub struct ThinSlice<T, H = ()> {
     /// The block's head (on x86-64, the tag in its top byte).
-    raw: NonNull<Header>,
-    /// It owns its `T`s, for the drop check.
-    owns: PhantomData<T>,
+    raw: NonNull<Header<H>>,
+    /// It owns its `H` and its `T`s, for the drop check.
+    owns: PhantomData<(H, T)>,
 }
 
 /// The block of `len` items, and where the items start in it. Past the
 /// address space, the allocator's failure (as a `Vec` that grew too far).
-fn layout<T>(len: usize) -> (Layout, usize) {
-    let head = Layout::new::<Header>();
+fn layout<T, H>(len: usize) -> (Layout, usize) {
+    let head = Layout::new::<Header<H>>();
     match Layout::array::<T>(len).and_then(|items| head.extend(items)) {
         Ok((block, offset)) => (block.pad_to_align(), offset),
         Err(_) => handle_alloc_error(head),
@@ -49,38 +59,46 @@ fn layout<T>(len: usize) -> (Layout, usize) {
 
 impl<T> ThinSlice<T> {
     /// The items of `items`, moved into a block of their own.
-    pub fn from_vec(mut items: Vec<T>) -> Self {
+    pub fn from_vec(items: Vec<T>) -> Self {
+        Self::with_head((), items)
+    }
+}
+
+impl<T, H> ThinSlice<T, H> {
+    /// `head` and the items of `items`, moved into a block of their own.
+    pub fn with_head(head: H, mut items: Vec<T>) -> Self {
         let len = items.len();
-        let (block, offset) = layout::<T>(len);
+        let (block, offset) = layout::<T, H>(len);
         // SAFETY: `block` holds the header, so it is never zero-sized.
         let base = unsafe { alloc(block) };
         let Some(base) = NonNull::new(base) else {
             handle_alloc_error(block)
         };
-        let head = base.cast::<Header>();
+        let raw = base.cast::<Header<H>>();
         // SAFETY: a fresh block laid out by `layout`: the header at its
         // start, room for `len` items at `offset`. The items move over
         // bitwise and the vector forgets them, so each is owned once.
         unsafe {
-            head.write(Header {
+            raw.write(Header {
                 len,
                 #[cfg(not(target_arch = "x86_64"))]
                 tag: 0,
+                head,
             });
             let to = base.as_ptr().add(offset).cast::<T>();
             ptr::copy_nonoverlapping(items.as_ptr(), to, len);
             items.set_len(0);
         }
         let mut me = Self {
-            raw: head,
+            raw,
             owns: PhantomData,
         };
-        me.adopt(head, 0);
+        me.adopt(raw, 0);
         me
     }
 
-    /// The items, back in a vector.
-    pub fn into_vec(self) -> Vec<T> {
+    /// The head and the items, back out of the block.
+    pub fn into_parts(self) -> (H, Vec<T>) {
         let me = ManuallyDrop::new(self);
         let len = me.len();
         let mut out = Vec::with_capacity(len);
