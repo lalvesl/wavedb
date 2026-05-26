@@ -136,6 +136,170 @@ is the record's section, the deltas and the tracker in one block.
   that would pass it folds the entry's deltas into its page, which is the
   one case where a write path reads a page.
 
+#### §3, in detail (written 2026-11-27, before phase 2's code)
+
+What follows is the mechanism the code is built from. It is grounded in
+what the engine does today — `shape.rs` routes a round's records to pages
+and loads each on first touch, `partial.rs` writes the span a round changed
+under entries of its own, `window.rs` and `checkpoint.rs` place the round's
+images in one window whose header (`disk_header.rs`) names what every
+index's journal recorded, `reopen.rs` and `recover.rs` walk those headers
+back, `pack.rs` shares a run among small pages — and it changes as little
+of that as it can. Every choice is numbered; the last paragraph lists them.
+
+**Representation: a delta page is a page of a sibling lane.** The entries
+of the index (RFC 0082) are bit-packed words — a quantum, flags, a count,
+an address and a size, in 40 or 48 bits — with no room to name four more
+runs, and every structure that reshapes them (cut, regroup, consolidation,
+the cleaner's merges, restating, the recovery's rebuild) would have to
+carry the names along. So the entry names its page and nothing else, and
+the deltas live beside the index, not in it: each registered slot of hash
+`h` has a **delta slot** of hash `delta_hash(h)` (SeaHash over a tag and
+`h`, as `Lane::hash` derives a lane's), a slot like any other — its own
+page index, runs, journal, root and `last` in the headers, restated with
+the others — so what is written for it, recovered, packed and cleaned is
+the machinery that exists, with no new kind of entry and no new record in
+a header. A delta record is the base lane's own key, whole, and a value
+`[tag][bytes]`: tag `1`, a set, with the value after it; tag `0`, a
+tombstone, with nothing after it. The delta slot's pages are small — a
+round cuts them over one block, so *a delta is one small shared page* — and
+a round's small pages share a run (`pack`), so a durable save's deltas
+ride the block that holds its record's section and the tracker.
+
+**Which writes become deltas.** Only an ordered lane's writes — `Set` and
+`Unset` in all four forms, the chains of RFC 0078 §7 — and only on a store
+with a disk. A round's records for a lane slot are routed by the base
+index, as today but without loading: a key the index finds in an entry
+**with a page** is written to the delta slot; a key in a hole or past every
+entry gets a page of its own in the base, which needs no page read either,
+as `shape` does now. A key past the last entry's last key is found by the
+last entry — its coverage runs to the end of the lane — so appends are
+deltas of the last entry, as the RFC says. Anchors, the `Id`-keyed slots,
+keep the path they have: a save's `Put` of the anchor reads its page in
+the settle until a later phase gives them deltas, and `Remove`/`Expect`
+read through the record cache as they do.
+
+**What an entry's deltas are.** The delta pages whose coverage meets the
+entry's coverage `[lo, hi)` and that hold a key inside it. Delta pages are
+cut by their own size, not by the base's entries, so one delta page may
+serve several entries and an entry may meet several delta pages; the
+count of the latter, `entries_between` on the delta index, is what `D` (4)
+bounds. A round that writes into an entry which already meets `D` folds it
+(below) instead; a round's own new pages may take an entry past `D` once,
+and the next write to it folds it, so the bound holds at the start of every
+round and a reader never merges more than `D` plus one round's pages.
+
+**Counts.** A counted lane's entry keeps the exact number of keys its
+coverage holds in the merged view — its page and its deltas — in the same
+count word it has now. A round changes it without reading the page, from
+what the writes asserted (§4): `+1` for a key the batch said was new,
+`−1` for one it said was held, `0` for one that stays. The record cache
+keeps no history of a key — it holds the newest bytes — so the assertion
+is kept beside it: **a prior**, per key of a counted lane's slot, set by
+the first write to the key since it was last settled (`SetNew` → absent,
+`UnsetPresent` → held, a plain `Set`/`Unset` → unknown), and moved to the
+key's state after a round once the round plans, so a write arriving while
+the round awaits finds the state the round leaves; a failed round puts the
+priors back. A round computes, per key, `final − prior` and adds it to the
+entry's count in a plan of the base slot that carries **no page**: an index
+clone whose entry counts changed, which the header names through the
+index's journal like any change. A key whose prior is unknown — a blind
+`Set` or `Unset`, the list's rewrite in place, a mirror's adopt — is
+resolved by reading: the delta slot first, then the base page, the one
+read a blind write costs (a later phase may give the rewrite an asserting
+twin). A counted entry whose count is saturated (`COUNT_SATURATED`, "read
+it") is left saturated. Lanes that are not counted keep no priors and
+need no counts.
+
+A key set and unset again within one window, its prior absent, writes no
+delta; any other unset writes a tombstone, whether or not the base holds
+the key, since the round does not read to know.
+
+**Reading.** A point read of a lane key goes record cache, delta slot, base
+page: a tag `1` hit is the value, a tag `0` hit is absent, a miss goes on
+(`read_through.rs`). The untyped `get` skips delta slots. A lane scan
+(`lane_walk.rs`) reads each entry's page as now and, when the delta index
+has pages in the entry's range, merges the deltas' keys in range — a set
+replaces or adds, a tombstone drops, the delta winning over the page — and
+the record cache's keys over both, in the walk's order, forth or back.
+`known()`, which passes an entry whole by its count, is unchanged: the
+count is exact for the merged view, and the cache-settled check still
+guards the unsettled. `count` and a skip are the same walk.
+
+**Healing.** A release build checks no assertion (§4), so an unset of a
+key the entry never held takes one off its count. A walk that reads an
+entry whole — its page and its deltas, the cache settled over it — counts
+the merged keys; where that differs from the entry's count it records the
+entry, and when the walk's borrow of the index ends the store puts the
+count right (`set_count`, journaled like any change), one more entry in
+the next header and no more reads than the walk made. The fold computes
+the count from the page it writes, as every written page does, so a fold
+heals the entries it meets, and drops a tombstone that found no key under
+it by not writing it.
+
+**Fold.** A round, planning slot `S`'s lane records, finds each entry they
+touch and the delta pages meeting it; for an entry already at `D`:
+
+1. the entry's page is loaded (the one read), clipped to its coverage;
+2. the delta slot's keys inside that coverage are read, from the pages
+   `entries_between` named, and merged over the page — a set replaces or
+   adds, a tombstone removes — then the round's own records for the entry
+   over those;
+3. the result goes through `shape` as records of the base slot (the entry's
+   keys, removals included) — the page is rewritten, or its span (`partial`)
+   written, cut over target, its count recomputed from the page; and
+4. the same keys are removed from the delta slot in the same round — a
+   plan of the delta slot whose records are those keys with `None` — so the
+   deltas it replaced are free for the cleaner.
+
+The base plan and the delta plan are two plans of one window, one header:
+a fold is atomic with the round that asked for it, as any round is.
+
+**Durability and recovery.** There is nothing new to recover. A delta page
+is a page of a slot the headers already name, written in the round's
+window with the checksum every page carries; the base's changed counts are
+journal entries of the base index in the same header. A header that ends a
+batch names every change of every plan of its rounds (`disk_header.rs`: only
+a header that leaves nothing unrecorded may end one), so the base's counts
+and the delta pages of a round are in the batch or are not, together. A
+reopen roots in the newest whole batch's header and walks each slot — the
+delta slots among them — back along `last`; only the newest batch can be
+cut by a crash, its pages checked by crc, and a cut batch is dropped whole.
+The record cache starts empty on a reopen, so no prior survives one: there
+is nothing unsettled for a prior to describe.
+
+**What reads, rewrites or counts a base page must meet the deltas.** The
+settle's fold is the only path that rewrites a base page of a lane with
+deltas and recomputes its count. The others do not: a compaction's move, a
+regroup and a restore carry a page's bytes and its count verbatim; a
+merge of small runs (`regroup_merge.rs`), which rebuilds pages from their
+records, skips a run whose coverage meets the delta slot until a fold has
+emptied it (the cleaner's own folding is phase 4); and an **upload** to the
+object store, which rebuilds the remote pages from the disk's, folds every
+entry that has deltas first, as a round of the settle, so a PUT never
+carries a page a delta has superseded (RFC 0087 settled, 3). The delta
+slots are resident and are never uploaded; their pages leave RAM as any
+page does, by the page cache's budget, which is the settled answer to a
+delta under pressure (settled, 4): nothing is held for it beyond what an
+unsettled write holds in the record cache, and the cache's pressure
+settles it early. An object-mode store (no disk) writes no deltas.
+
+**Choices made.** (1) A delta is a page of a sibling slot, not an entry
+kind of the base index: the RFC's "named by the entry beside its page" is
+kept as "found by the entry's key range". (2) Lanes only; anchors later.
+(3) Deltas only on a store with a disk. (4) A key finding a page is a
+delta; a key finding a hole or nothing builds a page, as now. (5) Delta
+pages are cut over one block; `D` counts the delta pages meeting an entry.
+(6) A fold reads the entry's page and every delta in its coverage, the one
+read a write path makes. (7) Counts live in the base entry, exact for the
+merged view, changed by a page-less plan; priors, kept per key of a counted
+lane, carry what the record cache does not keep. (8) A blind write in a
+counted lane is resolved by a read. (9) A tombstone is written for any
+unset not known to be redundant. (10) Heal on a whole-entry walk, apply
+after the walk. (11) Merges skip entries with deltas; an upload folds
+first. (12) The record cache is untouched in phase 2, so a delta and the
+cache entry hold the bytes twice until phase 3 (settled, 1).
+
 ### §4 Counts, and an unset that asserts presence
 
 A counted lane (a list's, `StructStorage::counted`) keeps each entry's
