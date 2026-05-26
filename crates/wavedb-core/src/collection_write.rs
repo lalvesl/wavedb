@@ -107,7 +107,7 @@ impl<T: NonUniqueStruct> Collection<T> {
             batch.push(chain.insert_as(&key, &(), minted));
         }
         // …and `L + n - 1` postings per fuzzy declaration (RFC 0056).
-        self.plan_fuzzy_inserts(&mut batch, id, value);
+        self.plan_fuzzy_inserts(&mut batch, id, value, minted);
         store.apply(&batch).await?;
         store.note_mutation(|| Mutation {
             struct_hash: T::STRUCT_HASH,
@@ -129,19 +129,18 @@ impl<T: NonUniqueStruct> Collection<T> {
     /// new key in), and the recency entry re-keys to the new version's
     /// instant. Everything commits as one atomic batch.
     ///
-    /// A save to a never-inserted `id` writes an unindexed, chainless first
-    /// version (Unique-style upsert semantics) — but a secondary-indexed
-    /// type's fields would then be invisible to `by_` lookups, so its save
-    /// requires an existing record.
+    /// A save to a never-inserted `id` is an upsert, and files the record as
+    /// an [`insert`](Self::insert) does — the recency entry, every declared
+    /// list, every secondary and fuzzy index — so a living record is always
+    /// in every chain (RFC 0087): it is walked, listed and found by its
+    /// secondaries, and [`remove`](Self::remove) can take each entry out
+    /// knowing it is there.
     ///
     /// # Errors
-    /// Propagates a [`Store`] failure or a decode fault,
-    /// [`Error::PivotMissing`] on a stale handle, or
-    /// [`Error::RecordMissing`] when a secondary-indexed `id` was never
-    /// inserted.
+    /// Propagates a [`Store`] failure or a decode fault, or
+    /// [`Error::PivotMissing`] on a stale handle.
     ///
     /// [`Error::PivotMissing`]: crate::Error::PivotMissing
-    /// [`Error::RecordMissing`]: crate::Error::RecordMissing
     pub async fn save<S: Store>(
         &self,
         store: &S,
@@ -171,6 +170,12 @@ impl<T: NonUniqueStruct> Collection<T> {
             return Err(crate::Error::KeyMismatch(id));
         }
         self.check_pivot(store).await?;
+        // Nothing at the anchor: a first version, filed as an insert is.
+        if current.is_none() {
+            return self
+                .chain_into_living(store, id, imposed, value, None)
+                .await;
+        }
         let floor = self.instant_floor(store).await?;
         let plan = crate::record::SavePlan {
             hash: T::STRUCT_HASH,
@@ -205,8 +210,6 @@ impl<T: NonUniqueStruct> Collection<T> {
                 (old_value, value),
             )
             .await?;
-        } else if T::NUM_SECONDARIES > 0 {
-            return Err(crate::Error::RecordMissing(id));
         }
         store.apply(&batch).await?;
         store.note_mutation(|| Mutation {
