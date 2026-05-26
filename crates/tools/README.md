@@ -8,7 +8,7 @@ is denied here), and each building block is tested on its own.
 | item | what |
 |------|------|
 | `TaggedBox<T>` | a `Box<T>` carrying a `u8` tag in its pointer's top byte: 8 bytes on x86-64, with `Option<TaggedBox<T>>` the same size |
-| `ThinSlice<T>` | a `Box<[T]>` behind one word — its length at the head of its own block — and a `u8` tag: 8 bytes on any 64-bit target, `Option` too |
+| `ThinSlice<T, H = ()>` | a `Box<[T]>` behind one word — its length, and a header value `H`, at the head of its own block — and a `u8` tag: 8 bytes on any 64-bit target, `Option` too |
 
 ## `TaggedBox<T>`
 
@@ -26,7 +26,7 @@ overwriting it would break the pointer. The API is the same on every target.
 Sized `T` only: a `Box<[T]>` or `Box<dyn …>` is a fat pointer, whose second
 word is not an address. A slice goes in a `ThinSlice`.
 
-## `ThinSlice<T>`
+## `ThinSlice<T, H>`
 
 One allocation, `[len][T; len]`: the handle is the pointer alone, where a
 `Box<[T]>` carries the length beside it (two words). Its tag rides the
@@ -45,3 +45,10 @@ An out-of-range `insert` hands the value back, an out-of-range `remove` is
 Checked under Valgrind (`nix shell nixpkgs#valgrind`, the crate's test
 binary): no invalid access, no leak. Miri is not shipped for the pinned
 toolchain.
+
+**The head.** `H` (`()` by default) sits in the block beside the length,
+read and changed through `head` / `head_mut`; `with_head` builds one,
+`into_parts` takes both back. `resize(len, fill)` reallocates the block to
+`len` items exactly, cutting or filling — `T: Copy`, so nothing is dropped
+and nothing can fail half-way; an insert of many is a `resize` and a
+`copy_within`.
