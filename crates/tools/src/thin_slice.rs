@@ -135,7 +135,7 @@ impl<T, H> ThinSlice<T, H> {
     /// How many items.
     pub fn len(&self) -> usize {
         // SAFETY: the head of the live block this value owns.
-        unsafe { self.head().as_ref().len }
+        unsafe { self.base().as_ref().len }
     }
 
     pub fn is_empty(&self) -> bool {
@@ -152,26 +152,46 @@ impl<T, H> ThinSlice<T, H> {
     #[cfg(not(target_arch = "x86_64"))]
     pub fn tag(&self) -> u8 {
         // SAFETY: the head of the live block this value owns.
-        unsafe { self.head().as_ref().tag }
+        unsafe { self.base().as_ref().tag }
     }
 
     /// Change the tag; the items stay where they are.
     pub fn set_tag(&mut self, tag: u8) {
-        self.adopt(self.head(), tag);
+        self.adopt(self.base(), tag);
     }
 
-    /// Point at `head`, the block's head, tagged `tag`.
-    fn adopt(&mut self, head: NonNull<Header>, tag: u8) {
+    /// The block's pointer, untagged, and the value forgotten: for
+    /// `ThinEither`, which keeps the tag itself (the slice's is reset).
+    pub(crate) fn into_block(mut self) -> NonNull<u8> {
+        self.set_tag(0);
+        ManuallyDrop::new(self).base().cast()
+    }
+
+    /// The value `into_block` gave, back.
+    ///
+    /// # Safety
+    ///
+    /// `raw` came from `into_block` on a `ThinSlice<T, H>`, and is taken back
+    /// once (or borrowed by a copy that is never dropped).
+    pub(crate) const unsafe fn from_block(raw: NonNull<u8>) -> Self {
+        Self {
+            raw: raw.cast(),
+            owns: PhantomData,
+        }
+    }
+
+    /// Point at `base`, the block's head, tagged `tag`.
+    fn adopt(&mut self, base: NonNull<Header<H>>, tag: u8) {
         #[cfg(target_arch = "x86_64")]
         {
-            self.raw = with_tag(head, tag);
+            self.raw = with_tag(base, tag);
         }
         #[cfg(not(target_arch = "x86_64"))]
         {
-            self.raw = head;
+            self.raw = base;
             // SAFETY: the head of the live block this value owns, borrowed
             // exclusively.
-            unsafe { (*head.as_ptr()).tag = tag };
+            unsafe { (*base.as_ptr()).tag = tag };
         }
     }
 
@@ -180,7 +200,7 @@ impl<T, H> ThinSlice<T, H> {
         not(target_arch = "x86_64"),
         allow(clippy::missing_const_for_fn)
     )]
-    fn head(&self) -> NonNull<Header> {
+    fn base(&self) -> NonNull<Header<H>> {
         #[cfg(target_arch = "x86_64")]
         {
             untagged(self.raw)
@@ -193,47 +213,18 @@ impl<T, H> ThinSlice<T, H> {
 
     /// The first item.
     fn items(&self) -> *mut T {
-        let offset = layout::<T>(0).1; // the same for every length
+        let offset = layout::<T, H>(0).1; // the same for every length
         // SAFETY: `offset` lies within the block (at its end when empty).
-        unsafe { self.head().as_ptr().cast::<u8>().add(offset).cast() }
+        unsafe { self.base().as_ptr().cast::<u8>().add(offset).cast() }
     }
-}
 
-impl<T> Drop for ThinSlice<T> {
-    fn drop(&mut self) {
-        /// Frees the block once the items are dropped — even if one of
-        /// their drops panics.
-        struct Free(*mut u8, Layout);
-        impl Drop for Free {
-            fn drop(&mut self) {
-                // SAFETY: the block, with the layout it was allocated with.
-                unsafe { dealloc(self.0, self.1) };
-            }
-        }
-        let len = self.len();
-        let _free = Free(self.head().as_ptr().cast(), layout::<T>(len).0);
-        // SAFETY: the `len` live items this value owns, dropped once.
-        unsafe {
-            ptr::drop_in_place(ptr::slice_from_raw_parts_mut(
-                self.items(),
-                len,
-            ));
-        };
+    /// The items, as a raw slice.
+    fn items_raw(&self) -> *mut [T] {
+        ptr::slice_from_raw_parts_mut(self.items(), self.len())
     }
-}
 
-// SAFETY: it owns its `T`s exactly as a `Box<[T]>` does.
-unsafe impl<T: Send> Send for ThinSlice<T> {}
-// SAFETY: a shared `ThinSlice` hands out only `&[T]`, as a `Box<[T]>` does.
-unsafe impl<T: Sync> Sync for ThinSlice<T> {}
-
-// A box never pins what it holds; nor does this one.
-impl<T> Unpin for ThinSlice<T> {}
-
-impl<T> Deref for ThinSlice<T> {
-    type Target = [T];
-
-    fn deref(&self) -> &[T] {
+    /// The items, shared.
+    fn as_slice(&self) -> &[T] {
         // SAFETY: the `len` live items this value owns; the shared borrow of
         // `self` bounds the slice.
         unsafe { slice::from_raw_parts(self.items(), self.len()) }
