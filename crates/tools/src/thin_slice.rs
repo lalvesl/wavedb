@@ -102,87 +102,34 @@ impl<T, H> ThinSlice<T, H> {
         let me = ManuallyDrop::new(self);
         let len = me.len();
         let mut out = Vec::with_capacity(len);
-        // SAFETY: the items move over bitwise into room for them, and the
-        // block is freed with the layout it was allocated with; `me` never
-        // drops, so each item is owned once.
+        // SAFETY: the head and the items move out bitwise, the items into
+        // room for them, and the block is freed with the layout it was
+        // allocated with; `me` never drops, so each is owned once.
         unsafe {
+            let head = ptr::read(&raw const (*me.base().as_ptr()).head);
             ptr::copy_nonoverlapping(me.items(), out.as_mut_ptr(), len);
             out.set_len(len);
-            dealloc(me.head().as_ptr().cast(), layout::<T>(len).0);
+            dealloc(me.base().as_ptr().cast(), layout::<T, H>(len).0);
+            (head, out)
         }
-        out
     }
 
-    /// Insert `value` at `index`, the items from there on moving one up;
-    /// `value` back if `index` is past the end.
-    pub fn insert(&mut self, index: usize, value: T) -> Result<(), T> {
-        let len = self.len();
-        let Some(grown) = len.checked_add(1).filter(|_| index <= len) else {
-            return Err(value);
-        };
-        let tag = self.tag();
-        let (old, _) = layout::<T>(len);
-        let (new, offset) = layout::<T>(grown);
-        // SAFETY: the block was allocated with `old`; `new` has its
-        // alignment and is never zero-sized. On failure the block is as it
-        // was, and so is `self`.
-        let base =
-            unsafe { realloc(self.head().as_ptr().cast(), old, new.size()) };
-        let Some(base) = NonNull::new(base) else {
-            handle_alloc_error(new)
-        };
-        // SAFETY: the block now has room for `grown` items at `offset`, the
-        // first `len` of them as they were.
-        unsafe {
-            let items = base.as_ptr().add(offset).cast::<T>();
-            ptr::copy(items.add(index), items.add(index + 1), len - index);
-            items.add(index).write(value);
-            (*base.cast::<Header>().as_ptr()).len = grown;
-        }
-        self.adopt(base.cast(), tag);
-        Ok(())
+    /// The items, back in a vector; the head is dropped.
+    pub fn into_vec(self) -> Vec<T> {
+        self.into_parts().1
     }
 
-    /// Take the item at `index` out, the items past it moving one down;
-    /// `None` if there is none.
-    pub fn remove(&mut self, index: usize) -> Option<T> {
-        let len = self.len();
-        if index >= len {
-            return None;
-        }
-        let tag = self.tag();
-        let (old, offset) = layout::<T>(len);
-        let (new, _) = layout::<T>(len - 1);
-        let base = self.head().cast::<u8>();
-        // SAFETY: `index < len`: the item is read out and the ones past it
-        // close the gap; the last slot is a stale copy until the shrink.
-        let value = unsafe {
-            let items = base.as_ptr().add(offset).cast::<T>();
-            let value = items.add(index).read();
-            ptr::copy(items.add(index + 1), items.add(index), len - index - 1);
-            value
-        };
-        // SAFETY: allocated with `old`, `new` has its alignment and is never
-        // zero-sized; the bytes cut are the stale copy.
-        let shrunk = unsafe { realloc(base.as_ptr(), old, new.size()) };
-        let Some(shrunk) = NonNull::new(shrunk) else {
-            // SAFETY: the block is as it was: put the item back, so `self`
-            // is whole again before giving up.
-            unsafe {
-                let items = base.as_ptr().add(offset).cast::<T>();
-                ptr::copy(
-                    items.add(index),
-                    items.add(index + 1),
-                    len - index - 1,
-                );
-                items.add(index).write(value);
-            }
-            handle_alloc_error(new)
-        };
-        // SAFETY: the shrunk block holds the header and `len - 1` items.
-        unsafe { (*shrunk.cast::<Header>().as_ptr()).len = len - 1 };
-        self.adopt(shrunk.cast(), tag);
-        Some(value)
+    /// The header value.
+    pub fn head(&self) -> &H {
+        // SAFETY: the head of the live block this value owns; the shared
+        // borrow of `self` bounds the reference.
+        unsafe { &(*self.base().as_ptr()).head }
+    }
+
+    /// The header value, to change.
+    pub fn head_mut(&mut self) -> &mut H {
+        // SAFETY: as in `head`, and the borrow of `self` is exclusive.
+        unsafe { &mut (*self.base().as_ptr()).head }
     }
 
     /// How many items.
