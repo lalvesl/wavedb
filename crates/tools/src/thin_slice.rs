@@ -229,56 +229,33 @@ impl<T, H> ThinSlice<T, H> {
         // `self` bounds the slice.
         unsafe { slice::from_raw_parts(self.items(), self.len()) }
     }
-}
 
-impl<T> DerefMut for ThinSlice<T> {
-    fn deref_mut(&mut self) -> &mut [T] {
-        // SAFETY: as in `deref`, and the borrow of `self` is exclusive.
+    /// The items, exclusive.
+    fn as_mut_slice(&mut self) -> &mut [T] {
+        // SAFETY: as in `as_slice`, and the borrow of `self` is exclusive.
         unsafe { slice::from_raw_parts_mut(self.items(), self.len()) }
     }
 }
 
-impl<T> From<Vec<T>> for ThinSlice<T> {
-    fn from(items: Vec<T>) -> Self {
-        Self::from_vec(items)
-    }
-}
-
-impl<T> FromIterator<T> for ThinSlice<T> {
-    fn from_iter<I: IntoIterator<Item = T>>(iter: I) -> Self {
-        Self::from_vec(iter.into_iter().collect())
-    }
-}
-
-impl<T> Default for ThinSlice<T> {
-    fn default() -> Self {
-        Self::from_vec(Vec::new())
-    }
-}
-
-impl<T: Clone> Clone for ThinSlice<T> {
-    fn clone(&self) -> Self {
-        let mut copy = Self::from_vec(self.to_vec());
-        copy.set_tag(self.tag());
-        copy
-    }
-}
-
-impl<T: PartialEq> PartialEq for ThinSlice<T> {
-    /// Equal tags and equal items.
-    fn eq(&self, other: &Self) -> bool {
-        self.tag() == other.tag() && **self == **other
-    }
-}
-
-impl<T: Eq> Eq for ThinSlice<T> {}
-
-impl<T: fmt::Debug> fmt::Debug for ThinSlice<T> {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        f.debug_struct("ThinSlice")
-            .field("tag", &self.tag())
-            .field("items", &&**self)
-            .finish()
+impl<T, H> Drop for ThinSlice<T, H> {
+    fn drop(&mut self) {
+        /// Drops the head and frees the block once the items are dropped —
+        /// even if one of their drops panics.
+        struct Free<H>(*mut Header<H>, Layout);
+        impl<H> Drop for Free<H> {
+            fn drop(&mut self) {
+                // SAFETY: the block's live head, dropped once, then the
+                // block with the layout it was allocated with.
+                unsafe {
+                    ptr::drop_in_place(&raw mut (*self.0).head);
+                    dealloc(self.0.cast(), self.1);
+                }
+            }
+        }
+        let len = self.len();
+        let _free = Free(self.base().as_ptr(), layout::<T, H>(len).0);
+        // SAFETY: the `len` live items this value owns, dropped once.
+        unsafe { ptr::drop_in_place(self.items_raw()) };
     }
 }
 
