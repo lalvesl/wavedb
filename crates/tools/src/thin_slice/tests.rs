@@ -157,3 +157,115 @@ fn a_clone_is_its_own_block_with_the_same_tag() {
     b.set_tag(0xFE);
     assert_ne!(a, b, "the tag takes part in equality");
 }
+
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+struct Head {
+    name: String,
+    count: u16,
+}
+
+#[test]
+fn the_head_lives_beside_the_items_and_changes_in_place() {
+    let head = Head {
+        name: "leaf".to_string(),
+        count: 3,
+    };
+    let mut thin = ThinSlice::with_head(head.clone(), vec![1_u8, 2, 3]);
+    assert_eq!(thin.head(), &head);
+    thin.head_mut().count = 9;
+    assert_eq!(thin.insert(0, 0), Ok(()));
+    assert_eq!(thin.remove(3), Some(3));
+    assert_eq!((thin.head().count, &*thin), (9, &[0, 1, 2][..]));
+    let (back, items) = thin.into_parts();
+    assert_eq!(
+        (back.name.as_str(), back.count, items),
+        ("leaf", 9, vec![0, 1, 2])
+    );
+}
+
+#[test]
+fn a_resize_cuts_or_fills_and_keeps_the_rest() {
+    let mut thin: ThinSlice<u8, Head> = ThinSlice::with_head(
+        Head {
+            name: "h".to_string(),
+            count: 1,
+        },
+        vec![1, 2, 3],
+    );
+    thin.set_tag(0xA5);
+    for (len, want) in [
+        (3, &[1, 2, 3][..]),
+        (6, &[1, 2, 3, 7, 7, 7][..]),
+        (2, &[1, 2][..]),
+        (0, &[][..]),
+        (1000, &[7; 1000][..]),
+    ] {
+        thin.resize(len, 7);
+        assert_eq!(&*thin, want);
+        assert_eq!(thin.tag(), 0xA5);
+        assert_eq!(thin.head().name, "h");
+    }
+}
+
+#[test]
+fn a_resize_then_a_copy_within_is_an_insert_of_many() {
+    let mut thin = ThinSlice::from_vec(vec![1_u8, 2, 5, 6]);
+    thin.resize(6, 0);
+    thin.copy_within(2..4, 4);
+    thin[2..4].copy_from_slice(&[3, 4]);
+    assert_eq!(&*thin, [1, 2, 3, 4, 5, 6]);
+}
+
+#[test]
+fn the_head_is_dropped_once_whichever_way_it_goes() {
+    let count = Rc::new(Cell::new(0));
+    drop(ThinSlice::with_head(
+        Drops(Rc::clone(&count)),
+        vec![Drops(Rc::clone(&count))],
+    ));
+    assert_eq!(count.get(), 2);
+
+    let (head, items) =
+        ThinSlice::with_head(Drops(Rc::clone(&count)), vec![1, 2]).into_parts();
+    assert_eq!(count.get(), 2, "into_parts hands the head over");
+    drop(head);
+    assert_eq!((count.get(), items), (3, vec![1, 2]));
+
+    let thin = ThinSlice::with_head(Drops(Rc::clone(&count)), vec![1_u8]);
+    let items = thin.into_vec();
+    assert_eq!(
+        (count.get(), items),
+        (4, vec![1]),
+        "into_vec drops the head"
+    );
+}
+
+#[test]
+fn a_clone_copies_the_head_too() {
+    let a = ThinSlice::with_head(
+        Head {
+            name: "a".to_string(),
+            count: 1,
+        },
+        vec![1_u32],
+    );
+    let mut b = a.clone();
+    assert_eq!(a, b);
+    b.head_mut().count = 2;
+    assert_ne!(a, b, "the head takes part in equality");
+}
+
+#[repr(align(64))]
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+struct WideHead(u8);
+
+#[test]
+fn an_over_aligned_head_keeps_the_items_after_it() {
+    let mut thin = ThinSlice::with_head(WideHead(1), vec![9_u8; 3]);
+    thin.resize(70, 4);
+    assert!((&raw const *thin.head()).addr().is_multiple_of(64));
+    assert_eq!(
+        (thin.head().0, thin[0], thin[69], thin.len()),
+        (1, 9, 4, 70)
+    );
+}
