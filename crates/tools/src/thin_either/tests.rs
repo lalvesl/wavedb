@@ -205,3 +205,23 @@ fn every_tag_lives_beside_the_option_s_none() {
         assert!(slot.is_none());
     }
 }
+
+#[test]
+fn the_slices_borrow_and_change_the_items_in_place() {
+    let mut node = left(&[1, 2, 3], 7);
+    let outlives_a_guard: &[u64] = match node.slices() {
+        Either::Left(items) => items,
+        Either::Right(_) => &[],
+    };
+    assert_eq!(outlives_a_guard, [1, 2, 3]);
+    if let Either::Left(items) = node.slices_mut() {
+        items[1] = 20;
+        items.reverse();
+    }
+    assert_eq!(seen(&node), (7, Either::Left(vec![3, 20, 1])));
+    let mut node = right(4, &[9], 1);
+    if let Either::Right(items) = node.slices_mut() {
+        items[0] = 8;
+    }
+    assert_eq!(seen(&node), (1, Either::Right((4, vec![8]))));
+}

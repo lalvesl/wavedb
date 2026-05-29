@@ -12,6 +12,8 @@ use crate::ThinSlice;
 #[cfg(target_arch = "x86_64")]
 use crate::top_byte::{tag_of, untagged, with_tag};
 
+mod slices;
+
 /// One of two values.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum Either<L, R> {

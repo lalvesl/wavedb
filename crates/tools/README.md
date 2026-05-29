@@ -64,6 +64,10 @@ a node of a tree of slices — the pointer and a `u64` — is 16 bytes, where an
 `enum` of two pointer-and-`u64` variants is 24. Off x86-64 the tag is a byte
 of its own, as in `TaggedBox`.
 
+Two slices (`ThinEither<ThinSlice<A, _>, ThinSlice<B, _>>`) are also read
+and changed in place through `slices` / `slices_mut`: the items borrowed
+straight from the block, which a borrow of the items cannot resize.
+
 A side is read through `get` / `left` / `right`, a guard deref'ing to a copy
 of the value that is never dropped. It is changed through `with_mut(f)`, not
 a guard: a block that grows may move, and the pointer is put back when `f`

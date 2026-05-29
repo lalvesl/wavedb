@@ -212,7 +212,7 @@ impl<T, H> ThinSlice<T, H> {
     }
 
     /// The first item.
-    fn items(&self) -> *mut T {
+    pub(crate) fn items(&self) -> *mut T {
         let offset = layout::<T, H>(0).1; // the same for every length
         // SAFETY: `offset` lies within the block (at its end when empty).
         unsafe { self.base().as_ptr().cast::<u8>().add(offset).cast() }
