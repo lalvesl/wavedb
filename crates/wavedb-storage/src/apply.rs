@@ -195,11 +195,13 @@ impl PageStore {
                 Write::Set(lane, key, value)
                 | Write::SetNew(lane, key, value) => {
                     if let Some(idx) = self.slot_index(*lane) {
+                        self.note_prior(idx, w);
                         cache.put_ordered(idx, key, Some(value));
                     }
                 }
                 Write::Unset(lane, key) | Write::UnsetPresent(lane, key) => {
                     if let Some(idx) = self.slot_index(*lane) {
+                        self.note_prior(idx, w);
                         cache.put_ordered(idx, key, None);
                     }
                 }

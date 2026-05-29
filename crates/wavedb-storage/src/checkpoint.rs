@@ -61,11 +61,11 @@ impl PageStore {
         work: Vec<(usize, Records)>,
         end: bool,
     ) -> StorageResult<bool> {
-        let mut plans = Vec::with_capacity(work.len());
-        for (idx, records) in work {
-            plans.push(self.plan_slot(idx, records)?);
-        }
-        self.place_in(plans, Placement::Settle, end).await
+        let (plans, taken) = self.plan_work(work)?;
+        // A failed round is settled again, from the priors it took.
+        self.place_in(plans, Placement::Settle, end)
+            .await
+            .inspect_err(|_| self.restore_priors(taken))
     }
 
     /// Write already-serialised images at the end of the active file, and
