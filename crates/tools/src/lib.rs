@@ -11,9 +11,11 @@ extern crate alloc;
 extern crate std;
 
 mod tagged_box;
+mod thin_either;
 mod thin_slice;
 #[cfg(target_arch = "x86_64")]
 mod top_byte;
 
 pub use tagged_box::TaggedBox;
+pub use thin_either::{Borrowed, Either, Thin, ThinEither};
 pub use thin_slice::ThinSlice;

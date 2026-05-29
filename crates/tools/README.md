@@ -9,6 +9,7 @@ is denied here), and each building block is tested on its own.
 |------|------|
 | `TaggedBox<T>` | a `Box<T>` carrying a `u8` tag in its pointer's top byte: 8 bytes on x86-64, with `Option<TaggedBox<T>>` the same size |
 | `ThinSlice<T, H = ()>` | a `Box<[T]>` behind one word — its length, and a header value `H`, at the head of its own block — and a `u8` tag: 8 bytes on any 64-bit target, `Option` too |
+| `ThinEither<L, R>` | one owning thin pointer of either of two types (`unsafe trait Thin`: `ThinSlice<T, H>`), the side in its low bit, a `u8` tag in its top byte: 8 bytes on x86-64, `Option` too |
 
 ## `TaggedBox<T>`
 
@@ -52,3 +53,20 @@ read and changed through `head` / `head_mut`; `with_head` builds one,
 `len` items exactly, cutting or filling — `T: Copy`, so nothing is dropped
 and nothing can fail half-way; an insert of many is a `resize` and a
 `copy_within`.
+
+## `ThinEither<L, R>`
+
+One word holding an `L` or an `R`, each an owning pointer whose low bit and
+(on x86-64) top byte are zero — `unsafe trait Thin`, implemented for
+`ThinSlice<T, H>` (its block is aligned to a `usize`; its own tag gives way
+to the either's). The side rides the low bit and a `u8` tag the top byte, so
+a node of a tree of slices — the pointer and a `u64` — is 16 bytes, where an
+`enum` of two pointer-and-`u64` variants is 24. Off x86-64 the tag is a byte
+of its own, as in `TaggedBox`.
+
+A side is read through `get` / `left` / `right`, a guard deref'ing to a copy
+of the value that is never dropped. It is changed through `with_mut(f)`, not
+a guard: a block that grows may move, and the pointer is put back when `f`
+returns or unwinds — a guard the caller could `mem::forget` would leave the
+either pointing at a freed block. `Box<T>` is not `Thin`: a rebuilt `Box`
+asserts it is the only pointer to its value, which a shared copy is not.
