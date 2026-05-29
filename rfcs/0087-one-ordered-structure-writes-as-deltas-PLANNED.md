@@ -408,7 +408,9 @@ kept from `remove`'s unsets would be a guess.
   Then a living anchor is in every chain, and `remove` — by `Id` only,
   never by another property — asserts every unset it makes: the recency's
   and one per ordering the record is copied into (`UnsetPresent`). Built
-  with phase 2.
+  2026-11-27 (phase 2, step A): the fuzzy postings and the secondaries
+  assert too, a save to a dead record re-keys nothing (a dead record is in
+  no chain), and a revival files every entry as new.
 - **A wrong assertion heals.** A release build checks nothing. An
   asserting unset of a key the entry never held decrements the entry's
   count anyway; the first read of the entry merges its page and deltas,
