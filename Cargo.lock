@@ -1912,6 +1912,7 @@ dependencies = [
  "seahash",
  "tempfile",
  "thiserror",
+ "tools",
  "wavedb-core",
  "wavedb-macros",
  "wavedb-platform",

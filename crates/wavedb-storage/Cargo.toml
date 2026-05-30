@@ -27,6 +27,8 @@ futures.workspace = true
 # The object-store client half (RFC 0070): an object-backed store uploads
 # its pages through it.
 wavedb-platform.workspace = true
+# The page index's nodes (RFC 0082): thin slices, and the union of two.
+tools.workspace = true
 
 [features]
 # The probe (`src/probe.rs`): one line per settle round naming what its

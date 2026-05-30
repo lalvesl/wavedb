@@ -2495,6 +2495,10 @@ dependencies = [
 ]
 
 [[package]]
+name = "tools"
+version = "0.1.0"
+
+[[package]]
 name = "tracing"
 version = "0.1.44"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -2857,6 +2861,7 @@ dependencies = [
  "futures",
  "seahash",
  "thiserror",
+ "tools",
  "wavedb-core",
  "wavedb-platform",
  "wavedb-wire",
