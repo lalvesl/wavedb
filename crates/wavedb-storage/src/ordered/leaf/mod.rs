@@ -1,0 +1,296 @@
+//! A leaf of the page index's tree ([RFC 0082] §4): 16 bytes in its
+//! parent, a word and one block.
+//!
+//! The word is `prefix` 16 · `width` 10 · residue 38: the leaf's value of
+//! its parent's window, then its start's bits below that window — its
+//! **residue**, `width` bits — inline when they fit. The block holds the
+//! rest, one allocation:
+//!
+//! ```text
+//! [residue: width.div_ceil(8) B, when not inline][groups: 10 B each]
+//! [entries: 5 or 6 B each][the first keys of its runs' later pages]
+//! ```
+//!
+//! The leaf's quanta are units of its start's last bit, its resolution: a
+//! key `d` quanta past the start is in the last entry whose `q` is at or
+//! before `d`. Entries sorted by `q`; a quantum's run repeats it, its pages
+//! past the first flagged [`RUN`] with their first keys kept, in order, at
+//! the block's end (RFC 0082 §6).
+//!
+//! [RFC 0082]: ../../../../../rfcs/0082-the-page-index-as-a-tree-of-bit-windows-PLANNED.md
+
+mod edit;
+pub mod entry;
+mod group;
+mod groups;
+
+pub use groups::Pointed;
+use tools::ThinSlice;
+
+use super::bits::Wide;
+pub use entry::{CALLER_FLAGS, COUNT_SATURATED, EVICTED, Layout, PENDING, RUN};
+pub use group::{GROUP_BYTES, Group, Shape};
+
+/// Widest residue the word holds.
+pub const INLINE: usize = 38;
+
+/// In the block's header, beside its length.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub struct LeafHead {
+    pub entries: u16,
+    pub groups: u8,
+    /// 5, or 6 in a list's lane.
+    pub entry_bytes: u8,
+}
+
+/// A leaf: its word and its block.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct LeafNode {
+    block: ThinSlice<u8, LeafHead>,
+    word: u64,
+}
+
+const WIDTH_BITS: u32 = 10;
+
+impl LeafNode {
+    /// A leaf of `prefix` and `residue`, its groups, entries (each with
+    /// the group it belongs to by index) and its runs' first keys.
+    #[must_use]
+    pub fn new(
+        layout: Layout,
+        prefix: u16,
+        residue: &Wide,
+        groups: &[Group],
+        entries: &[u64],
+        tails: &[Vec<u8>],
+    ) -> Self {
+        let width = residue.width();
+        let outline = if width > INLINE {
+            residue.be().len()
+        } else {
+            0
+        };
+        let eb = layout.bytes();
+        let tail_bytes: usize = tails.iter().map(|t| 2 + t.len()).sum();
+        let len = outline + GROUP_BYTES * groups.len() + eb * entries.len();
+        let mut bytes = vec![0u8; len + tail_bytes];
+        if outline > 0 {
+            bytes[..outline].copy_from_slice(residue.be());
+        }
+        let mut at = outline;
+        for g in groups {
+            g.write(&mut bytes[at..at + GROUP_BYTES]);
+            at += GROUP_BYTES;
+        }
+        for &e in entries {
+            layout.write(e, &mut bytes[at..at + eb]);
+            at += eb;
+        }
+        for t in tails {
+            let n = u16::try_from(t.len()).unwrap_or(u16::MAX);
+            bytes[at..at + 2].copy_from_slice(&n.to_le_bytes());
+            bytes[at + 2..at + 2 + t.len()].copy_from_slice(t);
+            at += 2 + t.len();
+        }
+        let head = LeafHead {
+            entries: u16::try_from(entries.len()).unwrap_or(u16::MAX),
+            groups: u8::try_from(groups.len()).unwrap_or(u8::MAX),
+            entry_bytes: eb as u8,
+        };
+        let inline = if outline == 0 {
+            residue.to_u64().unwrap_or(0)
+        } else {
+            0
+        };
+        Self {
+            block: ThinSlice::with_head(head, bytes),
+            word: word(prefix, width, inline),
+        }
+    }
+
+    #[must_use]
+    pub const fn prefix(&self) -> u16 {
+        (self.word >> 48) as u16
+    }
+
+    /// The residue's width in bits.
+    #[must_use]
+    pub const fn width(&self) -> usize {
+        ((self.word >> 38) & ((1 << WIDTH_BITS) - 1)) as usize
+    }
+
+    /// The bytes before the groups: the residue, when not inline.
+    const fn outline(&self) -> usize {
+        let w = self.width();
+        if w > INLINE { w.div_ceil(8) } else { 0 }
+    }
+
+    /// The start's bits below the parent's window.
+    #[must_use]
+    pub fn residue(&self) -> Wide {
+        let width = self.width();
+        if width > INLINE {
+            Wide::from_be(&self.block[..self.outline()], width)
+        } else {
+            Wide::small(self.word & ((1 << INLINE) - 1), width)
+        }
+    }
+
+    #[must_use]
+    pub fn layout(&self) -> Layout {
+        if self.block.head().entry_bytes == 6 {
+            Layout::COUNTED
+        } else {
+            Layout::PLAIN
+        }
+    }
+
+    /// Entries held.
+    #[must_use]
+    pub fn len(&self) -> usize {
+        usize::from(self.block.head().entries)
+    }
+
+    #[must_use]
+    pub fn is_empty(&self) -> bool {
+        self.len() == 0
+    }
+
+    /// Groups held.
+    #[must_use]
+    pub fn groups(&self) -> usize {
+        usize::from(self.block.head().groups)
+    }
+
+    const fn groups_at(&self) -> usize {
+        self.outline()
+    }
+
+    fn entries_at(&self) -> usize {
+        self.groups_at() + GROUP_BYTES * self.groups()
+    }
+
+    fn tails_at(&self) -> usize {
+        self.entries_at() + self.layout().bytes() * self.len()
+    }
+
+    /// Group `g`.
+    #[must_use]
+    pub fn group(&self, g: usize) -> Group {
+        let at = self.groups_at() + GROUP_BYTES * g;
+        Group::read(&self.block[at..at + GROUP_BYTES])
+    }
+
+    /// Entry `i`'s word.
+    #[must_use]
+    pub fn entry(&self, i: usize) -> u64 {
+        let eb = self.layout().bytes();
+        let at = self.entries_at() + eb * i;
+        self.layout().read(&self.block[at..at + eb])
+    }
+
+    /// Entry `i`'s quantum.
+    #[must_use]
+    pub fn q(&self, i: usize) -> u16 {
+        self.layout().q(self.entry(i))
+    }
+
+    /// Entry `i`'s flags.
+    #[must_use]
+    pub fn flags(&self, i: usize) -> u8 {
+        self.layout().flags(self.entry(i))
+    }
+
+    /// The group entry `i` belongs to: the last whose first is at or
+    /// before it.
+    #[must_use]
+    pub fn group_of(&self, i: usize) -> usize {
+        let (mut lo, mut hi) = (0, self.groups());
+        while hi - lo > 1 {
+            let mid = usize::midpoint(lo, hi);
+            if usize::from(self.group(mid).first) <= i {
+                lo = mid;
+            } else {
+                hi = mid;
+            }
+        }
+        lo
+    }
+
+    /// Entry `i`'s page, `(address, blocks)`; `None` for a hole.
+    #[must_use]
+    pub fn page(&self, i: usize) -> Option<(u64, u64)> {
+        let word = self.entry(i);
+        self.group(self.group_of(i))
+            .decode(self.layout(), self.layout().field(word))
+    }
+
+    /// The last entry whose quantum is at or before `d`: the entry a key
+    /// `d` quanta past the start is in, before its run is searched.
+    #[must_use]
+    pub fn search(&self, d: u16) -> usize {
+        let (mut lo, mut hi) = (0, self.len());
+        while lo < hi {
+            let mid = usize::midpoint(lo, hi);
+            if self.q(mid) <= d {
+                lo = mid + 1;
+            } else {
+                hi = mid;
+            }
+        }
+        lo.saturating_sub(1)
+    }
+
+    /// The first key of entry `i`'s page, if it is a run's later page.
+    #[must_use]
+    pub fn tail(&self, i: usize) -> Option<&[u8]> {
+        if self.flags(i) & RUN == 0 {
+            return None;
+        }
+        let k = (0..i).filter(|&j| self.flags(j) & RUN != 0).count();
+        self.tails().nth(k)
+    }
+
+    /// The runs' first keys, in entry order.
+    pub fn tails(&self) -> impl Iterator<Item = &[u8]> {
+        let mut rest = &self.block[self.tails_at()..];
+        std::iter::from_fn(move || {
+            let (len, after) = rest.split_first_chunk::<2>()?;
+            let n = usize::from(u16::from_le_bytes(*len));
+            let (tail, after) = after.split_at(n.min(after.len()));
+            rest = after;
+            Some(tail)
+        })
+    }
+
+    /// Every group, in order.
+    #[must_use]
+    pub fn all_groups(&self) -> Vec<Group> {
+        (0..self.groups()).map(|g| self.group(g)).collect()
+    }
+
+    /// Every entry's word, in order.
+    #[must_use]
+    pub fn all_entries(&self) -> Vec<u64> {
+        (0..self.len()).map(|i| self.entry(i)).collect()
+    }
+
+    /// Bytes it holds: its 16 in its parent, and its block.
+    #[must_use]
+    pub fn ram_bytes(&self) -> u64 {
+        (size_of::<Self>()
+            + size_of::<usize>()
+            + size_of::<LeafHead>()
+            + self.block.len()) as u64
+    }
+}
+
+/// A leaf's word.
+const fn word(prefix: u16, width: usize, inline: u64) -> u64 {
+    ((prefix as u64) << 48)
+        | ((width as u64 & ((1 << WIDTH_BITS) - 1)) << 38)
+        | (inline & ((1 << INLINE) - 1))
+}
+
+#[cfg(test)]
+mod tests;
