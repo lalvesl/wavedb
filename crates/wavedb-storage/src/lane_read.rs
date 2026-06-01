@@ -124,6 +124,7 @@ impl PageStore {
             skip,
             skipped: 0,
             out: Vec::new(),
+            heals: Vec::new(),
         };
         let evicted = if span.rev {
             walk.back(need)?
@@ -131,13 +132,12 @@ impl PageStore {
             walk.forth(need)?
         };
         walk.out.truncate(need);
-        Ok(match evicted {
-            Some(key) => Walked::Evicted { idx, key },
-            None => Walked::Done {
-                entries: walk.out,
-                skipped: walk.skipped,
-            },
-        })
+        let (entries, skipped, heals) = (walk.out, walk.skipped, walk.heals);
+        drop(index);
+        self.apply_heals(idx, heals);
+        Ok(evicted.map_or(Walked::Done { entries, skipped }, |key| {
+            Walked::Evicted { idx, key }
+        }))
     }
 }
 
