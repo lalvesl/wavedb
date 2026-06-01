@@ -23,6 +23,7 @@ mod head;
 mod index;
 mod journal;
 pub mod key;
+pub mod leaf;
 mod persist;
 mod reshape;
 
