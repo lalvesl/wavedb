@@ -34,6 +34,9 @@ mod cut;
 mod cycle;
 mod data_file;
 mod defrag;
+mod delta;
+mod delta_plan;
+mod delta_walk;
 mod disk_chain;
 mod disk_header;
 pub mod error;
@@ -41,6 +44,7 @@ mod evict;
 mod file_space;
 mod header;
 mod header_room;
+mod lane_merge;
 mod lane_read;
 mod lane_walk;
 mod link;
@@ -58,6 +62,7 @@ mod partial;
 mod plan;
 #[cfg(debug_assertions)]
 mod presence;
+mod priors;
 #[cfg(feature = "probe")]
 mod probe;
 #[cfg(feature = "probe")]

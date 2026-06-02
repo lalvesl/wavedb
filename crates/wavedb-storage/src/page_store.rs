@@ -125,6 +125,15 @@ pub struct PageStore {
     pub(crate) victim_free_percent: u8,
     /// The object store's side, when the pages live there (RFC 0070).
     pub(crate) object: Option<crate::remote::ObjectState>,
+    /// What a counted lane's keys were before their unsettled writes
+    /// (`crate::priors`, RFC 0087 §3).
+    pub(crate) priors: RefCell<crate::priors::Priors>,
+    /// A settle writes deltas ([`StoreOptions::deltas`]).
+    pub(crate) write_deltas: bool,
+    /// Presence assertions are checked: a debug build's default, which a
+    /// test turns off to call the store as a release build is.
+    #[cfg(debug_assertions)]
+    pub(crate) presence_checks: std::cell::Cell<bool>,
 }
 
 impl PageStore {
@@ -278,6 +287,10 @@ impl PageStore {
             budget: crate::consolidate::Budget::new(options.index_budget_bytes),
             victim_free_percent: options.victim_free_percent,
             object: options.remote.map(crate::remote::ObjectState::new),
+            priors: RefCell::default(),
+            write_deltas: options.deltas,
+            #[cfg(debug_assertions)]
+            presence_checks: std::cell::Cell::new(true),
         }
     }
 

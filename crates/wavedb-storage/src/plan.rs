@@ -18,7 +18,7 @@ use crate::page_store::PageStore;
 use crate::pages::{Pages, read_page, run_of};
 use crate::record_cache::Records;
 pub use crate::shape::{PlannedPage, blocks_for};
-use crate::shape::{Rules, shape};
+use crate::shape::{Rules, Shaped, shape};
 
 /// One slot's planned contribution to a round.
 pub struct SlotPlan {
@@ -40,6 +40,19 @@ pub struct SlotPlan {
 }
 
 impl SlotPlan {
+    /// The plan of `index` after `shaped`'s round.
+    pub(crate) fn shaped(idx: usize, index: Pages, shaped: Shaped) -> Self {
+        Self {
+            idx,
+            index,
+            pages: shaped.pages,
+            retired: shaped.retired,
+            named: shaped.named,
+            unpended: shaped.unpended,
+            punched: shaped.punched,
+        }
+    }
+
     /// A plan carrying pages that are already serialised — a move, which
     /// carries stored bytes verbatim, or a page brought back.
     pub(crate) const fn verbatim(idx: usize, index: Pages) -> Self {
@@ -69,14 +82,35 @@ impl PageStore {
     pub(crate) fn plan_slot(
         &self,
         idx: usize,
-        mut records: Records,
+        records: Records,
     ) -> StorageResult<SlotPlan> {
+        let mut index = self.working_index(idx);
+        let shaped = self.shape_slot(idx, &mut index, records)?;
+        Ok(SlotPlan::shaped(idx, index, shaped))
+    }
+
+    /// A copy of slot `idx`'s index to plan over — an empty one when the
+    /// slot has settled nothing.
+    pub(crate) fn working_index(&self, idx: usize) -> Pages {
         let slot = &self.types[idx];
-        let mut index = slot
-            .directory()
+        slot.directory()
             .borrow()
             .clone()
-            .unwrap_or_else(|| slot.new_pages());
+            .unwrap_or_else(|| slot.new_pages())
+    }
+
+    /// Shape slot `idx`'s `records` into `index`, the working copy of its
+    /// pages ([`plan_slot`](Self::plan_slot)).
+    ///
+    /// # Errors
+    /// Page read, corruption or compression faults.
+    pub(crate) fn shape_slot(
+        &self,
+        idx: usize,
+        index: &mut Pages,
+        mut records: Records,
+    ) -> StorageResult<Shaped> {
+        let slot = &self.types[idx];
         records.sort_by(|a, b| a.0.cmp(&b.0));
         let rules = Rules {
             target_blocks: self.target_blocks_per_bucket,
@@ -84,8 +118,8 @@ impl PageStore {
             partial: true,
         };
         let compression = Compression::Fast;
-        let shaped = shape(
-            &mut index,
+        shape(
+            index,
             records,
             &rules,
             slot.struct_hash(),
@@ -93,16 +127,7 @@ impl PageStore {
             // page in part (`crate::partial`) leaves it, and it is read next.
             |page| read_page(&self.file, run_of(page), slot.struct_hash()),
             |page| image_of(page, compression),
-        )?;
-        Ok(SlotPlan {
-            idx,
-            index,
-            pages: shaped.pages,
-            retired: shaped.retired,
-            named: shaped.named,
-            unpended: shaped.unpended,
-            punched: shaped.punched,
-        })
+        )
     }
 }
 
