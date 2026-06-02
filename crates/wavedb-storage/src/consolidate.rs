@@ -140,9 +140,9 @@ impl PageStore {
             folds += index
                 .scattered_runs(usize::MAX)
                 .iter()
-                .map(|run| run.ranges.saturating_sub(1) as u64)
+                .map(|run| run.groups.saturating_sub(1) as u64)
                 .sum::<u64>()
-                * index.range_bytes();
+                * index.group_bytes();
             for run in small_runs(index, target, cold) {
                 let after = run.blocks.div_ceil(target.max(1)).max(1);
                 let back = (run.keys.len() as u64).saturating_sub(after);

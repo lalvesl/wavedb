@@ -2,7 +2,7 @@
 //! holds and what its pages hold, for a benchmark to record beside a
 //! footprint.
 //!
-//! Per slot: its ranges and entries — pages and holes — the distinct runs
+//! Per slot: its leaves, groups and entries — pages and holes — the distinct runs
 //! they name and how many of them more than one entry names (a pack, a page
 //! either side of a span), the blocks those runs take, and the records and
 //! bytes the pages hold **through their entries** (`pages::clip`): live
@@ -25,8 +25,12 @@ use crate::pages::{EVICTED, clip, run_of, with_page};
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct SlotCensus {
     pub struct_hash: u64,
-    /// Sub-headers.
-    pub ranges: u64,
+    /// Leaves of its index.
+    pub leaves: u64,
+    /// Groups under them: entries counting from a base of their own.
+    pub groups: u64,
+    /// Entries that are a run's later pages: keys colliding past 64 bytes.
+    pub collisions: u64,
     /// Entries naming a page.
     pub pages: u64,
     /// Entries naming none: quanta no page covers.
@@ -76,7 +80,9 @@ impl PageStore {
             let hash = slot.struct_hash();
             let mut c = SlotCensus {
                 struct_hash: hash,
-                ranges: index.range_count() as u64,
+                leaves: index.leaf_count() as u64,
+                groups: index.group_count() as u64,
+                collisions: index.collisions() as u64,
                 ..SlotCensus::default()
             };
             c.index_bytes = index.ram_bytes();
@@ -87,7 +93,7 @@ impl PageStore {
                     continue;
                 };
                 c.pages += 1;
-                if page.meta & EVICTED != 0 {
+                if page.flags & EVICTED != 0 {
                     c.evicted += 1;
                     continue;
                 }

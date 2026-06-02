@@ -128,7 +128,7 @@ impl PageStore {
                     continue;
                 };
                 for (at, page) in index.pages() {
-                    if page.meta & (PENDING | EVICTED) == 0
+                    if page.flags & (PENDING | EVICTED) == 0
                         && let Some(key) = index.key_of(at)
                     {
                         let stamp = heat.stamp(idx, page.address);
@@ -151,7 +151,7 @@ impl PageStore {
                 continue;
             };
             let run = run_of(page);
-            index.set_meta(at, page.meta | EVICTED);
+            index.set_flags(at, page.flags | EVICTED);
             object.heat.borrow_mut().forget(idx, run.start);
             self.release(run, self.types[idx].struct_hash());
             live = live.saturating_sub(run.count);
@@ -240,7 +240,7 @@ impl PageStore {
         let Found::Page { page, .. } = index.find(key) else {
             return Ok(());
         };
-        if page.meta & EVICTED == 0 {
+        if page.flags & EVICTED == 0 {
             return Ok(());
         }
         let mut restored = SlotPage::new(slot.struct_hash());
@@ -285,7 +285,7 @@ impl PageStore {
         let Found::Page { at, page } = disk.find(key) else {
             return Ok(None);
         };
-        if page.meta & EVICTED == 0 {
+        if page.flags & EVICTED == 0 {
             return Ok(None);
         }
         let (lo, hi) = coverage(disk, at)

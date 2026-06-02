@@ -235,7 +235,7 @@ impl PageStore {
             let mut seen: BTreeMap<u64, usize> = BTreeMap::new();
             if let Some(index) = ts.directory().borrow().as_ref() {
                 for (at, page) in index.pages() {
-                    if page.meta & EVICTED == 0
+                    if page.flags & EVICTED == 0
                         && let Some(key) = index.key_of(at)
                     {
                         named(&mut out, &mut seen, slot, key, page);
@@ -280,7 +280,7 @@ pub fn named(
     seen: &mut BTreeMap<u64, usize>,
     slot: usize,
     key: Vec<u8>,
-    page: crate::ordered::Placed<u8>,
+    page: crate::ordered::Placed,
 ) {
     let run = run_of(page);
     if let Some(&i) = seen.get(&run.start) {
@@ -292,7 +292,7 @@ pub fn named(
         slot,
         key,
         also: Vec::new(),
-        flags: page.meta,
+        flags: page.flags,
         run,
     });
 }

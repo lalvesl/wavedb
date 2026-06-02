@@ -193,7 +193,7 @@ pub struct OpenRecord {
 }
 
 /// One slot of a WaveDB store at its compacted point (RFC 0081 phase 0):
-/// its index — ranges, entries naming pages and holes — the distinct runs
+/// its index — leaves, groups, entries naming pages and holes — the distinct runs
 /// its pages take and how many more than one entry names, their blocks,
 /// and the records and bytes the pages hold through their entries. Summed
 /// over the shards of a sharded row.
@@ -201,7 +201,8 @@ pub struct OpenRecord {
 pub struct CensusRecord {
     /// The slot's `STRUCT_HASH`, 16 hex digits.
     pub slot: String,
-    pub ranges: u64,
+    pub leaves: u64,
+    pub groups: u64,
     pub pages: u64,
     pub holes: u64,
     pub evicted: u64,
@@ -323,7 +324,8 @@ impl RowRecord {
                 for c in &self.census {
                     j.obj(None, |j| {
                         j.str("slot", &c.slot);
-                        j.num("ranges", c.ranges);
+                        j.num("leaves", c.leaves);
+                        j.num("groups", c.groups);
                         j.num("pages", c.pages);
                         j.num("holes", c.holes);
                         j.num("evicted", c.evicted);

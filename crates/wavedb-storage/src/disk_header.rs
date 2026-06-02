@@ -166,7 +166,7 @@ impl PageStore {
                 Side::Remote => index.drain_from(&mut copy, *room),
             };
             *room -= used;
-            (records, index.range_count() as u32)
+            (records, index.leaf_count() as u32)
         });
         entries.push(TypeEntry {
             struct_hash: slot.struct_hash(),

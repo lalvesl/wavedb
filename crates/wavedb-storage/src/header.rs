@@ -37,7 +37,7 @@ use wavedb_core::wire::{
 
 use crate::block::{BLOCK_SIZE, Run};
 use crate::error::{StorageError, StorageResult};
-use crate::ordered::RangeRecord;
+use crate::ordered::LeafRecord;
 
 /// "No such header" in a link.
 pub const NO_FILE: u64 = u64::MAX;
@@ -143,7 +143,7 @@ pub struct TypeEntry {
     /// ([`HeaderLink::NONE`]).
     pub last: HeaderLink,
     /// The ranges the batch changed, then those the spare room restates.
-    pub changed: Vec<RangeRecord>,
+    pub changed: Vec<LeafRecord>,
 }
 
 /// Bytes a type's entry takes with no `changed` record.
@@ -316,7 +316,7 @@ mod tests {
     use super::{
         BARE_BYTES, ENTRY_BYTES, Header, HeaderLink, NO_FILE, TypeEntry,
     };
-    use crate::ordered::RangeRecord;
+    use crate::ordered::{EntryRecord, GroupRecord, LeafRecord};
 
     fn header() -> Header {
         Header {
@@ -331,12 +331,28 @@ mod tests {
                 struct_hash: 5,
                 ranges: 1,
                 last: HeaderLink::NONE,
-                changed: vec![RangeRecord::Entries {
+                changed: vec![LeafRecord::Entries {
                     start: vec![1, 2],
-                    base_block: 9,
-                    shape: [12, 1, 1],
-                    entries: vec![(3, 0), (4, 1)],
-                    counts: vec![7, 255],
+                    counted: true,
+                    groups: vec![GroupRecord {
+                        first: 0,
+                        base_block: 9,
+                        shape: [5, 1, 1],
+                    }],
+                    entries: vec![
+                        EntryRecord {
+                            q: 3,
+                            run: 0,
+                            group: 0,
+                            word: 7,
+                        },
+                        EntryRecord {
+                            q: 4,
+                            run: 1,
+                            group: 0,
+                            word: 255,
+                        },
+                    ],
                 }],
             }],
             remote: Vec::new(),
@@ -368,7 +384,7 @@ mod tests {
             changed: Vec::new(),
         });
         assert_eq!(h.encoded_len(), BARE_BYTES + ENTRY_BYTES);
-        let record = RangeRecord::Gone { start: vec![9; 5] };
+        let record = LeafRecord::Gone { start: vec![9; 5] };
         let len = record.wire_len();
         h.types[0].changed.push(record);
         assert_eq!(h.encoded_len(), BARE_BYTES + ENTRY_BYTES + len);

@@ -151,11 +151,11 @@ impl PageStore {
             let pages: Vec<_> = index.pages().collect();
             for (at, page) in pages {
                 let flags = if pending {
-                    page.meta | PENDING
+                    page.flags | PENDING
                 } else {
-                    page.meta & !PENDING
+                    page.flags & !PENDING
                 };
-                index.set_meta(at, flags);
+                index.set_flags(at, flags);
             }
         }
     }
@@ -170,7 +170,7 @@ impl PageStore {
                 .flat_map(|index| {
                     index
                         .pages()
-                        .filter(|(_, p)| p.meta & EVICTED != 0)
+                        .filter(|(_, p)| p.flags & EVICTED != 0)
                         .filter_map(|(at, _)| index.key_of(at))
                         .collect::<Vec<_>>()
                 })

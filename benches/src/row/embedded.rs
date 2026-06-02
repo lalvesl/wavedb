@@ -296,7 +296,8 @@ fn census_of(stores: &[PageStore]) -> Result<Vec<CensusRecord>, String> {
                         slot: format!("{:016x}", c.struct_hash),
                         ..CensusRecord::default()
                     });
-            sum.ranges += c.ranges;
+            sum.leaves += c.leaves;
+            sum.groups += c.groups;
             sum.pages += c.pages;
             sum.holes += c.holes;
             sum.evicted += c.evicted;

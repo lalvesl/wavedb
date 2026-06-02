@@ -235,11 +235,11 @@ pub fn pass_len<'a>(indexes: impl Iterator<Item = &'a Pages>) -> usize {
     let mut pass = 0;
     for index in indexes {
         pass += ENTRY_BYTES;
-        for range in 0..index.range_count() {
+        for (at, _, _) in index.leaves() {
             if pass >= MAX_RESTATE {
                 return MAX_RESTATE;
             }
-            pass += index.whole_record(range).1.wire_len();
+            pass += index.whole_record(at).map_or(0, |r| r.1.wire_len());
         }
     }
     pass.min(MAX_RESTATE)

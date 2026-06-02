@@ -169,7 +169,8 @@ fn open_from(v: &Value) -> OpenRecord {
 fn census_from(v: &Value) -> CensusRecord {
     CensusRecord {
         slot: str_at(v, "slot"),
-        ranges: num_at(v, "ranges"),
+        leaves: num_at(v, "leaves"),
+        groups: num_at(v, "groups"),
         pages: num_at(v, "pages"),
         holes: num_at(v, "holes"),
         evicted: num_at(v, "evicted"),
@@ -296,7 +297,8 @@ mod tests {
             }],
             census: vec![CensusRecord {
                 slot: "00810005f4a60001".into(),
-                ranges: 3,
+                leaves: 3,
+                groups: 4,
                 pages: 40,
                 holes: 2,
                 evicted: 0,
