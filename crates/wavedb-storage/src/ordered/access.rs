@@ -102,43 +102,61 @@ impl PageIndex {
     }
 
     /// Every entry — page or hole — in key order: its slot, its page if it
-    /// is one, and what is kept beside it.
+    /// is one.
     pub fn entries_all(
         &self,
-    ) -> impl Iterator<Item = (Slot, Option<Placed<M>>)> + '_ {
-        self.ranges.iter().enumerate().flat_map(|(range, r)| {
-            r.entries.pages.iter().zip(&r.entries.meta).enumerate().map(
-                move |(entry, (&e, &meta))| {
-                    let page =
-                        r.head.decode(e).map(|(address, blocks)| Placed {
-                            address,
-                            blocks,
-                            meta,
-                        });
-                    (Slot { range, entry }, page)
-                },
-            )
+    ) -> impl Iterator<Item = (Slot, Option<Placed>)> + '_ {
+        self.leaves().flat_map(|(at, leaf, _)| {
+            (0..leaf.len()).map(move |i| {
+                let flags = leaf.flags(i) & CALLER_FLAGS;
+                let page = leaf.page(i).map(|(address, blocks)| Placed {
+                    address,
+                    blocks,
+                    flags,
+                });
+                (at.with_entry(i), page)
+            })
         })
     }
 
-    /// What is kept beside `at`'s entry, page or hole.
-    #[must_use]
-    pub fn meta_at(&self, at: Slot) -> Option<M> {
-        self.ranges
-            .get(at.range)?
-            .entries
-            .meta
-            .get(at.entry)
-            .copied()
+    /// Every page, in key order, with its slot.
+    pub fn pages(&self) -> impl Iterator<Item = (Slot, Placed)> + '_ {
+        self.entries_all()
+            .filter_map(|(at, page)| Some((at, page?)))
     }
 
-    /// A page `at`'s range can always address, standing in for one whose
-    /// address is not known yet: the range's base, one size unit. A round
+    /// A key that finds `at`: its quantum's first, or for a run's later
+    /// page its own first key.
+    #[must_use]
+    pub fn key_of(&self, at: Slot) -> Option<Vec<u8>> {
+        let (leaf, place) = self.tree.place(at)?;
+        let i = at.entry();
+        if i >= leaf.len() {
+            return None;
+        }
+        if let Some(tail) = leaf.tail(i) {
+            return Some(tail.to_vec());
+        }
+        let start = place.start.plus(place.bits, u32::from(leaf.q(i)))?;
+        Some(start.bytes()[..place.bits.div_ceil(8)].to_vec())
+    }
+
+    /// The flags beside `at`'s entry, page or hole.
+    #[must_use]
+    pub fn flags_at(&self, at: Slot) -> Option<u8> {
+        let leaf = self.tree.leaf(at)?;
+        (at.entry() < leaf.len()).then(|| leaf.flags(at.entry()) & CALLER_FLAGS)
+    }
+
+    /// A page `at`'s group can always address, standing in for one whose
+    /// address is not known yet: the group's base, one size unit. A round
     /// fills holes and cuts pages with it, and points the entries at the
     /// real runs once its window is placed.
     #[must_use]
-    pub fn placeholder_at(&self, at: Slot, meta: M) -> Option<Placed<M>> {
-        let head = &self.ranges.get(at.range)?.head;
+    pub fn placeholder_at(&self, at: Slot, flags: u8) -> Option<Placed> {
+        let leaf = self.tree.leaf(at)?;
+        let (address, blocks) =
+            leaf.group(leaf.group_of(at.entry())).stand_in();
         Some(Placed {
             address: head.base_block,
             blocks: u64::from(head.shape.size_factor()),
