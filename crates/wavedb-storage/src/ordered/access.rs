@@ -57,37 +57,27 @@ impl PageIndex {
 
     /// Pages and holes under every leaf.
     #[must_use]
-    pub const fn range_count(&self) -> usize {
-        self.ranges.len()
+    pub fn entries(&self) -> usize {
+        self.leaves().map(|(_, leaf, _)| leaf.len()).sum()
     }
 
-    /// Bytes an entry takes: its `u32`, what is kept beside it, and in a
-    /// counted index its count byte.
+    /// Bytes an entry takes.
     #[must_use]
-    pub fn entry_bytes(&self) -> u64 {
-        (size_of::<u32>() + size_of::<M>() + usize::from(self.counted)) as u64
+    pub const fn entry_bytes(&self) -> u64 {
+        self.layout.bytes() as u64
     }
 
-    /// Bytes a range takes beside its entries, its prefix aside: its
-    /// sub-header and its vectors.
+    /// Bytes a group takes: what a group folded into its neighbour gives
+    /// back.
     #[must_use]
-    pub const fn range_bytes(&self) -> u64 {
-        size_of::<Range<M>>() as u64
+    pub const fn group_bytes(&self) -> u64 {
+        GROUP_BYTES as u64
     }
 
-    /// The RAM the index holds, estimated from its parts: each range
-    /// ([`range_bytes`](Self::range_bytes)) and its prefix, and its entries
-    /// ([`entry_bytes`](Self::entry_bytes) each). O(ranges).
+    /// The RAM the index holds: its nodes, leaves and their blocks.
     #[must_use]
     pub fn ram_bytes(&self) -> u64 {
-        self.ranges
-            .iter()
-            .map(|r| {
-                self.range_bytes()
-                    + r.head.prefix.len() as u64
-                    + self.entry_bytes() * r.entries.len() as u64
-            })
-            .sum()
+        self.tree.ram_bytes()
     }
 
     /// The blocks a page of `blocks` is given, so its entry names its run
@@ -97,36 +87,18 @@ impl PageIndex {
         self.seed.canonical(blocks)
     }
 
-    /// Every page, in key order, with its slot.
-    pub fn pages(&self) -> impl Iterator<Item = (Slot, Placed<M>)> + '_ {
-        self.ranges.iter().enumerate().flat_map(|(range, r)| {
-            r.entries
-                .pages
-                .iter()
-                .zip(&r.entries.meta)
-                .enumerate()
-                .filter_map(move |(entry, (&e, &meta))| {
-                    let (address, blocks) = r.head.decode(e)?;
-                    let at = Slot { range, entry };
-                    Some((
-                        at,
-                        Placed {
-                            address,
-                            blocks,
-                            meta,
-                        },
-                    ))
-                })
+    /// Every leaf in key order: its first entry's slot, the leaf, where it
+    /// lies.
+    pub fn leaves(
+        &self,
+    ) -> impl Iterator<Item = (Slot, &LeafNode, Place)> + '_ {
+        let mut at = self.tree.first();
+        std::iter::from_fn(move || {
+            let here = at?;
+            let (leaf, place) = self.tree.place(here)?;
+            at = self.tree.next_leaf(here);
+            Some((here, leaf, place))
         })
-    }
-
-    /// A key that finds `at`: its quantum's first, under its range's
-    /// prefix.
-    #[must_use]
-    pub fn key_of(&self, at: Slot) -> Option<Vec<u8>> {
-        let r = self.ranges.get(at.range)?;
-        let q = q_of(*r.entries.pages.get(at.entry)?);
-        Some(r.head.key_at(q))
     }
 
     /// Every entry — page or hole — in key order: its slot, its page if it
