@@ -1,62 +1,61 @@
-//! What the store asks of an index besides lookups: rebuilding it, walking
-//! its pages, naming a page by a key, sizing a page, and keeping a range
-//! within what one header can restate.
+//! What the store asks of an index besides lookups: walking its pages,
+//! naming a page by a key, its counts and flags, sizing a page.
 
-use super::head::{Shape, q_of};
-use super::index::{Found, PageIndex, Placed, Range, Slot};
-use super::journal::Journal;
+use super::index::{Found, PageIndex, Placed};
+use super::leaf::{
+    CALLER_FLAGS, COUNT_SATURATED, GROUP_BYTES, LeafNode, RUN, Shape,
+};
+use super::tree::{Place, Slot};
 
-/// Entries a range holds at most: one range, restated whole, takes ~5 KiB
-/// of a header (at most 128 KiB, RFC 0079).
-pub const MAX_RANGE_ENTRIES: usize = 1024;
-
-/// A page's count from here up says only "this many or more": its entries
-/// are counted by reading it ([RFC 0078] §7).
-///
-/// [RFC 0078]: ../../../../rfcs/0078-ordered-lanes-over-a-quantized-page-index-WIP.md
-pub const COUNT_SATURATED: u8 = u8::MAX;
-
-impl<M: Copy + Default> PageIndex<M> {
-    /// An index over `ranges`, sorted and disjoint, nothing unrecorded —
-    /// counted when they count.
-    #[must_use]
-    pub(super) fn from_ranges(seed: Shape, ranges: Vec<Range<M>>) -> Self {
-        Self {
-            seed,
-            counted: ranges.first().is_some_and(|r| r.entries.counts.is_some()),
-            ranges,
-            journal: Journal::new(),
-        }
-    }
-
+impl PageIndex {
     /// How many entries `at`'s page holds — `None` where the index counts
     /// nothing, or the page holds [`COUNT_SATURATED`] or more.
     #[must_use]
     pub fn count_at(&self, at: Slot) -> Option<u64> {
-        let n = self.ranges.get(at.range)?.entries.count(at.entry)?;
+        if !self.is_counted() {
+            return None;
+        }
+        let leaf = self.tree.leaf(at)?;
+        let n = leaf.layout().count(leaf.entry(at.entry()));
         (n < COUNT_SATURATED).then_some(u64::from(n))
     }
 
     /// `at`'s page holds `n` entries — kept in a counted index, saturating
     /// at [`COUNT_SATURATED`].
     pub fn set_count(&mut self, at: Slot, n: usize) -> Option<()> {
-        let counts = self.ranges.get_mut(at.range)?.entries.counts.as_mut()?;
-        let held = counts.get_mut(at.entry)?;
-        let n = u8::try_from(n).unwrap_or(COUNT_SATURATED);
-        if *held != n {
-            *held = n;
+        if !self.is_counted() {
+            return None;
+        }
+        let leaf = self.tree.leaf_mut(at)?;
+        let i = at.entry();
+        if i >= leaf.len() {
+            return None;
+        }
+        let n = u16::try_from(n)
+            .unwrap_or(COUNT_SATURATED)
+            .min(COUNT_SATURATED);
+        let layout = leaf.layout();
+        let word = leaf.entry(i);
+        if layout.count(word) != n {
+            leaf.set_entry(i, layout.with_count(word, n));
             self.note_entry(at);
         }
         Some(())
     }
 
-    /// The shape new ranges take.
+    /// The shape new groups take.
     #[must_use]
     pub const fn seed(&self) -> Shape {
         self.seed
     }
 
-    /// Ranges held.
+    /// Leaves held.
+    #[must_use]
+    pub const fn leaf_count(&self) -> usize {
+        self.leaves
+    }
+
+    /// Pages and holes under every leaf.
     #[must_use]
     pub const fn range_count(&self) -> usize {
         self.ranges.len()
