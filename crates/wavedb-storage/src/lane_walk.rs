@@ -205,7 +205,7 @@ impl Walk<'_> {
             Found::Hole(_) | Found::Uncovered => None,
         });
         match placed {
-            Some((slot, index, placed)) if placed.meta & EVICTED != 0 => {
+            Some((slot, index, placed)) if placed.flags & EVICTED != 0 => {
                 return Ok(index.key_of(slot));
             }
             Some((_, _, placed)) => {

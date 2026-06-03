@@ -41,11 +41,10 @@ pub fn small_runs(
     let mut run = Group::default();
     let mut last: Option<Slot> = None;
     for (i, &(at, page)) in entries.iter().enumerate() {
-        let beside = last
-            .is_some_and(|l| l.range == at.range && l.entry + 1 == at.entry);
+        let beside = last.is_some_and(|l| index.follows(l, at));
         last = Some(at);
         let meta =
-            page.map_or_else(|| index.meta_at(at).unwrap_or(0), |p| p.meta);
+            page.map_or_else(|| index.flags_at(at).unwrap_or(0), |p| p.flags);
         let parts = match page {
             Some(_) => meta & EVICTED != 0,
             None => meta != 0,
@@ -95,7 +94,7 @@ impl Group {
     /// `target`, or a whole one if it and every page so far are cold.
     fn takes(
         &self,
-        page: Option<Placed<u8>>,
+        page: Option<Placed>,
         named_again: bool,
         i: usize,
         (target, cold_before): (u64, u64),
@@ -113,7 +112,7 @@ impl Group {
 
     fn add(
         &mut self,
-        page: Option<Placed<u8>>,
+        page: Option<Placed>,
         named_again: Option<usize>,
         cold_before: u64,
     ) {
