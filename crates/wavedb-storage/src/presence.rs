@@ -29,6 +29,9 @@ impl PageStore {
     /// [`wavedb_core::Error::PresenceMismatch`], through
     /// [`StorageError::Core`]; a page read or decode fault.
     pub(crate) fn check_presence(&self, batch: &[Write]) -> StorageResult<()> {
+        if !self.presence_checks.get() {
+            return Ok(());
+        }
         let mut presence = Presence::new();
         for write in batch {
             presence.step::<StorageError>(write, |lane, key| {
