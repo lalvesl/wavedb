@@ -158,78 +158,51 @@ impl PageIndex {
         let (address, blocks) =
             leaf.group(leaf.group_of(at.entry())).stand_in();
         Some(Placed {
-            address: head.base_block,
-            blocks: u64::from(head.shape.size_factor()),
-            meta,
+            address,
+            blocks,
+            flags,
         })
     }
 
-    /// Make `at`'s entry a hole carrying `meta`: its quanta stay its own,
+    /// Make `at`'s entry a hole carrying `flags`: its keys stay its own,
     /// with no page — a page emptied whose keys another store must still
     /// learn are gone.
-    pub fn punch(&mut self, at: Slot, meta: M) -> Option<()> {
-        let r = self.ranges.get_mut(at.range)?;
-        let entry = *r.entries.pages.get(at.entry)?;
-        r.entries.pages[at.entry] = r.head.hole(q_of(entry));
-        r.entries.meta[at.entry] = meta;
-        if let Some(counts) = &mut r.entries.counts {
-            counts[at.entry] = 0;
+    pub fn punch(&mut self, at: Slot, flags: u8) -> Option<()> {
+        let leaf = self.tree.leaf_mut(at)?;
+        let i = at.entry();
+        if i >= leaf.len() {
+            return None;
         }
+        leaf.point(i, None)?;
+        let layout = leaf.layout();
+        let word = leaf.entry(i);
+        let flags = (flags & CALLER_FLAGS) | (layout.flags(word) & RUN);
+        leaf.set_entry(i, layout.with_count(layout.with_flags(word, flags), 0));
         self.note_entry(at);
         Some(())
     }
 
     /// The first entry whose coverage reaches `key` or lies past it: the
-    /// one covering `key`, or — where no range expresses it — the first
-    /// entry after it.
+    /// one covering `key`, or — before every leaf — the first.
     #[must_use]
     pub fn slot_from(&self, key: &[u8]) -> Option<Slot> {
         match self.find(key) {
             Found::Page { at, .. } | Found::Hole(at) => Some(at),
-            Found::Uncovered => {
-                let after = self.ranges.partition_point(|r| {
-                    r.head.start_cmp(key) != std::cmp::Ordering::Greater
-                });
-                (after < self.ranges.len()).then_some(Slot {
-                    range: after,
-                    entry: 0,
-                })
-            }
+            Found::Uncovered => self.tree.first(),
         }
     }
 
-    /// The entry before `at`, in key order.
-    #[must_use]
-    pub fn prev(&self, at: Slot) -> Option<Slot> {
-        if at.entry > 0 {
-            return Some(Slot {
-                range: at.range,
-                entry: at.entry - 1,
-            });
-        }
-        let range = at.range.checked_sub(1)?;
-        let entries = self.ranges.get(range)?.entries.len();
-        Some(Slot {
-            range,
-            entry: entries.checked_sub(1)?,
-        })
-    }
-
-    /// The last entry, in key order.
-    #[must_use]
-    pub fn last(&self) -> Option<Slot> {
-        let range = self.ranges.len().checked_sub(1)?;
-        let entry = self.ranges[range].entries.len().checked_sub(1)?;
-        Some(Slot { range, entry })
-    }
-
-    /// Whether `at` is its range's only entry: removing it removes the
-    /// range, and gives its quanta to no other entry.
+    /// Whether `at` is its leaf's only entry: removing it removes the
+    /// leaf, and its keys go to the leaf before.
     #[must_use]
     pub fn is_alone(&self, at: Slot) -> bool {
-        self.ranges
-            .get(at.range)
-            .is_some_and(|r| r.entries.len() == 1)
+        self.tree.leaf(at).is_some_and(|leaf| leaf.len() == 1)
+    }
+
+    /// Whether `b` is the entry right after `a` in one leaf.
+    #[must_use]
+    pub fn follows(&self, a: Slot, b: Slot) -> bool {
+        a.same_leaf(&b) && a.entry() + 1 == b.entry()
     }
 
     /// The page at `at`, if a page is there.
