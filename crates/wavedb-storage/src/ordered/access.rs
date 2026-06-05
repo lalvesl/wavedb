@@ -207,34 +207,42 @@ impl PageIndex {
 
     /// The page at `at`, if a page is there.
     #[must_use]
-    pub fn page_at(&self, at: Slot) -> Option<Placed<M>> {
+    pub fn page_at(&self, at: Slot) -> Option<Placed> {
         match self.at(at)? {
             Found::Page { page, .. } => Some(page),
             _ => None,
         }
     }
+}
 
-    /// Cut every range over [`MAX_RANGE_ENTRIES`] in two at the middle
-    /// entry, until none is: the right half starts at its first entry's
-    /// quantum, with the same shape and base.
-    pub fn split_long(&mut self) {
-        let mut range = 0;
-        while range < self.ranges.len() {
-            if self.ranges[range].entries.len() <= MAX_RANGE_ENTRIES {
-                range += 1;
-                continue;
-            }
-            let r = &self.ranges[range];
-            let cut = r.entries.len() / 2;
-            let right = Range {
-                head: r.head.from_quantum(q_of(r.entries.pages[cut])),
-                entries: r.entries.tail(cut),
-            };
-            let left = r.entries.head(cut);
-            self.ranges[range].entries = left;
-            self.ranges.insert(range + 1, right);
-            self.note_whole(range);
-            self.note_whole(range + 1);
-        }
+impl PageIndex {
+    /// Groups held under every leaf: what a regroup gathers.
+    #[must_use]
+    pub fn group_count(&self) -> usize {
+        self.leaves().map(|(_, leaf, _)| leaf.groups()).sum()
+    }
+
+    /// The group `at`'s entry is read through: its leaf's start and the
+    /// group's place in the leaf.
+    #[must_use]
+    pub fn group_at(&self, at: Slot) -> Option<(Vec<u8>, usize)> {
+        let (leaf, place) = self.tree.place(at)?;
+        (at.entry() < leaf.len())
+            .then(|| (place.start.trimmed(), leaf.group_of(at.entry())))
+    }
+}
+
+impl PageIndex {
+    /// Entries that are a run's later pages: keys that collide past the
+    /// index's depth (RFC 0082 §6).
+    #[must_use]
+    pub fn collisions(&self) -> usize {
+        self.leaves()
+            .map(|(_, leaf, _)| {
+                (0..leaf.len())
+                    .filter(|&i| leaf.flags(i) & RUN != 0)
+                    .count()
+            })
+            .sum()
     }
 }
