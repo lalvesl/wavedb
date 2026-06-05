@@ -8,7 +8,7 @@
 //! held as a [`Bits`], and its residue a number of up to that many bits,
 //! held big-endian in its bytes.
 //!
-//! [RFC 0082]: ../../../../rfcs/0082-the-page-index-as-a-tree-of-bit-windows-PLANNED.md
+//! [RFC 0082]: ../../../../rfcs/0082-the-page-index-as-a-tree-of-bit-windows-WIP.md
 
 use std::cmp::Ordering;
 
