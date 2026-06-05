@@ -1,62 +1,26 @@
-//! A lane's page index: its sorted sub-headers, and under each the entries
-//! of its pages ([RFC 0078] §3).
+//! A lane's page index: a tree of leaves, each holding the entries of up to
+//! [`MAX_LEAF_ENTRIES`] pages ([RFC 0082]).
 //!
-//! Every quantum of a range belongs to exactly one entry — the last one
-//! starting at or before it — so a page boundary is always a quantum
-//! boundary and a lookup names one page, never two. Coverage may reach over
-//! quanta holding no key: the first entry of a range always starts at
-//! quantum 0, and a removed page's quanta go to the page before it.
+//! Every key from the first leaf's start on belongs to exactly one entry —
+//! the last starting at or before it — so a page boundary is always an
+//! entry boundary and a lookup names one page, never two. Coverage may
+//! reach over keys no page holds: a removed page's go to the entry before
+//! it, and **holes** keep them where they must not move.
 //!
-//! [RFC 0078]: ../../../../rfcs/0078-ordered-lanes-over-a-quantized-page-index-WIP.md
+//! [RFC 0082]: ../../../../rfcs/0082-the-page-index-as-a-tree-of-bit-windows-WIP.md
 
-use std::cmp::Ordering;
-
-use super::head::{QUANTA, Shape, SubHeader, q_of, with_q};
+use super::bits::{Bits, Diff, Wide, first_difference};
 use super::journal::Journal;
-use super::key::shared_prefix;
+use super::leaf::{CALLER_FLAGS, Group, Layout, LeafNode, Pointed, RUN, Shape};
+use super::tree::{Built, Place, Slot, Tree};
 
-/// The entries under one sub-header, ascending by quantum.
-///
-/// Parallel columns: the `u32` that finds the page, what a lane keeps beside
-/// it (`()`, or the store's flags), and in a counted index how many entries
-/// each page holds ([RFC 0078] §7) — a list's lane, the only one whose pages
-/// pay that byte.
-///
-/// [RFC 0078]: ../../../../rfcs/0078-ordered-lanes-over-a-quantized-page-index-WIP.md
-#[derive(Debug, Clone, Default, PartialEq, Eq)]
-pub struct Entries<M> {
-    pub(super) pages: Vec<u32>,
-    pub(super) meta: Vec<M>,
-    /// `None` in an index that counts nothing.
-    pub(super) counts: Option<Vec<u8>>,
-}
+/// Entries a leaf holds at most once a round is done with it: one leaf,
+/// restated whole, takes ~6 KiB of a header (at most 128 KiB, RFC 0079).
+pub const MAX_LEAF_ENTRIES: usize = 1024;
 
-impl<M: Copy> Entries<M> {
-    /// One entry; `count` is `None` in an index that counts nothing.
-    pub(super) fn one(entry: u32, meta: M, count: Option<u8>) -> Self {
-        Self {
-            pages: vec![entry],
-            meta: vec![meta],
-            counts: count.map(|n| vec![n]),
-        }
-    }
-
-    /// Entry `i`'s count, in a counted index.
-    pub(super) fn count(&self, i: usize) -> Option<u8> {
-        self.counts.as_ref().and_then(|c| c.get(i).copied())
-    }
-
-    pub(super) const fn len(&self) -> usize {
-        self.pages.len()
-    }
-
-    /// Where quantum `q`'s entry ends: the next entry's start, or the end of
-    /// the range.
-    pub(super) fn end_of(&self, i: usize) -> u32 {
-        self.pages
-            .get(i + 1)
-            .map_or(QUANTA, |&e| u32::from(q_of(e)))
-    }
+/// Bytes a leaf's block holds at most once a round is done with it, but
+/// for a run no start can part: what its keys add to a header's record.
+pub const MAX_LEAF_BYTES: usize = 12 << 10;
 
     /// A new entry at `i`, counting nothing until a page is written to it.
     pub(super) fn insert(&mut self, i: usize, entry: u32, meta: M) {
