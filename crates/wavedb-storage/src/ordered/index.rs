@@ -55,77 +55,62 @@ pub enum Found {
 pub struct PageIndex {
     /// The shape a group starts with.
     pub(super) seed: Shape,
-    pub(super) ranges: Vec<Range<M>>,
-    /// Whether each page's entries are counted ([`Entries`]).
-    pub(super) counted: bool,
+    pub(super) layout: Layout,
+    pub(super) tree: Tree,
+    /// Leaves held.
+    pub(super) leaves: usize,
     /// What changed since a header last named it.
     pub(super) journal: Journal,
 }
 
-impl<M: Copy + Default> PageIndex<M> {
-    /// An empty index whose first range will take `seed`.
+impl PageIndex {
+    /// An empty index whose groups start with `seed`.
     #[must_use]
-    pub const fn new(seed: Shape) -> Self {
+    pub fn new(seed: Shape) -> Self {
         Self {
             seed,
-            ranges: Vec::new(),
-            counted: false,
+            layout: Layout::PLAIN,
+            tree: Tree::default(),
+            leaves: 0,
             journal: Journal::new(),
         }
     }
 
-    /// The same index, counting each page's entries.
+    /// The same index, empty, counting each page's entries ([RFC 0078]
+    /// §7) — a list's lane, whose entries carry a count.
+    ///
+    /// [RFC 0078]: ../../../../rfcs/0078-ordered-lanes-over-a-quantized-page-index-WIP.md
     #[must_use]
     pub const fn counting(mut self) -> Self {
-        self.counted = true;
+        self.layout = Layout::COUNTED;
         self
     }
 
     /// Whether each page's entries are counted.
     #[must_use]
     pub const fn is_counted(&self) -> bool {
-        self.counted
-    }
-
-    /// Pages and holes under every range.
-    #[must_use]
-    pub fn entries(&self) -> usize {
-        self.ranges.iter().map(|r| r.entries.len()).sum()
-    }
-
-    /// The sub-headers, in key order.
-    pub fn sub_headers(&self) -> impl Iterator<Item = &SubHeader> {
-        self.ranges.iter().map(|r| &r.head)
-    }
-
-    /// The last range starting at or before `key`.
-    fn range_of(&self, key: &[u8]) -> Option<usize> {
-        let after = self
-            .ranges
-            .partition_point(|r| r.head.start_cmp(key) != Ordering::Greater);
-        after.checked_sub(1)
+        self.layout.counted()
     }
 
     /// Where `key`'s page is.
     #[must_use]
-    pub fn find(&self, key: &[u8]) -> Found<M> {
-        let Some(range) = self.range_of(key) else {
-            return Found::Uncovered;
-        };
-        let r = &self.ranges[range];
-        let Some(q) = r.head.quantum(key) else {
-            return Found::Uncovered;
-        };
-        let entry = r.entries.pages.partition_point(|&e| q_of(e) <= q) - 1;
-        self.at(Slot { range, entry }).unwrap_or(Found::Uncovered)
+    pub fn find(&self, key: &[u8]) -> Found {
+        self.tree
+            .locate(key)
+            .and_then(|at| self.at(at))
+            .unwrap_or(Found::Uncovered)
     }
 
     /// What `at` names.
     #[must_use]
-    pub fn at(&self, at: Slot) -> Option<Found<M>> {
-        let r = self.ranges.get(at.range)?;
-        let entry = *r.entries.pages.get(at.entry)?;
-        Some(match r.head.decode(entry) {
+    pub fn at(&self, at: Slot) -> Option<Found> {
+        let leaf = self.tree.leaf(at)?;
+        let i = at.entry();
+        if i >= leaf.len() {
+            return None;
+        }
+        let flags = leaf.flags(i) & CALLER_FLAGS;
+        Some(match leaf.page(i) {
             Some((address, blocks)) => Found::Page {
                 at,
                 page: Placed {
