@@ -133,6 +133,10 @@ impl PageStore {
         let (mut retired, mut unpended, mut changed) = (Vec::new(), 0, false);
         let mut records: Records = Vec::new();
         for keys in runs {
+            // A run with deltas is for a fold to empty first.
+            if self.meets_deltas(idx, &index, keys) {
+                continue;
+            }
             let Some(pages) =
                 self.still_small(&index, keys, slot.struct_hash())?
             else {

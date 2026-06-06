@@ -15,6 +15,7 @@
 use wavedb_core::Id;
 
 use crate::block::Run;
+use crate::delta::Stored;
 use crate::error::{StorageError, StorageResult};
 use crate::page::SlotPage;
 use crate::page_cache::Lane;
@@ -70,6 +71,24 @@ impl PageStore {
         Ok(Settled::Found(bytes))
     }
 
+    /// What the settled state of slot `idx` holds for `key`: its deltas
+    /// first, which win (RFC 0087 §3), then its page.
+    fn read_past_cache(
+        &self,
+        idx: usize,
+        key: &[u8],
+    ) -> StorageResult<Settled> {
+        if let Some(didx) = self.deltas_of(idx)
+            && let Some(delta) = self.delta_get(didx, key)?
+        {
+            return Ok(Settled::Found(match delta {
+                Stored::Set(bytes) => Some(bytes),
+                Stored::Removed => None,
+            }));
+        }
+        self.read_from_pages(idx, key)
+    }
+
     /// The synchronous half of a typed read: the record cache, then the
     /// settled page — one binary search on the route table and at most one
     /// page read, whatever the schema's width.
@@ -93,7 +112,7 @@ impl PageStore {
         let found = match cached {
             Lookup::Hit(bytes) => Ok(Settled::Found(Some(bytes))),
             Lookup::Removed => Ok(Settled::Found(None)),
-            Lookup::Miss => self.read_from_pages(idx, key),
+            Lookup::Miss => self.read_past_cache(idx, key),
         };
         #[cfg(feature = "probe")]
         crate::probe::read_done(
@@ -171,7 +190,8 @@ impl PageStore {
             Lookup::Miss => {}
         }
         let mut evicted = Vec::new();
-        for idx in 0..self.types.len() {
+        for idx in (0..self.types.len()).filter(|&i| !self.types[i].is_delta())
+        {
             match self.read_from_pages(idx, key)? {
                 Settled::Found(Some(bytes)) => {
                     return Ok(SettledAny::Found(Some(bytes)));

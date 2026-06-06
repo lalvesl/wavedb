@@ -84,6 +84,13 @@ pub struct StoreOptions {
     /// (`consolidate`), so the index stays within the budget plus
     /// the clean index of the data.
     pub index_budget_bytes: usize,
+    /// Write a lane's changes to an entry that has a page as **deltas**
+    /// (RFC 0087 §3), `true` by default; `false` rewrites the page, as the
+    /// engine did before. Only what a settle writes: what deltas a database
+    /// holds are read either way, so the answer may change between runs. A
+    /// test of the page index's own shape turns it off, so every key reaches
+    /// a page.
+    pub deltas: bool,
 }
 
 /// Bytes of index past a clean one [`StoreOptions::index_budget_bytes`]
@@ -123,6 +130,7 @@ impl Default for StoreOptions {
             victim_free_percent: 50,
             storage_shards: 0,
             index_budget_bytes: DEFAULT_INDEX_BUDGET_BYTES,
+            deltas: true,
         }
     }
 }

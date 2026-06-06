@@ -102,6 +102,11 @@ pub(crate) struct TypeSlot {
     /// What of the object store's index the disk's headers have not named
     /// yet: its own journal is the object store's headers' (RFC 0078 §6).
     remote_journal: RefCell<Journal>,
+    /// The slot holding this one's deltas (RFC 0087 §3), by index; `None`
+    /// for a delta slot itself.
+    delta: Option<usize>,
+    /// This slot is some slot's delta slot.
+    is_delta: bool,
 }
 
 impl TypeSlot {
@@ -114,7 +119,36 @@ impl TypeSlot {
             dir: RefCell::new(None),
             remote: RefCell::new(None),
             remote_journal: RefCell::new(Journal::new()),
+            delta: None,
+            is_delta: false,
         }
+    }
+
+    /// The delta slot beside `base` (RFC 0087 §3): a slot like any other,
+    /// of the derived hash, resident, its pages never counted.
+    pub(crate) fn delta_beside(base: &StructStorage) -> Self {
+        Self {
+            struct_hash: delta_hash(base.struct_hash),
+            resident: true,
+            counted: false,
+            is_delta: true,
+            ..Self::new(base)
+        }
+    }
+
+    /// The index of the slot holding this one's deltas.
+    pub(crate) const fn delta(&self) -> Option<usize> {
+        self.delta
+    }
+
+    /// Whether this slot holds another's deltas.
+    pub(crate) const fn is_delta(&self) -> bool {
+        self.is_delta
+    }
+
+    /// Whether this slot's pages count their entries.
+    pub(crate) const fn is_counted(&self) -> bool {
+        self.counted
     }
 
     /// The `STRUCT_HASH` this slot stores.
@@ -179,7 +213,30 @@ pub(crate) fn slots_of(types: &[&'static StructStorage]) -> Vec<TypeSlot> {
     let mut declared: Vec<&'static StructStorage> = types.to_vec();
     declared.sort_by_key(|s| s.struct_hash());
     declared.dedup_by_key(|s| s.struct_hash());
-    declared.into_iter().map(TypeSlot::new).collect()
+    let mut slots: Vec<TypeSlot> = declared
+        .iter()
+        .flat_map(|d| [TypeSlot::new(d), TypeSlot::delta_beside(d)])
+        .collect();
+    slots.sort_by_key(TypeSlot::struct_hash);
+    let at: Vec<(u64, usize)> = slots
+        .iter()
+        .enumerate()
+        .map(|(i, s)| (s.struct_hash(), i))
+        .collect();
+    for slot in slots.iter_mut().filter(|s| !s.is_delta()) {
+        let want = delta_hash(slot.struct_hash());
+        slot.delta = at.iter().find(|(h, _)| *h == want).map(|&(_, i)| i);
+    }
+    slots
+}
+
+/// The hash of the delta slot beside the slot of hash `base` (RFC 0087 §3):
+/// derived, as a lane's is (`wavedb_core::index::Lane::hash`).
+#[must_use]
+pub fn delta_hash(base: u64) -> u64 {
+    let mut bytes = b"WDB.DLT".to_vec();
+    bytes.extend_from_slice(&base.to_le_bytes());
+    seahash::hash(&bytes)
 }
 
 #[cfg(test)]
