@@ -22,81 +22,38 @@ pub const MAX_LEAF_ENTRIES: usize = 1024;
 /// for a run no start can part: what its keys add to a header's record.
 pub const MAX_LEAF_BYTES: usize = 12 << 10;
 
-    /// A new entry at `i`, counting nothing until a page is written to it.
-    pub(super) fn insert(&mut self, i: usize, entry: u32, meta: M) {
-        self.pages.insert(i, entry);
-        self.meta.insert(i, meta);
-        if let Some(counts) = &mut self.counts {
-            counts.insert(i, 0);
-        }
-    }
+/// Quanta a leaf spans: a key past them is in its last entry.
+pub const QUANTA: u32 = 1 << 16;
 
-    pub(super) fn remove(&mut self, i: usize) {
-        self.pages.remove(i);
-        self.meta.remove(i);
-        if let Some(counts) = &mut self.counts {
-            counts.remove(i);
-        }
-    }
-
-    /// The entries from `i` on.
-    pub(super) fn tail(&self, i: usize) -> Self {
-        Self {
-            pages: self.pages[i..].to_vec(),
-            meta: self.meta[i..].to_vec(),
-            counts: self.counts.as_ref().map(|c| c[i..].to_vec()),
-        }
-    }
-
-    /// The entries before `i`.
-    pub(super) fn head(&self, i: usize) -> Self {
-        Self {
-            pages: self.pages[..i].to_vec(),
-            meta: self.meta[..i].to_vec(),
-            counts: self.counts.as_ref().map(|c| c[..i].to_vec()),
-        }
-    }
-}
-
-/// One range: its sub-header and its entries.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub(super) struct Range<M> {
-    pub(super) head: SubHeader,
-    pub(super) entries: Entries<M>,
-}
-
-/// An entry's position: the range, then the entry within it. Positions move
-/// when ranges or entries are inserted before them.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub struct Slot {
-    pub range: usize,
-    pub entry: usize,
-}
+/// The resolution a leaf opens with where nothing tells it one: the first
+/// 16 bits, as a range's quanta were.
+const FIRST_BITS: usize = 16;
 
 /// A page as the caller hands it to the index.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub struct Placed<M> {
+pub struct Placed {
     pub address: u64,
     pub blocks: u64,
-    pub meta: M,
+    /// [`PENDING`](super::PENDING), [`EVICTED`](super::EVICTED).
+    pub flags: u8,
 }
 
 /// Where a key's page is.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum Found<M> {
+pub enum Found {
     /// The page whose coverage holds the key. Its blocks may be more than
     /// the page uses; the page's envelope carries its own length.
-    Page { at: Slot, page: Placed<M> },
-    /// Quanta no page covers: the key is absent.
+    Page { at: Slot, page: Placed },
+    /// Keys no page covers: the key is absent.
     Hole(Slot),
-    /// No range expresses the key: the key is absent.
+    /// Before every leaf: the key is absent.
     Uncovered,
 }
 
 /// A lane's page index.
 #[derive(Debug, Clone)]
-pub struct PageIndex<M> {
-    /// The shape a range starts with when nothing before it suggests one.
+pub struct PageIndex {
+    /// The shape a group starts with.
     pub(super) seed: Shape,
     pub(super) ranges: Vec<Range<M>>,
     /// Whether each page's entries are counted ([`Entries`]).
