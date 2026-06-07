@@ -204,41 +204,60 @@ impl PageIndex {
     }
 
     /// Point `at` — a page or a hole — at `page`: rewritten elsewhere, or
-    /// filled. A page its range cannot address gets a range of its own
-    /// (`isolate`). Returns where the entry is now; `None` when `at` names
-    /// nothing or `page` is larger than any size unit can say.
-    pub fn retarget(&mut self, at: Slot, page: Placed<M>) -> Option<Slot> {
-        let r = self.ranges.get_mut(at.range)?;
-        let entry = *r.entries.pages.get(at.entry)?;
-        match r.head.encode(q_of(entry), page.address, page.blocks) {
-            Some(encoded) => {
-                r.entries.pages[at.entry] = encoded;
-                r.entries.meta[at.entry] = page.meta;
-                self.note_entry(at);
-                Some(at)
-            }
-            None => self.isolate(at, page),
+    /// filled. A page its group cannot reach gets a group of its own.
+    /// Returns where the entry is now; `None` when `at` names nothing or
+    /// `page` is larger than any size unit can say.
+    pub fn retarget(&mut self, at: Slot, page: Placed) -> Option<Slot> {
+        let at = self.room_for_groups(at)?;
+        let leaf = self.tree.leaf_mut(at)?;
+        let i = at.entry();
+        if i >= leaf.len() {
+            return None;
         }
+        let pointed = leaf.point(i, Some((page.address, page.blocks)))?;
+        let word = leaf.entry(i);
+        let kept = leaf.layout().flags(word) & RUN;
+        let flags = (page.flags & CALLER_FLAGS) | kept;
+        leaf.set_entry(i, leaf.layout().with_flags(word, flags));
+        match pointed {
+            Pointed::InPlace => self.note_entry(at),
+            Pointed::Regrouped => self.note_whole(at),
+        }
+        Some(at)
     }
 
-    /// Change what is kept beside `at`'s page.
-    pub fn set_meta(&mut self, at: Slot, meta: M) -> Option<()> {
-        let slot = self
-            .ranges
-            .get_mut(at.range)?
-            .entries
-            .meta
-            .get_mut(at.entry)?;
-        *slot = meta;
+    /// `at`, after its leaf is split if its groups are near what a leaf
+    /// counts — a page out of reach adds two.
+    fn room_for_groups(&mut self, at: Slot) -> Option<Slot> {
+        let leaf = self.tree.leaf(at)?;
+        if u8::try_from(leaf.groups() + 2).is_ok() || leaf.len() < 2 {
+            return Some(at);
+        }
+        let key = self.key_of(at)?;
+        self.split(at, leaf.len() / 2);
+        self.tree.locate(&key)
+    }
+
+    /// Change the flags kept beside `at`'s page.
+    pub fn set_flags(&mut self, at: Slot, flags: u8) -> Option<()> {
+        let leaf = self.tree.leaf_mut(at)?;
+        let i = at.entry();
+        if i >= leaf.len() {
+            return None;
+        }
+        let word = leaf.entry(i);
+        let layout = leaf.layout();
+        let flags = (flags & CALLER_FLAGS) | (layout.flags(word) & RUN);
+        leaf.set_entry(i, layout.with_flags(word, flags));
         self.note_entry(at);
         Some(())
     }
 
-    /// Drop `at`'s entry: its quanta go to the entry before it, or, for the
-    /// first of a range, to the one after. A range left empty goes.
+    /// Drop `at`'s entry: its keys go to the entry before it, or, for the
+    /// first of a leaf, to the one after. A leaf left empty goes.
     pub fn remove(&mut self, at: Slot) -> Option<()> {
-        let r = self.ranges.get_mut(at.range)?;
-        if at.entry >= r.entries.len() {
+        let len = self.tree.leaf(at)?.len();
+        if at.entry() >= len {
             return None;
         }
         // Named before it may go: a range gone is named by where it started.
