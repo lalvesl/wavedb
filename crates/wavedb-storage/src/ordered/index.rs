@@ -116,7 +116,7 @@ impl PageIndex {
                 page: Placed {
                     address,
                     blocks,
-                    meta: r.entries.meta[at.entry],
+                    flags,
                 },
             },
             None => Found::Hole(at),
@@ -126,29 +126,33 @@ impl PageIndex {
     /// The entry after `at`, in key order.
     #[must_use]
     pub fn next(&self, at: Slot) -> Option<Slot> {
-        let r = self.ranges.get(at.range)?;
-        if at.entry + 1 < r.entries.len() {
-            return Some(Slot {
-                range: at.range,
-                entry: at.entry + 1,
-            });
-        }
-        (at.range + 1 < self.ranges.len()).then_some(Slot {
-            range: at.range + 1,
-            entry: 0,
-        })
+        self.tree.next(at)
     }
 
-    /// The quantum `key` falls in within `at`'s range.
+    /// The entry before `at`, in key order.
     #[must_use]
-    pub fn quantum_of(&self, at: Slot, key: &[u8]) -> Option<u16> {
-        self.ranges.get(at.range)?.head.quantum(key)
+    pub fn prev(&self, at: Slot) -> Option<Slot> {
+        self.tree.prev(at)
     }
 
-    /// Put a first page where `key` has none: a hole is filled, and where no
-    /// range expresses the key a new one opens at it. `None` when `key`
-    /// already has a page, or `page` is larger than any size unit can say.
-    pub fn place(&mut self, key: &[u8], page: Placed<M>) -> Option<Slot> {
+    /// The last entry, in key order.
+    #[must_use]
+    pub fn last(&self) -> Option<Slot> {
+        self.tree.last()
+    }
+
+    /// The quantum `key` falls in within `at`'s leaf: `QUANTA` past its
+    /// quanta, `None` before its start.
+    #[must_use]
+    pub fn quantum_of(&self, at: Slot, key: &[u8]) -> Option<u32> {
+        let (leaf, place) = self.tree.place(at)?;
+        quantum(leaf, &place, key)
+    }
+
+    /// Put a first page where `key` has none: a hole is filled, and before
+    /// every leaf a new one opens at it. `None` when `key` already has a
+    /// page, or `page` is larger than any size unit can say.
+    pub fn place(&mut self, key: &[u8], page: Placed) -> Option<Slot> {
         match self.find(key) {
             Found::Page { .. } => None,
             Found::Hole(at) => self.retarget(at, page),
@@ -156,44 +160,47 @@ impl PageIndex {
         }
     }
 
-    /// Open a range at `key` holding `page` alone, its entries read as the
-    /// seed says.
-    ///
-    /// No range expresses the key, so the one before it — if any — has a
-    /// prefix the key leaves: the new range's prefix is the whole bytes the
-    /// key shares with that one, and it starts at the key's quantum under
-    /// it. The key leaves the prefix within those bytes' next one, inside
-    /// the quantum, so the start lies after the range before and no later
-    /// than `key`: the ranges stay sorted. The shape is the seed's, not the
-    /// range before's.
-    fn open(&mut self, key: &[u8], page: Placed<M>) -> Option<Slot> {
-        let before = self.range_of(key);
-        let bits = before.map_or(0, |i| {
-            let prev = &self.ranges[i].head;
-            let shared = 8 * shared_prefix(key, &prev.prefix);
-            shared.min(usize::from(prev.prefix_bits)) / 8 * 8
-        });
-        let head = SubHeader::at_key(
-            key,
-            u16::try_from(bits).ok()?,
-            page.address,
-            self.seed.sized_for(page.blocks)?,
-        );
-        let entry = head.encode(head.start, page.address, page.blocks)?;
-        let range = before.map_or(0, |i| i + 1);
-        self.ranges.insert(
-            range,
-            Range {
-                head,
-                entries: Entries::one(
-                    entry,
-                    page.meta,
-                    self.counted.then_some(0),
-                ),
-            },
-        );
-        self.note_whole(range);
-        Some(Slot { range, entry: 0 })
+    /// Open a leaf at `key` holding `page` alone: before the first leaf,
+    /// so its start tells the key from that leaf's, and its quanta are the
+    /// 16 bits after the bit they part at.
+    fn open(&mut self, key: &[u8], page: Placed) -> Option<Slot> {
+        let next = self.tree.first().and_then(|at| self.tree.place(at));
+        let bits = next
+            .and_then(|(_, p)| first_difference(key, p.start.bytes()))
+            .map_or(FIRST_BITS, |d| (d + 16).min(super::bits::DEPTH));
+        let start = Bits::of(key, bits);
+        let leaf = self.one_page(page)?;
+        self.add_leaf(Built::new(start, bits, leaf));
+        self.tree.locate(key)
+    }
+
+    /// A leaf holding `page` alone at quantum 0, in a group based at it.
+    pub(super) fn one_page(&self, page: Placed) -> Option<LeafNode> {
+        let group = Group {
+            first: 0,
+            base_block: page.address,
+            shape: self.seed.sized_for(page.blocks)?,
+        };
+        let field = group.encode(self.layout, page.address, page.blocks)?;
+        let word = self.layout.word(0, page.flags & CALLER_FLAGS, 0, field);
+        Some(self.leaf_of(&[group], &[word], &[]))
+    }
+
+    /// A leaf of these parts, its position set when it is placed.
+    pub(super) fn leaf_of(
+        &self,
+        groups: &[Group],
+        entries: &[u64],
+        tails: &[Vec<u8>],
+    ) -> LeafNode {
+        LeafNode::new(
+            self.layout,
+            0,
+            &Wide::small(0, 0),
+            groups,
+            entries,
+            tails,
+        )
     }
 
     /// Point `at` — a page or a hole — at `page`: rewritten elsewhere, or
