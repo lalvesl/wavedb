@@ -15,7 +15,7 @@ use std::path::Path;
 use futures::executor::block_on;
 use wavedb_core::store::{Span, read_count, read_span};
 use wavedb_core::{Store, Write};
-use wavedb_storage::{PageStore, StructStorage};
+use wavedb_storage::{PageStore, StoreOptions, StructStorage};
 
 const LANE: u64 = 0x0082_0005_7EE5_0001;
 static SLOT: StructStorage = StructStorage::new(LANE);
@@ -30,8 +30,14 @@ const COLLECTIONS: u32 = 3_000;
 /// The collection whose keys collide past 64 bytes.
 const COLLIDING: u32 = COLLECTIONS;
 
+/// Opened without deltas: this test is about the page index's own shape, so
+/// every key reaches a page (RFC 0087 §3 has its own tests, `deltas.rs`).
 fn open(dir: &Path) -> PageStore {
-    PageStore::open(dir, &[&SLOT, &COUNTED_SLOT]).expect("open")
+    let options = StoreOptions {
+        deltas: false,
+        ..StoreOptions::default()
+    };
+    PageStore::open_with(dir, &[&SLOT, &COUNTED_SLOT], options).expect("open")
 }
 
 /// A collection's prefix: 16 bytes spread like a pivot `Id`'s, then a
