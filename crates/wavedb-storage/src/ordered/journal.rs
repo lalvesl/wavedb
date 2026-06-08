@@ -1,21 +1,26 @@
-//! What changed in an index since a header last named it ([RFC 0078] §6),
+//! What changed in an index since a header last named it ([RFC 0082] §8),
 //! and the records that name it — drained as far as a header's room goes,
 //! the rest left for the next header.
 //!
-//! [RFC 0078]: ../../../../rfcs/0078-ordered-lanes-over-a-quantized-page-index-WIP.md
+//! A leaf is named by its start, trimmed: whole, or some of its entries,
+//! each by its quantum and its place in the quantum's run.
+//!
+//! [RFC 0082]: ../../../../rfcs/0082-the-page-index-as-a-tree-of-bit-windows-WIP.md
 
-use std::cmp::Ordering;
 use std::collections::{BTreeMap, BTreeSet};
 
-use super::head::q_of;
-use super::index::{PageIndex, Slot};
-use super::persist::{RangeRecord, trimmed_start, whole_of};
+use super::index::PageIndex;
+use super::leaf::LeafNode;
+use super::persist::{EntryRecord, LeafRecord, groups_of, whole_of};
+use super::tree::Slot;
 
-/// Ranges an index changed, by start: whole (`None`) or some entries, by
-/// quantum.
+/// An entry as a record names it: its quantum, its place in the quantum.
+type Named = (u16, u16);
+
+/// Leaves an index changed, by start: whole (`None`) or some entries.
 #[derive(Debug, Clone, Default)]
 pub struct Journal {
-    ranges: BTreeMap<Vec<u8>, Option<BTreeSet<u16>>>,
+    leaves: BTreeMap<Vec<u8>, Option<BTreeSet<Named>>>,
 }
 
 impl Journal {
@@ -23,64 +28,71 @@ impl Journal {
     #[must_use]
     pub const fn new() -> Self {
         Self {
-            ranges: BTreeMap::new(),
+            leaves: BTreeMap::new(),
         }
     }
 
     /// Whether anything is waiting for a header.
     #[must_use]
     pub fn is_empty(&self) -> bool {
-        self.ranges.is_empty()
+        self.leaves.is_empty()
     }
 
     /// Everything `other` names, named here too.
     pub fn merge(&mut self, other: &Self) {
-        for (start, qs) in &other.ranges {
-            match (self.ranges.get_mut(start), qs) {
+        for (start, named) in &other.leaves {
+            match (self.leaves.get_mut(start), named) {
                 (Some(Some(mine)), Some(theirs)) => mine.extend(theirs),
                 (Some(mine), None) => *mine = None,
                 (Some(None), Some(_)) => {}
                 (None, _) => {
-                    self.ranges.insert(start.clone(), qs.clone());
+                    self.leaves.insert(start.clone(), named.clone());
                 }
             }
         }
     }
 
-    /// Every range of `pages` named whole.
-    pub fn whole_all<M: Copy + Default>(&mut self, pages: &PageIndex<M>) {
-        for range in 0..pages.ranges.len() {
-            self.whole(pages.start_of(range));
+    /// Every leaf of `pages` named whole.
+    pub fn whole_all(&mut self, pages: &PageIndex) {
+        for (_, _, place) in pages.leaves() {
+            self.whole(place.start.trimmed());
         }
     }
 
-    fn whole(&mut self, start: Vec<u8>) {
-        self.ranges.insert(start, None);
+    pub(super) fn whole(&mut self, start: Vec<u8>) {
+        self.leaves.insert(start, None);
     }
 
-    fn entry(&mut self, start: Vec<u8>, q: u16) {
-        if let Some(qs) = self
-            .ranges
+    fn entry(&mut self, start: Vec<u8>, named: Named) {
+        if let Some(set) = self
+            .leaves
             .entry(start)
             .or_insert_with(|| Some(BTreeSet::new()))
         {
-            qs.insert(q);
+            set.insert(named);
         }
     }
 }
 
-impl<M: Copy + Default> PageIndex<M> {
-    /// The start of range `range`, as records name it.
-    pub(super) fn start_of(&self, range: usize) -> Vec<u8> {
-        let head = &self.ranges[range].head;
-        trimmed_start(&head.prefix, head.prefix_bits, head.start)
+/// Entry `i` of `leaf` as a record names it.
+fn named(leaf: &LeafNode, i: usize) -> Named {
+    let q = leaf.q(i);
+    let before = (0..i).rev().take_while(|&j| leaf.q(j) == q).count();
+    (q, before as u16)
+}
+
+impl PageIndex {
+    /// The start of `at`'s leaf, as records name it.
+    fn start_of(&self, at: Slot) -> Option<Vec<u8>> {
+        Some(self.tree.place(at)?.1.start.trimmed())
     }
 
-    /// Range `range` changed shape: a header names it whole — or gone, if
-    /// no range starts there by then.
-    pub(super) fn note_whole(&mut self, range: usize) {
-        let start = self.start_of(range);
-        self.journal.whole(start);
+    /// `at`'s leaf changed shape: a header names it whole — or gone, if no
+    /// leaf starts there by then.
+    pub(super) fn note_whole(&mut self, at: Slot) {
+        if let Some(start) = self.start_of(at) {
+            self.journal.whole(start);
+        }
     }
 
     /// The entry at `at` changed in place.
