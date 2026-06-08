@@ -97,9 +97,11 @@ impl PageIndex {
 
     /// The entry at `at` changed in place.
     pub(super) fn note_entry(&mut self, at: Slot) {
-        let start = self.start_of(at.range);
-        let q = q_of(self.ranges[at.range].entries.pages[at.entry]);
-        self.journal.entry(start, q);
+        let Some((leaf, place)) = self.tree.place(at) else {
+            return;
+        };
+        let named = named(leaf, at.entry());
+        self.journal.entry(place.start.trimmed(), named);
     }
 
     /// Whether anything is waiting for a header.
@@ -108,53 +110,50 @@ impl PageIndex {
         !self.journal.is_empty()
     }
 
-    /// The range starting at `start`, if one does.
-    fn range_at(&self, start: &[u8]) -> Option<usize> {
-        self.ranges
-            .binary_search_by(|r| {
-                trimmed_start(&r.head.prefix, r.head.prefix_bits, r.head.start)
-                    .as_slice()
-                    .cmp(start)
-            })
-            .ok()
+    /// Name everything: every leaf whole, for the next header.
+    pub fn record_all(&mut self) {
+        let mut journal = std::mem::take(&mut self.journal);
+        journal.whole_all(self);
+        self.journal = journal;
     }
 
-    /// The first range starting after `cursor` (or the first of all) — the
-    /// spare room's rotation, which goes by start so a range added or gone
+    /// The leaf starting at `start`, if one does.
+    fn leaf_at(&self, start: &[u8]) -> Option<Slot> {
+        let at = self.tree.locate(start)?.with_entry(0);
+        (self.start_of(at)? == start).then_some(at)
+    }
+
+    /// The first leaf starting after `cursor` (or the first of all) — the
+    /// spare room's rotation, which goes by start so a leaf added or gone
     /// meanwhile never makes it skip one.
     #[must_use]
-    pub fn range_after(&self, cursor: Option<&[u8]>) -> Option<usize> {
+    pub fn leaf_after(&self, cursor: Option<&[u8]>) -> Option<Slot> {
         let Some(cursor) = cursor else {
-            return (!self.ranges.is_empty()).then_some(0);
+            return self.tree.first();
         };
-        let at = self.ranges.partition_point(|r| {
-            trimmed_start(&r.head.prefix, r.head.prefix_bits, r.head.start)
-                .as_slice()
-                .cmp(cursor)
-                != Ordering::Greater
-        });
-        (at < self.ranges.len()).then_some(at)
-    }
-}
-
-impl PageIndex<u8> {
-    /// Name everything: every range whole, for the next header.
-    pub fn record_all(&mut self) {
-        for range in 0..self.ranges.len() {
-            self.note_whole(range);
+        let at = self.tree.locate(cursor).map(|at| at.with_entry(0));
+        match at {
+            Some(at)
+                if self.start_of(at).is_some_and(|s| s.as_slice() > cursor) =>
+            {
+                Some(at)
+            }
+            Some(at) => self.tree.next_leaf(at),
+            None => self.tree.first(),
         }
     }
 
-    /// The record naming range `range` whole, and its start.
+    /// The record naming `at`'s leaf whole, and its start.
     #[must_use]
-    pub fn whole_record(&self, range: usize) -> (Vec<u8>, RangeRecord) {
-        (self.start_of(range), whole_of(&self.ranges[range]))
+    pub fn whole_record(&self, at: Slot) -> Option<(Vec<u8>, LeafRecord)> {
+        let (leaf, place) = self.tree.place(at)?;
+        Some((place.start.trimmed(), whole_of(leaf, &place)))
     }
 
     /// Drain what changed into records, as many as `room` bytes hold; what
     /// does not fit stays for the next header. Returns the records and the
     /// bytes they take.
-    pub fn drain(&mut self, room: usize) -> (Vec<RangeRecord>, usize) {
+    pub fn drain(&mut self, room: usize) -> (Vec<LeafRecord>, usize) {
         let mut journal = std::mem::take(&mut self.journal);
         let drained = self.drain_from(&mut journal, room);
         self.journal = journal;
@@ -166,7 +165,7 @@ impl PageIndex<u8> {
     #[must_use]
     pub fn pending_len_from(&self, journal: &Journal) -> usize {
         journal
-            .ranges
+            .leaves
             .keys()
             .map(|start| self.record_for(journal, start).wire_len())
             .sum()
