@@ -260,16 +260,50 @@ impl PageIndex {
         if at.entry() >= len {
             return None;
         }
-        // Named before it may go: a range gone is named by where it started.
-        self.note_whole(at.range);
-        let r = &mut self.ranges[at.range];
-        r.entries.remove(at.entry);
-        match r.entries.pages.first_mut() {
-            Some(first) => *first = with_q(*first, r.head.start),
-            None => {
-                self.ranges.remove(at.range);
-            }
+        // Named before it may go: a leaf gone is named by its start.
+        self.note_whole(at);
+        if len == 1 {
+            self.tree.remove(at)?;
+            self.leaves -= 1;
+            return Some(());
+        }
+        let leaf = self.tree.leaf_mut(at)?;
+        leaf.remove_entry(at.entry());
+        if at.entry() == 0 {
+            // The new first entry starts where the leaf does, a page of
+            // its own.
+            leaf.unrun(0);
+            let word = leaf.layout().with_q(leaf.entry(0), 0);
+            leaf.set_entry(0, word);
         }
         Some(())
+    }
+
+    /// Put `b` in the tree, counted.
+    pub(super) fn add_leaf(&mut self, b: Built) {
+        self.journal.whole(b.start.trimmed());
+        self.tree.insert(b);
+        self.leaves += 1;
+    }
+}
+
+/// The quantum `key` falls in within `leaf`, placed at `place`.
+pub(super) fn quantum(
+    leaf: &LeafNode,
+    place: &Place,
+    key: &[u8],
+) -> Option<u32> {
+    let base = place.base();
+    let shared =
+        first_difference(key, place.start.bytes()).unwrap_or(usize::MAX);
+    if shared < base {
+        // Off the leaf's path: past its keys, or before them.
+        let after = super::bits::window(key, shared, 1) == 1;
+        return after.then_some(QUANTA);
+    }
+    match Wide::of(key, base, leaf.width()).diff(&leaf.residue()) {
+        Diff::Before => None,
+        Diff::At(q) => Some(u32::from(q)),
+        Diff::Past => Some(QUANTA),
     }
 }
