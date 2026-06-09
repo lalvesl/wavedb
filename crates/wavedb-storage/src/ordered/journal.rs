@@ -177,10 +177,10 @@ impl PageIndex {
         &self,
         journal: &mut Journal,
         room: usize,
-    ) -> (Vec<RangeRecord>, usize) {
+    ) -> (Vec<LeafRecord>, usize) {
         let mut records = Vec::new();
         let mut used = 0;
-        let starts: Vec<Vec<u8>> = journal.ranges.keys().cloned().collect();
+        let starts: Vec<Vec<u8>> = journal.leaves.keys().cloned().collect();
         for start in starts {
             let record = self.record_for(journal, &start);
             let len = record.wire_len();
@@ -189,7 +189,7 @@ impl PageIndex {
             }
             used += len;
             records.push(record);
-            journal.ranges.remove(&start);
+            journal.leaves.remove(&start);
         }
         (records, used)
     }
@@ -201,34 +201,33 @@ impl PageIndex {
         &self.journal
     }
 
-    /// The record naming what changed of the range at `start` now.
-    fn record_for(&self, journal: &Journal, start: &[u8]) -> RangeRecord {
-        let Some(range) = self.range_at(start) else {
-            return RangeRecord::Gone {
+    /// The record naming what changed of the leaf at `start` now.
+    fn record_for(&self, journal: &Journal, start: &[u8]) -> LeafRecord {
+        let place = self.leaf_at(start).and_then(|at| self.tree.place(at));
+        let Some((leaf, place)) = place else {
+            return LeafRecord::Gone {
                 start: start.to_vec(),
             };
         };
-        let r = &self.ranges[range];
-        match journal.ranges.get(start) {
-            Some(Some(qs)) => {
-                let named: Vec<usize> = (0..r.entries.len())
-                    .filter(|&i| qs.contains(&q_of(r.entries.pages[i])))
-                    .collect();
-                let entries = named
-                    .iter()
-                    .map(|&i| (r.entries.pages[i], r.entries.meta[i]))
-                    .collect();
-                let counts =
-                    named.iter().filter_map(|&i| r.entries.count(i)).collect();
-                RangeRecord::Entries {
-                    start: start.to_vec(),
-                    base_block: r.head.base_block,
-                    shape: r.head.shape.to_bytes(),
-                    entries,
-                    counts,
-                }
-            }
-            _ => whole_of(r),
+        let Some(Some(set)) = journal.leaves.get(start) else {
+            return whole_of(leaf, &place);
+        };
+        let entries = (0..leaf.len())
+            .filter_map(|i| {
+                let (q, run) = named(leaf, i);
+                set.contains(&(q, run)).then(|| EntryRecord {
+                    q,
+                    run,
+                    group: leaf.group_of(i) as u8,
+                    word: leaf.entry(i),
+                })
+            })
+            .collect();
+        LeafRecord::Entries {
+            start: start.to_vec(),
+            counted: leaf.layout().counted(),
+            groups: groups_of(leaf),
+            entries,
         }
     }
 }
