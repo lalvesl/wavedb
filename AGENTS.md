@@ -238,8 +238,13 @@ no DTO layer and no query DSL (filtered reads = `#[server]` functions).
   `StoreOptions::index_budget_bytes` of entries a clean index would not
   hold, a batch's first round merges them, `consolidate`, §6) — a page is
   read through its entry, which may cover less than it holds; a round's
-  small pages share one run, a section per slot (`pack`); a lane
-  scan merges the pages with the record cache's ordered keys, and passes a
+  small pages share one run, a section per slot (`pack`); a lane's writes
+  to an entry that has a page are **deltas** (RFC 0087 §3: records of a
+  delta slot beside the lane's, a set or a tombstone per key, folded into
+  the page by the round that finds an entry at 4 of them; on a disk store,
+  `StoreOptions::deltas`) and a counted lane's counts stay exact through
+  them, from the asserting writes' priors (`priors`); a lane
+  scan merges the pages, their deltas and the record cache's ordered keys, and passes a
   counted page the span covers whole by its count when the cache holds
   nothing of it unsettled, 255 meaning "read it"), `SlotPage`
   (checked-wire envelope, zstd per page with no dictionary — RFC 0081 §9;

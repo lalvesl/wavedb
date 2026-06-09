@@ -1,6 +1,6 @@
 # RFC 0087 — One ordered structure: orderings as copies, writes as deltas
 
-- **Status:** Planned (opened 2026-11-27; its open questions settled the same day, at the end). Phase 1, the asserting writes, is built (2026-11-27); phases 2–5 are not
+- **Status:** Planned (opened 2026-11-27; its open questions settled the same day, at the end). Phase 1, the asserting writes, is built (2026-11-27), and phase 2, the deltas, for the disk store; the rest is not
 - **Builds on:** [RFC 0051] (declared lists), [RFC 0054] (no duplication
   by default), [RFC 0068] (the record cache as a log), [RFC 0078] (ordered
   lanes over the page index), [RFC 0081] (§2–§3 spans, §6 consolidation,
@@ -161,10 +161,13 @@ the others — so what is written for it, recovered, packed and cleaned is
 the machinery that exists, with no new kind of entry and no new record in
 a header. A delta record is the base lane's own key, whole, and a value
 `[tag][bytes]`: tag `1`, a set, with the value after it; tag `0`, a
-tombstone, with nothing after it. The delta slot's pages are small — a
-round cuts them over one block, so *a delta is one small shared page* — and
-a round's small pages share a run (`pack`), so a durable save's deltas
-ride the block that holds its record's section and the tracker.
+tombstone, with nothing after it. The delta slot's pages are cut like any
+page (`partial` writes the span a round changed, so a round that adds a few
+deltas to a large delta page still writes a few blocks), and a round's
+small pages share a run (`pack`), so a durable save's deltas ride the block
+that holds its record's section and the tracker. (An earlier draft cut
+delta pages over one block; the page index met a fault there that a
+default-sized page never does, so the engine's usual size is kept.)
 
 **Which writes become deltas.** Only an ordered lane's writes — `Set` and
 `Unset` in all four forms, the chains of RFC 0078 §7 — and only on a store
@@ -180,7 +183,8 @@ the settle until a later phase gives them deltas, and `Remove`/`Expect`
 read through the record cache as they do.
 
 **What an entry's deltas are.** The delta pages whose coverage meets the
-entry's coverage `[lo, hi)` and that hold a key inside it. Delta pages are
+entry's coverage `[lo, hi)` — counted from the index, no page read. Delta
+pages are
 cut by their own size, not by the base's entries, so one delta page may
 serve several entries and an entry may meet several delta pages; the
 count of the latter, `entries_between` on the delta index, is what `D` (4)
@@ -287,9 +291,11 @@ settles it early. An object-mode store (no disk) writes no deltas.
 **Choices made.** (1) A delta is a page of a sibling slot, not an entry
 kind of the base index: the RFC's "named by the entry beside its page" is
 kept as "found by the entry's key range". (2) Lanes only; anchors later.
-(3) Deltas only on a store with a disk. (4) A key finding a page is a
-delta; a key finding a hole or nothing builds a page, as now. (5) Delta
-pages are cut over one block; `D` counts the delta pages meeting an entry.
+(3) Deltas only on a store with a disk of its own files — not an
+object-backed one, nor object mode (see "Built: phase 2"). (4) A key
+finding a page is a delta; a key finding a hole or nothing builds a page,
+as now. (5) Delta pages are cut at the engine's usual size; `D` counts the
+delta pages meeting an entry.
 (6) A fold reads the entry's page and every delta in its coverage, the one
 read a write path makes. (7) Counts live in the base entry, exact for the
 merged view, changed by a page-less plan; priors, kept per key of a counted
@@ -400,6 +406,38 @@ version (the documented upsert), and removing it has nothing to take out.
 Phase 2 needs "living implies filed", which means giving that save the
 filing an insert has, or a removal that reads first; until then a count
 kept from `remove`'s unsets would be a guess.
+
+### Built: phase 2, for the disk store (2026-11-27)
+
+Built as §3 in detail describes, in `delta.rs` (the delta slot, its
+values, point reads), `delta_plan.rs` (routing a lane round, the counts,
+the fold), `delta_walk.rs` (a walk over deltas, healing), `priors.rs` and
+the tests of `tests/deltas.rs`:
+
+- every slot has a delta slot beside it (`struct_storage::delta_hash`),
+  resident and never counted; a lane round's keys that find an entry with a
+  page become deltas, any other key builds a page as before;
+- a counted lane's counts are exact through deltas, from the priors of
+  asserting writes, and a read where a write said nothing;
+- reads merge page, deltas and cache, forth and back; a walk of a whole
+  entry heals a count a release build's wrong assertion moved;
+- an entry meeting `D = 4` delta pages is folded by the next round that
+  writes into it, atomically with that round; a cut batch loses its deltas
+  and its counts together;
+- a merge of small runs leaves an entry with deltas alone;
+- `StoreOptions::deltas` (default on) turns the writing off — a test of
+  the page index's own shape needs every key to reach a page — and reads
+  merge the deltas a database holds whatever it says.
+
+**Not built.** The object store: a store with a remote (object-backed disk,
+or object mode) writes no deltas, so there is nothing to fold before an
+upload; folding an entry before its upload, and keeping the delta slots out
+of the upload and its pending count, is the work that lets it. Anchors (the
+`Id`-keyed slots) keep their path. The cleaner and the consolidation do not
+fold (phase 4). **Found on the way:** the page index mis-names a page when
+a lane's pages are cut at one block (an entry left at its stand-in after a
+round); delta pages are cut at the engine's usual size, which a test shows
+clean, and the fault itself is not chased here.
 
 ### Settled after phase 1 (2026-11-27, with the user)
 
