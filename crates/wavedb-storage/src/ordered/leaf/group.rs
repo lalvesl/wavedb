@@ -1,7 +1,7 @@
 //! A group of a leaf's entries and its shape ([RFC 0082] §4): entries
 //! counting their addresses from a base of their own.
 //!
-//! [RFC 0082]: ../../../../../rfcs/0082-the-page-index-as-a-tree-of-bit-windows-PLANNED.md
+//! [RFC 0082]: ../../../../../rfcs/0082-the-page-index-as-a-tree-of-bit-windows-WIP.md
 
 use super::entry::Layout;
 

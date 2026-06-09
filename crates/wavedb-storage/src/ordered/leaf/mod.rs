@@ -17,7 +17,7 @@
 //! past the first flagged [`RUN`] with their first keys kept, in order, at
 //! the block's end (RFC 0082 §6).
 //!
-//! [RFC 0082]: ../../../../../rfcs/0082-the-page-index-as-a-tree-of-bit-windows-PLANNED.md
+//! [RFC 0082]: ../../../../../rfcs/0082-the-page-index-as-a-tree-of-bit-windows-WIP.md
 
 mod edit;
 pub mod entry;
@@ -273,6 +273,12 @@ impl LeafNode {
     #[must_use]
     pub fn all_entries(&self) -> Vec<u64> {
         (0..self.len()).map(|i| self.entry(i)).collect()
+    }
+
+    /// Bytes its block holds.
+    #[must_use]
+    pub fn bytes(&self) -> usize {
+        self.block.len()
     }
 
     /// Bytes it holds: its 16 in its parent, and its block.

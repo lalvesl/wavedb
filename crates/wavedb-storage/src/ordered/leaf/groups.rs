@@ -3,7 +3,7 @@
 //! its own, the entries after it a group at the base they had; two groups
 //! side by side merge when one base and shape reach both.
 //!
-//! [RFC 0082]: ../../../../../rfcs/0082-the-page-index-as-a-tree-of-bit-windows-PLANNED.md
+//! [RFC 0082]: ../../../../../rfcs/0082-the-page-index-as-a-tree-of-bit-windows-WIP.md
 
 use super::{Group, LeafNode, Shape};
 
