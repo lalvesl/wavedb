@@ -12,7 +12,7 @@
 //! and its [`Shape`](super::Shape), `address << size_bits | size - 1`, the all-ones
 //! address marking a **hole** — quanta no page covers.
 //!
-//! [RFC 0082]: ../../../../../rfcs/0082-the-page-index-as-a-tree-of-bit-windows-PLANNED.md
+//! [RFC 0082]: ../../../../../rfcs/0082-the-page-index-as-a-tree-of-bit-windows-WIP.md
 
 /// A page the object store has not received, or an emptied page's hole.
 pub const PENDING: u8 = 1;
