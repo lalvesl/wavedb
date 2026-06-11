@@ -1,58 +1,66 @@
-//! An index as the headers record it ([RFC 0078] §6), and its rebuilding
+//! An index as the headers record it ([RFC 0082] §8), and its rebuilding
 //! from them, newest header first.
 //!
-//! A range is named by its **start**: its prefix and first quantum, trailing
-//! zero bytes trimmed — the same start however deep its sub-header reads
-//! it. Three records name a range:
-//! - [`RangeRecord::Whole`]: the sub-header and every entry — what any
-//!   change to its shape writes (an entry added or dropped, a range opened
-//!   or cut), and what the spare room restates;
-//! - [`RangeRecord::Entries`]: some entries, by quantum, with the range's
-//!   shape unchanged since its last `Whole` — a page rewritten in place;
-//! - [`RangeRecord::Gone`]: no range starts there any more.
+//! Only leaves are recorded, each named by its **start**, trailing zero
+//! bytes trimmed. Three records name a leaf:
+//! - [`LeafRecord::Whole`]: its resolution, groups, entries and its runs'
+//!   first keys — what any change to its shape writes (an entry dropped, a
+//!   group added, a leaf opened or split), and what the spare room
+//!   restates;
+//! - [`LeafRecord::Entries`]: some entries, by quantum and place in the
+//!   quantum's run, with the leaf's groups restated — a page rewritten in
+//!   place, or cut in two within its group;
+//! - [`LeafRecord::Gone`]: no leaf starts there any more.
 //!
 //! Read newest first, the first record naming an entry is its value now,
-//! and a range is known whole at its first `Whole` or `Gone`: anything
-//! older about it is history.
+//! and a leaf is known whole at its first `Whole` or `Gone`. The tree is
+//! built from the leaves once all are known.
 //!
-//! [RFC 0078]: ../../../../rfcs/0078-ordered-lanes-over-a-quantized-page-index-WIP.md
-
-use std::collections::BTreeMap;
+//! [RFC 0082]: ../../../../rfcs/0082-the-page-index-as-a-tree-of-bit-windows-WIP.md
 
 use wavedb_core::wire::WaveWire;
 
-use super::head::{Shape, SubHeader, q_of};
-use super::index::{Entries, PageIndex, Range};
-use super::key::join;
-use crate::error::{StorageError, StorageResult};
+mod rebuild;
 
-/// One range's record in a header.
+use super::leaf::{Group, Layout, LeafNode, Shape};
+use super::tree::Place;
+use crate::error::{StorageError, StorageResult};
+pub use rebuild::Rebuild;
+
+/// One leaf's record in a header.
 #[derive(Debug, Clone, PartialEq, Eq, WaveWire)]
-pub enum RangeRecord {
-    Whole(WholeRange),
-    /// Some entries of a range: its base and shape restated, so the
-    /// entries decode on their own; their counts beside them in a counted
-    /// index, and none otherwise.
+pub enum LeafRecord {
+    Whole(WholeLeaf),
     Entries {
         start: Vec<u8>,
-        base_block: u64,
-        shape: [u8; 3],
-        entries: Vec<(u32, u8)>,
-        counts: Vec<u8>,
+        counted: bool,
+        groups: Vec<GroupRecord>,
+        entries: Vec<EntryRecord>,
     },
     Gone {
         start: Vec<u8>,
     },
 }
 
-/// A range in full: its sub-header and its entries.
+/// A leaf in full.
 #[derive(Debug, Clone, PartialEq, Eq, WaveWire)]
-pub struct WholeRange {
-    /// The prefix's bytes, `prefix_bits.div_ceil(8)` of them.
-    pub prefix: Vec<u8>,
-    pub prefix_bits: u16,
-    /// The quantum the range starts at: its first entry's.
-    pub start: u16,
+pub struct WholeLeaf {
+    pub start: Vec<u8>,
+    /// Its resolution in bits.
+    pub bits: u16,
+    pub counted: bool,
+    pub groups: Vec<GroupRecord>,
+    /// Each entry's word, in order, little-endian in 5 bytes (6 in a
+    /// list's lane): a header pays what the leaf holds.
+    pub entries: Vec<u8>,
+    /// The first keys of its runs' later pages, in entry order.
+    pub tails: Vec<Vec<u8>>,
+}
+
+/// A group: its first entry, its base, its shape ([`Shape::to_bytes`]).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, WaveWire)]
+pub struct GroupRecord {
+    pub first: u16,
     pub base_block: u64,
     /// [`Shape::to_bytes`].
     pub shape: [u8; 3],
