@@ -102,57 +102,50 @@ pub(super) fn groups_of(leaf: &LeafNode) -> Vec<GroupRecord> {
         .collect()
 }
 
-/// The record naming `range` whole.
-pub(super) fn whole_of(range: &Range<u8>) -> RangeRecord {
-    RangeRecord::Whole(WholeRange {
-        prefix: range.head.prefix.to_vec(),
-        prefix_bits: range.head.prefix_bits,
-        start: range.head.start,
-        base_block: range.head.base_block,
-        shape: range.head.shape.to_bytes(),
-        pages: range.entries.pages.clone(),
-        meta: range.entries.meta.clone(),
-        counts: range.entries.counts.clone().unwrap_or_default(),
+/// The record naming `leaf`, placed at `place`, whole.
+pub(super) fn whole_of(leaf: &LeafNode, place: &Place) -> LeafRecord {
+    LeafRecord::Whole(WholeLeaf {
+        start: place.start.trimmed(),
+        bits: place.bits as u16,
+        counted: leaf.layout().counted(),
+        groups: groups_of(leaf),
+        entries: WholeLeaf::pack(leaf.layout().counted(), &leaf.all_entries()),
+        tails: leaf.tails().map(<[u8]>::to_vec).collect(),
     })
 }
 
-/// An entry as a record restates it: the entry, its flags, its count.
-type Restated = (u32, u8, Option<u8>);
-
-/// One range being gathered.
-enum Building {
-    /// Entries newer than any `Whole` met, by quantum.
-    Open(BTreeMap<u16, Restated>),
-    /// Known whole.
-    Closed(Range<u8>),
-    /// Known gone.
-    Gone,
+pub(super) const fn layout(counted: bool) -> Layout {
+    if counted {
+        Layout::COUNTED
+    } else {
+        Layout::PLAIN
+    }
 }
 
-/// One index being rebuilt from its records, newest header first.
-#[derive(Default)]
-pub struct Rebuild {
-    ranges: BTreeMap<Vec<u8>, Building>,
-    /// Ranges the newest header says the index holds.
-    live: usize,
-    closed: usize,
-    open: usize,
-}
-
-impl Rebuild {
-    /// An index the newest header says holds `live` ranges.
+impl WholeLeaf {
+    /// `words` as a record holds them.
     #[must_use]
-    pub fn new(live: u32) -> Self {
-        Self {
-            live: live as usize,
-            ..Self::default()
+    pub fn pack(counted: bool, words: &[u64]) -> Vec<u8> {
+        let layout = layout(counted);
+        let mut out = vec![0u8; layout.bytes() * words.len()];
+        for (word, at) in words.iter().zip(out.chunks_exact_mut(layout.bytes()))
+        {
+            layout.write(*word, at);
         }
+        out
     }
 
-    /// Whether every range is known.
+    /// Its entries' words; `None` when its bytes are not whole entries.
     #[must_use]
-    pub const fn is_done(&self) -> bool {
-        self.open == 0 && self.closed >= self.live
+    pub fn words(&self) -> Option<Vec<u64>> {
+        let layout = layout(self.counted);
+        let bytes = layout.bytes();
+        self.entries.len().is_multiple_of(bytes).then(|| {
+            self.entries
+                .chunks_exact(bytes)
+                .map(|e| layout.read(e))
+                .collect()
+        })
     }
 
     /// Take one header's records, which are older than every one taken
