@@ -62,68 +62,44 @@ pub struct WholeLeaf {
 pub struct GroupRecord {
     pub first: u16,
     pub base_block: u64,
-    /// [`Shape::to_bytes`].
     pub shape: [u8; 3],
-    pub pages: Vec<u32>,
-    pub meta: Vec<u8>,
-    /// Each page's count in a counted index; empty otherwise.
-    pub counts: Vec<u8>,
 }
 
-impl RangeRecord {
-    /// Bytes it takes in a header.
-    #[must_use]
-    pub fn wire_len(&self) -> usize {
-        Self::STACK_SIZE + self.heap_size()
-    }
+/// An entry restated: its quantum, its place in the quantum's run, its
+/// group among the record's, its word.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, WaveWire)]
+pub struct EntryRecord {
+    pub q: u16,
+    pub run: u16,
+    pub group: u8,
+    pub word: u64,
+}
 
-    /// The start of the range it names.
-    #[must_use]
-    pub fn start(&self) -> Vec<u8> {
-        match self {
-            Self::Whole(w) => trimmed_start(&w.prefix, w.prefix_bits, w.start),
-            Self::Entries { start, .. } | Self::Gone { start } => start.clone(),
+impl GroupRecord {
+    pub(super) fn group(self) -> StorageResult<Group> {
+        let shape = Shape::from_bytes(self.shape)
+            .ok_or(StorageError::Corrupt("a group's shape"))?;
+        if !Group::holds_base(self.base_block) {
+            return Err(StorageError::Corrupt("a group's base"));
         }
-    }
-
-    /// The pages it names, `(address, blocks)` — holes left out; none for
-    /// a record whose shape is not one.
-    #[must_use]
-    pub fn pages(&self) -> Vec<(u64, u64)> {
-        let (base_block, shape, entries): (u64, [u8; 3], Vec<u32>) = match self
-        {
-            Self::Whole(w) => (w.base_block, w.shape, w.pages.clone()),
-            Self::Entries {
-                base_block,
-                shape,
-                entries,
-                ..
-            } => (*base_block, *shape, entries.iter().map(|e| e.0).collect()),
-            Self::Gone { .. } => return Vec::new(),
-        };
-        let Some(shape) = Shape::from_bytes(shape) else {
-            return Vec::new();
-        };
-        let head = SubHeader {
-            base_block,
-            prefix: Box::default(),
-            prefix_bits: 0,
-            start: 0,
+        Ok(Group {
+            first: self.first,
+            base_block: self.base_block,
             shape,
-        };
-        entries.iter().filter_map(|&e| head.decode(e)).collect()
+        })
     }
 }
 
-/// A range's start: its prefix's `prefix_bits` bits, then `start`'s 16,
-/// trailing zero bytes trimmed — one start however deep its sub-header
-/// reads it.
-#[must_use]
-pub fn trimmed_start(prefix: &[u8], prefix_bits: u16, start: u16) -> Vec<u8> {
-    let mut start = join(prefix, usize::from(prefix_bits), start);
-    let len = start.iter().rposition(|&b| b != 0).map_or(0, |i| i + 1);
-    start.truncate(len);
-    start
+/// `leaf`'s groups as records restate them.
+pub(super) fn groups_of(leaf: &LeafNode) -> Vec<GroupRecord> {
+    leaf.all_groups()
+        .into_iter()
+        .map(|g| GroupRecord {
+            first: g.first,
+            base_block: g.base_block,
+            shape: g.shape.to_bytes(),
+        })
+        .collect()
 }
 
 /// The record naming `range` whole.
