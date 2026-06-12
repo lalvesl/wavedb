@@ -147,75 +147,21 @@ impl WholeLeaf {
                 .collect()
         })
     }
+}
 
-    /// Take one header's records, which are older than every one taken
-    /// before.
-    ///
-    /// # Errors
-    /// [`StorageError::Corrupt`] for a record that is not a range, or a
-    /// range newer records still change that an older one says is gone.
-    pub fn take(&mut self, records: &[RangeRecord]) -> StorageResult<()> {
-        for record in records {
-            let start = record.start();
-            let state = self.ranges.remove(&start);
-            let next = match (state, record) {
-                (Some(done @ (Building::Closed(_) | Building::Gone)), _) => {
-                    done
-                }
-                (open, RangeRecord::Whole(whole)) => {
-                    let newer = match open {
-                        Some(Building::Open(newer)) => {
-                            self.open -= 1;
-                            newer
-                        }
-                        _ => BTreeMap::new(),
-                    };
-                    self.closed += 1;
-                    Building::Closed(range_of(whole, &newer)?)
-                }
-                (
-                    open,
-                    RangeRecord::Entries {
-                        entries, counts, ..
-                    },
-                ) => {
-                    if !counts.is_empty() && counts.len() != entries.len() {
-                        return Err(StorageError::Corrupt("a range's counts"));
-                    }
-                    let mut known = if let Some(Building::Open(known)) = open {
-                        known
-                    } else {
-                        self.open += 1;
-                        BTreeMap::new()
-                    };
-                    for (i, &(entry, meta)) in entries.iter().enumerate() {
-                        let count = counts.get(i).copied();
-                        known
-                            .entry(q_of(entry))
-                            .or_insert((entry, meta, count));
-                    }
-                    Building::Open(known)
-                }
-                (Some(Building::Open(_)), RangeRecord::Gone { .. }) => {
-                    return Err(StorageError::Corrupt(
-                        "a range changed after it was gone",
-                    ));
-                }
-                (None, RangeRecord::Gone { .. }) => Building::Gone,
-            };
-            self.ranges.insert(start, next);
-        }
-        Ok(())
+impl LeafRecord {
+    /// Bytes it takes in a header.
+    #[must_use]
+    pub fn wire_len(&self) -> usize {
+        Self::STACK_SIZE + self.heap_size()
     }
 
-    /// The index rebuilt, quantizing new ranges by `seed`.
-    ///
-    /// # Errors
-    /// [`StorageError::Corrupt`] when a range is still partly unknown, or
-    /// the ranges known are not the count the newest header gave.
-    pub fn finish(self, seed: Shape) -> StorageResult<PageIndex<u8>> {
-        if !self.is_done() || self.closed != self.live {
-            return Err(StorageError::Corrupt("an index rebuilt in part"));
+    /// The start of the leaf it names.
+    #[must_use]
+    pub fn start(&self) -> &[u8] {
+        match self {
+            Self::Whole(w) => &w.start,
+            Self::Entries { start, .. } | Self::Gone { start } => start,
         }
         let ranges = self
             .ranges
