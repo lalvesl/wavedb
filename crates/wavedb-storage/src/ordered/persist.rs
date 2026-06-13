@@ -212,14 +212,4 @@ impl LeafRecord {
             })
             .collect()
     }
-    Ok(Range {
-        head: SubHeader {
-            base_block: whole.base_block,
-            prefix: whole.prefix.clone().into_boxed_slice(),
-            prefix_bits: whole.prefix_bits,
-            start: whole.start,
-            shape,
-        },
-        entries,
-    })
 }
