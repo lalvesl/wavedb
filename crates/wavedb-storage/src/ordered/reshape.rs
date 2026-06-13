@@ -1,19 +1,20 @@
-//! Reshaping ranges: a page cut in two, a quantum refined, a page given a
-//! range of its own ([RFC 0078] §4). All of it in RAM, in the round that
-//! writes the pages.
+//! Reshaping leaves ([RFC 0082] §5–§6): a page cut in two, a page in one
+//! quantum given a leaf of its own, a long leaf split, colliding keys cut
+//! as a run. All of it in RAM, in the round that writes the pages; no
+//! reshape moves a page.
 //!
-//! Every reshape keeps one rule: a range boundary is an entry boundary, so a
-//! page is named by exactly one entry. Quanta a reshape leaves with no page
-//! of their own become **holes** — they hold no key, which is why the page
-//! that covered them could give them up.
-//!
-//! [RFC 0078]: ../../../../rfcs/0078-ordered-lanes-over-a-quantized-page-index-WIP.md
+//! [RFC 0082]: ../../../../rfcs/0082-the-page-index-as-a-tree-of-bit-windows-WIP.md
 
 use std::cmp::Ordering;
+use std::ops::Range;
 
-use super::head::{SubHeader, q_of, with_q};
-use super::index::{Entries, PageIndex, Placed, Range, Slot};
+use super::bits::{Bits, DEPTH, first_difference};
+use super::index::{
+    MAX_LEAF_BYTES, MAX_LEAF_ENTRIES, PageIndex, Placed, QUANTA, quantum,
+};
 use super::key::cmp_padded;
+use super::leaf::{CALLER_FLAGS, Group, LeafNode, Pointed, RUN};
+use super::tree::{Built, Slot};
 
 /// The keys around a cut of one page: its first and last, and the two the
 /// cut falls between.
@@ -31,20 +32,54 @@ pub enum CutOutcome {
     /// The right half's page has its entry, here.
     Cut(Slot),
     /// The two keys share a quantum, but the page's keys do not all: cut at
-    /// a quantum boundary between them instead
-    /// ([`PageIndex::quantum_of`] finds one). The page is at this slot now —
-    /// a refinement may have moved it before the cut gave up.
+    /// a quantum boundary between them instead ([`PageIndex::quantum_of`]
+    /// finds one). The page is at this slot now — a refinement may have
+    /// moved it before the cut gave up.
     Elsewhere(Slot),
-    /// The two keys are one key to the index (equal padded with zeros), or
-    /// a key lies outside the page's range.
+    /// The two keys are one key to the index (equal padded with zeros), a
+    /// key lies outside the page, or the right page cannot be named.
     Inseparable,
 }
 
-impl<M: Copy + Default> PageIndex<M> {
+/// A leaf's parts over `range` of its entries, their quanta less `less`:
+/// its groups, entries and runs' first keys.
+type Parts = (Vec<Group>, Vec<u64>, Vec<Vec<u8>>);
+
+fn parts(leaf: &LeafNode, range: Range<usize>, less: u16) -> Parts {
+    let layout = leaf.layout();
+    let mut groups = Vec::new();
+    for g in 0..leaf.groups() {
+        let group = leaf.group(g);
+        let (from, end) = (usize::from(group.first), leaf.group_end(g));
+        if end <= range.start || from >= range.end {
+            continue;
+        }
+        let first = from.max(range.start) - range.start;
+        groups.push(Group {
+            first: first as u16,
+            ..group
+        });
+    }
+    let entries = range
+        .clone()
+        .map(|i| {
+            let word = leaf.entry(i);
+            layout.with_q(word, layout.q(word) - less)
+        })
+        .collect();
+    let tails = range
+        .filter_map(|i| leaf.tail(i).map(<[u8]>::to_vec))
+        .collect();
+    (groups, entries, tails)
+}
+
+impl PageIndex {
     /// Cut `at`'s page between `keys.left_last` and `keys.right_first`, the
     /// right half going to `right`. The cut lands on the quantum boundary
-    /// below `right_first`; when the whole page lies in one quantum, the
-    /// quantum is refined — finer, then deeper — until the two keys part.
+    /// below `right_first`; past the leaf's quanta the right half opens a
+    /// leaf; when the whole page lies in one quantum, it gets a leaf of its
+    /// own, finer, until the two keys part; keys sharing [`DEPTH`] bits
+    /// make the right half the next page of their quantum's run.
     pub fn cut(
         &mut self,
         at: Slot,
