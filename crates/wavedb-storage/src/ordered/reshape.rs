@@ -84,73 +84,68 @@ impl PageIndex {
         &mut self,
         at: Slot,
         keys: &Cut<'_>,
-        right: Placed<M>,
+        right: Placed,
     ) -> CutOutcome {
         if cmp_padded(keys.left_last, keys.right_first) != Ordering::Less {
             return CutOutcome::Inseparable;
         }
         let mut at = at;
         loop {
-            let quanta =
-                [keys.first, keys.left_last, keys.right_first, keys.last]
-                    .map(|k| self.quantum_of(at, k));
-            let [Some(first), Some(left), Some(right_q), Some(last)] = quanta
-            else {
+            let Some((leaf, place)) = self.tree.place(at) else {
                 return CutOutcome::Inseparable;
             };
-            if left < right_q {
-                return self
-                    .insert_after(at, right_q, right)
-                    .map_or(CutOutcome::Inseparable, CutOutcome::Cut);
+            let q = |k: &[u8]| quantum(leaf, &place, k);
+            let (first, left, right_q, last) = (
+                q(keys.first),
+                q(keys.left_last),
+                q(keys.right_first),
+                q(keys.last),
+            );
+            let (Some(left), Some(right_q)) = (left, right_q) else {
+                return CutOutcome::Inseparable;
+            };
+            let i = at.entry();
+            let next_in_run =
+                i + 1 < leaf.len() && leaf.flags(i + 1) & RUN != 0;
+            let in_run = leaf.flags(i) & RUN != 0 || next_in_run;
+            if right_q == QUANTA {
+                if i + 1 != leaf.len() {
+                    return CutOutcome::Inseparable;
+                }
+                return self.open_past(keys, right);
             }
-            if first != left || right_q != last {
+            if left < right_q {
+                return self.insert_after(at, right_q as u16, right, None);
+            }
+            if first != Some(left) || last != Some(right_q) {
                 return CutOutcome::Elsewhere(at);
             }
-            match self.refine(at, left) {
+            let parted = first_difference(keys.left_last, keys.right_first);
+            if in_run
+                || parted.is_none_or(|d| d >= DEPTH)
+                || place.bits >= DEPTH
+            {
+                let q = right_q as u16;
+                return self.insert_after(at, q, right, Some(keys.right_first));
+            }
+            match self.refine(at, keys.first, keys.last) {
                 Some(moved) => at = moved,
                 None => return CutOutcome::Inseparable,
             }
         }
     }
 
-    /// A new entry for `page` right after `at`, starting at quantum `q`.
+    /// A new entry for `page` right after `at`, at quantum `q`; with
+    /// `tail`, the next page of `q`'s run, starting there.
     fn insert_after(
         &mut self,
         at: Slot,
         q: u16,
-        page: Placed<M>,
-    ) -> Option<Slot> {
-        let r = self.ranges.get_mut(at.range)?;
-        let slot = Slot {
-            range: at.range,
-            entry: at.entry + 1,
-        };
-        if let Some(entry) = r.head.encode(q, page.address, page.blocks) {
-            r.entries.insert(slot.entry, entry, page.meta);
-            // The sub-header is as it was: a header names the entry alone.
-            self.note_entry(slot);
-            return Some(slot);
-        }
-        let hole = r.head.hole(q);
-        r.entries.insert(slot.entry, hole, M::default());
-        self.isolate(slot, page)
-    }
-
-    /// Give quantum `q` of `at`'s range a range of its own holding `at`'s
-    /// page alone — the page's keys all lie in `q`. The new range's prefix
-    /// is 16 bits longer: this one's and `q`. The page's other quanta become
-    /// holes on either side. Returns the page's slot.
-    fn refine(&mut self, at: Slot, q: u16) -> Option<Slot> {
-        let Range { head, entries } = self.ranges.get(at.range)?;
-        let middle_head = head.refined(q)?;
-        let page = entries.pages[at.entry];
-        let middle = Range {
-            head: middle_head,
-            entries: Entries::one(
-                with_q(page, 0),
-                entries.meta[at.entry],
-                entries.count(at.entry),
-            ),
+        page: Placed,
+        tail: Option<&[u8]>,
+    ) -> CutOutcome {
+        let Some(leaf) = self.tree.leaf_mut(at) else {
+            return CutOutcome::Inseparable;
         };
         let own = u32::from(q_of(page));
         let end = entries.end_of(at.entry);
