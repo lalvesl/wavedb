@@ -163,62 +163,54 @@ impl LeafRecord {
             Self::Whole(w) => &w.start,
             Self::Entries { start, .. } | Self::Gone { start } => start,
         }
-        let ranges = self
-            .ranges
-            .into_values()
-            .filter_map(|b| match b {
-                Building::Closed(range) => Some(range),
-                _ => None,
-            })
-            .collect();
-        Ok(PageIndex::from_ranges(seed, ranges))
     }
-}
 
-/// The range `whole` names, with the `newer` entries over its own.
-fn range_of(
-    whole: &WholeRange,
-    newer: &BTreeMap<u16, Restated>,
-) -> StorageResult<Range<u8>> {
-    let shape = Shape::from_bytes(whole.shape)
-        .ok_or(StorageError::Corrupt("a range's shape"))?;
-    if whole.prefix.len() != usize::from(whole.prefix_bits).div_ceil(8) {
-        return Err(StorageError::Corrupt("a range's prefix"));
-    }
-    let n = whole.pages.len();
-    let counted = !whole.counts.is_empty();
-    if n == 0 || whole.meta.len() != n || (counted && whole.counts.len() != n) {
-        return Err(StorageError::Corrupt("a range's entries"));
-    }
-    // The newer entries over the range's own, by quantum: a quantum the
-    // range did not have is an entry added since — a cut, a span — which
-    // changed no sub-header.
-    let mut by_q: BTreeMap<u16, Restated> = (0..n)
-        .map(|i| {
-            let count = counted.then(|| whole.counts[i]);
-            (q_of(whole.pages[i]), (whole.pages[i], whole.meta[i], count))
-        })
-        .collect();
-    for (&q, &(entry, meta, count)) in newer {
-        let held = by_q
-            .entry(q)
-            .or_insert_with(|| (entry, meta, count.or(Some(0))));
-        *held = (entry, meta, count.or(held.2));
-    }
-    let mut entries = Entries {
-        pages: Vec::with_capacity(by_q.len()),
-        meta: Vec::with_capacity(by_q.len()),
-        counts: counted.then(|| Vec::with_capacity(by_q.len())),
-    };
-    for (entry, meta, count) in by_q.into_values() {
-        entries.pages.push(entry);
-        entries.meta.push(meta);
-        if let Some(counts) = &mut entries.counts {
-            counts.push(count.unwrap_or(0));
-        }
-    }
-    if q_of(entries.pages[0]) != whole.start {
-        return Err(StorageError::Corrupt("a range's quanta"));
+    /// The pages it names, `(address, blocks)` — holes left out; none for
+    /// a record whose groups are not ones.
+    #[must_use]
+    pub fn pages(&self) -> Vec<(u64, u64)> {
+        let (counted, groups, labelled): (
+            bool,
+            &[GroupRecord],
+            Vec<(usize, u64)>,
+        ) = match self {
+            Self::Whole(w) => {
+                let firsts: Vec<usize> =
+                    w.groups.iter().map(|g| usize::from(g.first)).collect();
+                let label = |i: usize| {
+                    firsts.partition_point(|&f| f <= i).saturating_sub(1)
+                };
+                let labelled = w
+                    .words()
+                    .unwrap_or_default()
+                    .into_iter()
+                    .enumerate()
+                    .map(|(i, e)| (label(i), e))
+                    .collect();
+                (w.counted, &w.groups, labelled)
+            }
+            Self::Entries {
+                counted,
+                groups,
+                entries,
+                ..
+            } => {
+                let labelled = entries
+                    .iter()
+                    .map(|e| (usize::from(e.group), e.word))
+                    .collect();
+                (*counted, groups, labelled)
+            }
+            Self::Gone { .. } => return Vec::new(),
+        };
+        let layout = layout(counted);
+        labelled
+            .into_iter()
+            .filter_map(|(g, word)| {
+                let group = groups.get(g)?.group().ok()?;
+                group.decode(layout, layout.field(word))
+            })
+            .collect()
     }
     Ok(Range {
         head: SubHeader {
