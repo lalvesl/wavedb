@@ -294,6 +294,5 @@ impl PageIndex {
                 cursor = Some(start.trimmed());
             }
         }
-        Slot { range, entry: 0 }
     }
 }
