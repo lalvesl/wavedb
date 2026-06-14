@@ -147,71 +147,64 @@ impl PageIndex {
         let Some(leaf) = self.tree.leaf_mut(at) else {
             return CutOutcome::Inseparable;
         };
-        let own = u32::from(q_of(page));
-        let end = entries.end_of(at.entry);
-        let mut left = entries.head(at.entry);
-        if own < u32::from(q) {
-            left.insert(left.len(), head.hole(q_of(page)), M::default());
+        let layout = leaf.layout();
+        let i = at.entry() + 1;
+        let hole = leaf.group(leaf.group_of(at.entry())).hole(layout);
+        let run = if tail.is_some() { RUN } else { 0 };
+        let word = layout.word(q, (page.flags & CALLER_FLAGS) | run, 0, hole);
+        leaf.insert_entry(i, word, tail);
+        let slot = at.with_entry(i);
+        match leaf.point(i, Some((page.address, page.blocks))) {
+            None => {
+                leaf.remove_entry(i);
+                return CutOutcome::Inseparable;
+            }
+            // A run's pages are named by their place in it: the leaf whole.
+            Some(Pointed::InPlace) if tail.is_none() => self.note_entry(slot),
+            Some(_) => self.note_whole(slot),
         }
-        let after = u32::from(q) + 1;
-        let right = self.right_of(at, after, end);
-        Some(self.splice(at.range, left, middle, right))
+        CutOutcome::Cut(slot)
     }
 
-    /// Give `at` — a page or a hole — a range of its own pointing at `page`,
-    /// based at the page's address and with a size unit large enough for it.
-    /// The range covers the entry's quanta; the entries on either side keep
-    /// the old range's shape and base — and the new range folds into a
-    /// neighbour that can address it ([`fold_around`](Self::fold_around)).
-    /// Returns the page's slot.
-    pub(super) fn isolate(
-        &mut self,
-        at: Slot,
-        page: Placed<M>,
-    ) -> Option<Slot> {
-        let Range { head, entries } = self.ranges.get(at.range)?;
-        let own = q_of(*entries.pages.get(at.entry)?);
-        let end = entries.end_of(at.entry);
-        let middle_head = SubHeader {
-            base_block: page.address,
-            shape: head.shape.sized_for(page.blocks)?,
-            ..head.from_quantum(own)
+    /// The right half of a cut past its leaf's quanta: a leaf of its own,
+    /// starting where `right_first` parts from `left_last`, its quanta the
+    /// 16 bits after.
+    fn open_past(&mut self, keys: &Cut<'_>, right: Placed) -> CutOutcome {
+        let Some(d) = first_difference(keys.left_last, keys.right_first) else {
+            return CutOutcome::Inseparable;
         };
-        let entry = middle_head.encode(own, page.address, page.blocks)?;
-        let middle = Range {
-            head: middle_head,
-            // The page moves, its entries with it.
-            entries: Entries::one(entry, page.meta, entries.count(at.entry)),
+        let bits = (d + 16).min(DEPTH);
+        let start = Bits::of(keys.right_first, bits);
+        let Some(leaf) = self.one_page(right) else {
+            return CutOutcome::Inseparable;
         };
-        let left = entries.head(at.entry);
-        let right = self.right_of(at, end, end);
-        let at = self.splice(at.range, left, middle, right);
-        Some(self.fold_around(at))
+        self.add_leaf(Built::new(start, bits, leaf));
+        self.tree
+            .locate(keys.right_first)
+            .map_or(CutOutcome::Inseparable, CutOutcome::Cut)
     }
 
-    /// The part of `at`'s range from quantum `from` on: a hole up to `end`
-    /// (where `at`'s entry stopped covering) when `from` is short of it,
-    /// then the entries after `at`. `None` when that leaves nothing, or
-    /// `from` is past the prefix's last quantum.
-    ///
-    /// A part holding only a hole is kept: a key arriving there later fills
-    /// it with this range's quantization, where a range opened afresh could
-    /// only guess one.
-    ///
-    /// A range's quanta run on past the next range's start — a key belongs
-    /// to the last range starting at or before it — so a part holding only
-    /// a hole is dropped when it would start where the next range already
-    /// does: its quanta are that range's.
-    fn right_of(&self, at: Slot, from: u32, end: u32) -> Option<Range<M>> {
-        let Range { head, entries } = &self.ranges[at.range];
-        let tail = at.entry + 1 < entries.len();
-        if from >= end && !tail {
-            return None;
-        }
-        let from = u16::try_from(from).ok()?;
-        let right_head = head.from_quantum(from);
-        let shadowed = self.ranges.get(at.range + 1).is_some_and(|next| {
-            next.head.start_cmp(&right_head.start()) != Ordering::Greater
+    /// Give `at`'s page, all of whose keys lie in its quantum, a leaf of
+    /// its own: starting at `first`, its quanta the 16 bits after the bit
+    /// `first` and `last` part at. The entries before stay, a hole where
+    /// the page's quantum began; those after go to a leaf starting at the
+    /// next entry. Returns the page's slot.
+    fn refine(&mut self, at: Slot, first: &[u8], last: &[u8]) -> Option<Slot> {
+        let (leaf, place) = self.tree.place(at)?;
+        let i = at.entry();
+        let bits = (first_difference(first, last)? + 16).min(DEPTH);
+        let start = Bits::of(first, bits);
+        let layout = leaf.layout();
+        let own = place.start.plus(place.bits, u32::from(leaf.q(i)))?;
+        // The page's own leaf: its entry at quantum 0, its group with it.
+        let (groups, entries, _) = parts(leaf, i..i + 1, leaf.q(i));
+        let middle = self.leaf_of(&groups, &entries, &[]);
+        // The entries after, from the next one's start.
+        let right = (i + 1 < leaf.len()).then(|| {
+            let next = leaf.q(i + 1);
+            let (groups, entries, tails) = parts(leaf, i + 1..leaf.len(), next);
+            let from = place.start.plus(place.bits, u32::from(next));
+            (from, self.leaf_of(&groups, &entries, &tails))
         });
         if !tail && shadowed {
             return None;
