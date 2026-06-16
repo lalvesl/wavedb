@@ -32,14 +32,21 @@ pub struct Built {
 
 impl Built {
     /// `leaf`, starting at `start`, its quanta units of bit `bits`.
+    ///
+    /// The reach is measured to the **end** of the last quantum, not its
+    /// start: a quantum is a difference from the leaf's start, which need
+    /// not sit on a window's boundary, so the last one can straddle a value
+    /// of a window its first key does not. Every key from the start to that
+    /// end shares the bits the two share, so the reach is theirs. An end
+    /// past the last key there is shares nothing that can be relied on: no
+    /// reach, and the node over it holds its leaves.
     #[must_use]
     pub fn new(start: Bits, bits: usize, mut leaf: LeafNode) -> Self {
         leaf.set_resolution(bits);
         let last = leaf.len().checked_sub(1).map_or(0, |i| leaf.q(i));
-        let reach = start
-            .plus(bits, u32::from(last))
-            .and_then(|end| end.first_difference(&start))
-            .map_or(bits, |d| d.min(bits));
+        let reach = start.plus(bits, u32::from(last) + 1).map_or(0, |end| {
+            end.first_difference(&start).map_or(bits, |d| d.min(bits))
+        });
         Self {
             start,
             bits,

@@ -178,3 +178,43 @@ fn a_leaf_put_in_by_insert_lands_where_its_start_says() {
     assert_eq!(starts.len(), 3);
     assert_eq!(starts[1], Bits::of(&c, 136).trimmed());
 }
+
+/// A leaf whose start is a whole key, not its quantum's boundary — as a
+/// rebuilt one is — has its last quantum reaching past the window value its
+/// start is in. The node over it must not read a window that wide, or a
+/// key in that quantum but past the value is taken for one past the leaf.
+#[test]
+fn a_leaf_whose_last_quantum_straddles_a_window_value_keeps_its_keys() {
+    use super::super::bits::DEPTH;
+    // 0x14F0: the 10-bit value 0x53 (0b00_0101_0011), the low bits set; a
+    // quantum at bit 10 is 0x40 wide, so quantum 0 reaches to 0x1530, past
+    // the value 0x54 that starts at 0x1500.
+    let start = [0x14, 0xF0];
+    let g = Group {
+        first: 0,
+        base_block: 1000,
+        shape: Shape::DISK,
+    };
+    let word = |i: u64, flags: u8| {
+        let field = g.encode(LAYOUT, 1000 + 10 * i, 1).unwrap();
+        LAYOUT.word(0, flags, 0, field)
+    };
+    // Two pages in quantum 0: the second a run's next page, from 0x1520.
+    let tail = [0x15, 0x20];
+    let leaf = LeafNode::new(
+        LAYOUT,
+        0,
+        &Wide::small(0, 0),
+        &[g],
+        &[word(0, 0), word(1, RUN)],
+        &[tail.to_vec()],
+    );
+    let first = Built::new(Bits::of(&start, DEPTH), 10, leaf);
+    let far = built(&[0x80], 10, &[0]);
+    let tree = Tree::from_leaves(vec![first, far]);
+    // In the first page's span, past the value its start is in.
+    let slot = tree.locate(&[0x15, 0x10]).expect("routed");
+    assert_eq!((usize::from(slot.leaf), slot.entry()), (0, 0));
+    let slot = tree.locate(&[0x15, 0x28]).expect("routed");
+    assert_eq!((usize::from(slot.leaf), slot.entry()), (0, 1));
+}
