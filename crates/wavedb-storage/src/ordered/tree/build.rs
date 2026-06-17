@@ -1,0 +1,289 @@
+//! The tree's shape: built from its leaves, bottom-up in effect and
+//! top-down in code ([RFC 0082] §2, §8).
+//!
+//! A node takes leaves sharing the bits above its offset `o`, and reads
+//! the widest window under which no leaf's entries straddle two values —
+//! a leaf's **reach**, the bits its entries' starts share — so a key past
+//! a child's value is past every entry under it. Where its leaves are few
+//! (at most [`FANOUT`]) and their residues fit their words, it holds them
+//! itself; else it holds inner nodes, one per value of a window wide enough
+//! to part them in at most [`FANOUT`]. A leaf whose reach ends at the
+//! node's offset — its entries straddle the very next bit — makes the node
+//! hold leaves, however many.
+//!
+//! [RFC 0082]: ../../../../../rfcs/0082-the-page-index-as-a-tree-of-bit-windows-WIP.md
+
+use tools::Either;
+
+use super::super::bits::{Bits, Wide};
+use super::super::leaf::{INLINE, LeafNode};
+use super::node::{FANOUT, INNER_CONS, Inner, LEAF_CONS, MAX_DEPTH, Slot};
+use super::{Tree, starts_by};
+
+/// A leaf out of the tree, with what placing it takes.
+#[derive(Debug)]
+pub struct Built {
+    pub start: Bits,
+    /// Its resolution.
+    pub bits: usize,
+    /// The bits its entries' starts share.
+    pub reach: usize,
+    pub leaf: LeafNode,
+}
+
+impl Built {
+    /// `leaf`, starting at `start`, its quanta units of bit `bits`.
+    #[must_use]
+    pub fn new(start: Bits, bits: usize, leaf: LeafNode) -> Self {
+        let last = leaf.len().checked_sub(1).map_or(0, |i| leaf.q(i));
+        let reach = start
+            .plus(bits, u32::from(last))
+            .and_then(|end| end.first_difference(&start))
+            .map_or(bits, |d| d.min(bits));
+        Self {
+            start,
+            bits,
+            reach,
+            leaf,
+        }
+    }
+}
+
+/// How many values of the `c`-bit window at `o` `leaves` (sorted) take.
+fn distinct(leaves: &[Built], o: usize, c: usize) -> usize {
+    let mut n = 0;
+    let mut last = None;
+    for b in leaves {
+        let w = b.start.window(o, c as u32);
+        if last != Some(w) {
+            n += 1;
+            last = Some(w);
+        }
+    }
+    n
+}
+
+/// The node at offset `o`, `depth` inner levels down, over `leaves`
+/// (sorted by start, sharing the bits above `o`); its prefix is left 0.
+pub(super) fn build(leaves: Vec<Built>, o: usize, depth: usize) -> Inner {
+    let Some(reach) = leaves.iter().map(|b| b.reach).min() else {
+        return Inner::over_leaves(0, 0, Vec::new());
+    };
+    let fit = reach.saturating_sub(o);
+    let cons = fit.min(LEAF_CONS);
+    let inline = leaves.iter().all(|b| b.bits - (o + cons) <= INLINE);
+    if depth >= MAX_DEPTH || fit == 0 || (leaves.len() <= FANOUT && inline) {
+        return over_leaves(leaves, o, cons);
+    }
+    // The widest window parting the leaves in at most FANOUT values.
+    let (mut lo, mut hi) = (1, fit.min(INNER_CONS));
+    while lo < hi {
+        let mid = (lo + hi).div_ceil(2);
+        if distinct(&leaves, o, mid) <= FANOUT {
+            lo = mid;
+        } else {
+            hi = mid - 1;
+        }
+    }
+    let c = lo;
+    let mut children = Vec::new();
+    let mut group: Vec<Built> = Vec::new();
+    let mut value = None;
+    for b in leaves {
+        let w = b.start.window(o, c as u32);
+        if value.is_some_and(|v| v != w) {
+            children.push(child(
+                std::mem::take(&mut group),
+                value,
+                o + c,
+                depth,
+            ));
+        }
+        value = Some(w);
+        group.push(b);
+    }
+    children.push(child(group, value, o + c, depth));
+    Inner::over_inners(0, c, children)
+}
+
+/// The child of value `value` over `group`.
+fn child(
+    group: Vec<Built>,
+    value: Option<u64>,
+    o: usize,
+    depth: usize,
+) -> Inner {
+    let mut node = build(group, o, depth + 1);
+    node.set_prefix(value.unwrap_or(0));
+    node
+}
+
+/// A node at `o` over `leaves` themselves, its window `cons` bits.
+fn over_leaves(leaves: Vec<Built>, o: usize, cons: usize) -> Inner {
+    let base = o + cons;
+    let nodes = leaves
+        .into_iter()
+        .map(|mut b| {
+            let prefix = b.start.window(o, cons as u32) as u16;
+            let residue = b.start.wide(base, b.bits - base);
+            b.leaf.set_position(prefix, &residue);
+            b.leaf
+        })
+        .collect();
+    Inner::over_leaves(0, cons, nodes)
+}
+
+impl Tree {
+    /// The tree over `leaves`, sorted by start and disjoint.
+    #[must_use]
+    pub fn from_leaves(leaves: Vec<Built>) -> Self {
+        Self {
+            root: build(leaves, 0, 0),
+        }
+    }
+
+    /// The bits a node's path says, and the node's offset.
+    fn path_start(&self, path: &[u8]) -> Option<(Bits, usize)> {
+        let (mut node, mut o) = (&self.root, 0);
+        let mut start = Bits::of(&[], 0);
+        for &i in path {
+            let c = node.cons();
+            let Either::Left(inners) = node.children() else {
+                return None;
+            };
+            node = inners.get(usize::from(i))?;
+            start.put(o, &Wide::small(node.prefix(), c));
+            o += c;
+        }
+        Some((start, o))
+    }
+
+    /// Put `built` in the tree, where its start says.
+    pub fn insert(&mut self, mut built: Built) {
+        let mut path = Vec::new();
+        let mut offset = 0;
+        loop {
+            let Some(node) = self.node_mut(&path) else {
+                return;
+            };
+            let c = node.cons();
+            if built.reach < offset + c {
+                self.rebuild(&path, Some(built));
+                return;
+            }
+            let value = built.start.window(offset, c as u32);
+            let i = match node.children() {
+                Either::Left(inners) => {
+                    let i = inners.partition_point(|n| n.prefix() < value);
+                    if inners.get(i).is_some_and(|n| n.prefix() == value) {
+                        path.push(i as u8);
+                        offset += c;
+                        continue;
+                    }
+                    i
+                }
+                Either::Right(leaves) => {
+                    let key = built.start.bytes();
+                    leaves.partition_point(|l| {
+                        starts_by(l, value, key, offset + c)
+                    })
+                }
+            };
+            let full = node.len() >= FANOUT;
+            node.edit(|side| match side {
+                Either::Left(inners) => {
+                    let mut child =
+                        build(vec![built], offset + c, path.len() + 1);
+                    child.set_prefix(value);
+                    let _ = inners.insert(i, child);
+                }
+                Either::Right(leaves) => {
+                    let base = offset + c;
+                    let residue = built.start.wide(base, built.bits - base);
+                    built.leaf.set_position(value as u16, &residue);
+                    let _ = leaves.insert(i, built.leaf);
+                }
+            });
+            if full {
+                self.rebuild(&path, None);
+            }
+            return;
+        }
+    }
+
+    /// Take leaf `at` out; nodes left empty go.
+    pub fn remove(&mut self, at: Slot) -> Option<LeafNode> {
+        let node = self.node_mut(at.path())?;
+        let leaf = usize::from(at.leaf);
+        let taken = node.edit(|side| match side {
+            Either::Right(leaves) => leaves.remove(leaf),
+            Either::Left(_) => None,
+        })?;
+        let path = at.path();
+        for depth in (0..path.len()).rev() {
+            if !self.node(&path[..=depth]).is_some_and(Inner::is_empty) {
+                break;
+            }
+            let i = usize::from(path[depth]);
+            if let Some(parent) = self.node_mut(&path[..depth]) {
+                parent.edit(|side| {
+                    if let Either::Left(inners) = side {
+                        drop(inners.remove(i));
+                    }
+                });
+            }
+        }
+        if self.root.is_empty() {
+            self.root = Inner::over_leaves(0, 0, Vec::new());
+        }
+        Some(taken)
+    }
+
+    /// Rebuild the subtree at `path`, `extra` among its leaves.
+    fn rebuild(&mut self, path: &[u8], extra: Option<Built>) {
+        let Some((start, o)) = self.path_start(path) else {
+            return;
+        };
+        let Some(node) = self.node_mut(path) else {
+            return;
+        };
+        let prefix = node.prefix();
+        let mut leaves = Vec::new();
+        collect(node, o, start, &mut leaves);
+        leaves.extend(extra);
+        leaves.sort_by_key(|b| b.start);
+        let mut built = build(leaves, o, path.len());
+        built.set_prefix(prefix);
+        *node = built;
+    }
+
+    /// Every leaf, out of the tree, in key order.
+    pub fn into_leaves(mut self) -> Vec<Built> {
+        let mut out = Vec::new();
+        collect(&mut self.root, 0, Bits::of(&[], 0), &mut out);
+        out
+    }
+}
+
+/// The leaves under `node`, at `o` below the bits `start` says, out of it.
+fn collect(node: &mut Inner, o: usize, start: Bits, out: &mut Vec<Built>) {
+    let c = node.cons();
+    match node.take() {
+        Either::Left(inners) => {
+            for mut n in inners {
+                let mut s = start;
+                s.put(o, &Wide::small(n.prefix(), c));
+                collect(&mut n, o + c, s, out);
+            }
+        }
+        Either::Right(leaves) => {
+            for leaf in leaves {
+                let mut s = start;
+                s.put(o, &Wide::small(u64::from(leaf.prefix()), c));
+                s.put(o + c, &leaf.residue());
+                let bits = o + c + leaf.width();
+                out.push(Built::new(s, bits, leaf));
+            }
+        }
+    }
+}
