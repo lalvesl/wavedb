@@ -232,4 +232,123 @@ mod tests {
             assert!(matches!(decode(bad), Err(StorageError::Corrupt(_))));
         }
     }
+
+    /// A lane of collections, the last one's keys sharing their first 64
+    /// bytes, kept beside a model of what was written.
+    mod run_under_deltas {
+        use std::collections::BTreeMap;
+        use std::path::Path;
+
+        use futures::executor::block_on;
+        use wavedb_core::store::{Span, read_span};
+        use wavedb_core::{Store, Write};
+
+        use crate::{PageStore, StructStorage};
+
+        const LANE: u64 = 0x0087_0002_C07A_0001;
+        static SLOT: StructStorage = StructStorage::new(LANE);
+        const COLLIDING: u32 = 60;
+
+        type Model = BTreeMap<Vec<u8>, Vec<u8>>;
+
+        /// The store with every page cut to one block.
+        fn open(dir: &Path) -> PageStore {
+            let mut store = PageStore::open(dir, &[&SLOT]).unwrap();
+            store.target_blocks_per_bucket = 1;
+            store
+        }
+
+        fn prefix(c: u32) -> Vec<u8> {
+            let mut p = u64::from(c)
+                .wrapping_mul(0x9E37_79B9_7F4A_7C15)
+                .to_be_bytes()
+                .to_vec();
+            p.extend(u64::from(c).to_be_bytes());
+            p.push(1);
+            p
+        }
+
+        fn key(c: u32, at: u64) -> Vec<u8> {
+            let mut k = prefix(c);
+            if c == COLLIDING {
+                k.resize(64, b'x');
+            }
+            k.extend(at.to_be_bytes());
+            k
+        }
+
+        /// Bytes that do not compress away: ~2 KiB in the colliding
+        /// collection, so its pages are cut, short elsewhere.
+        fn set(c: u32, at: u64, v: u8) -> Write {
+            let len = if c == COLLIDING { 2_000 } else { 40 };
+            let mut x = (u64::from(c) << 32 ^ at ^ u64::from(v) << 56)
+                .wrapping_mul(0x9E37_79B9_7F4A_7C15)
+                | 1;
+            let value = (0..len)
+                .map(|_| {
+                    x ^= x << 13;
+                    x ^= x >> 7;
+                    x ^= x << 17;
+                    x.to_le_bytes()[0]
+                })
+                .collect();
+            Write::Set(LANE, key(c, at), value)
+        }
+
+        /// Apply and settle `writes`, the model alike.
+        fn write(store: &PageStore, model: &mut Model, writes: &[Write]) {
+            for w in writes {
+                match w {
+                    Write::Set(_, k, v) => {
+                        model.insert(k.clone(), v.clone());
+                    }
+                    Write::Unset(_, k) => {
+                        model.remove(k);
+                    }
+                    _ => {}
+                }
+            }
+            block_on(store.apply(writes)).unwrap();
+            block_on(store.apply_durable(&[])).unwrap();
+        }
+
+        fn agrees(store: &PageStore, model: &Model) {
+            for c in (0..=COLLIDING).step_by(6).chain([COLLIDING]) {
+                let span = Span::prefix(&prefix(c), usize::MAX);
+                let got = block_on(store.scan(LANE, &span)).unwrap();
+                assert_eq!(got, read_span(model, &span), "collection {c}");
+            }
+        }
+
+        /// The page index under deltas, its pages cut to one block: the
+        /// lane written, reopened — the index rebuilt from its headers —
+        /// then removed from, written between and rewritten, as deltas
+        /// whose pages are cut again and again, and reopened. Every key
+        /// reads back each time: a leaf's reach is measured to the end of
+        /// its last quantum, and a cut between two colliding keys past a
+        /// leaf's quanta parts them into a run.
+        #[test]
+        fn a_run_under_deltas_cut_to_single_blocks_reads_back() {
+            let dir = tempfile::tempdir().unwrap();
+            let mut model = Model::new();
+            let first: Vec<Write> = (0..=COLLIDING)
+                .flat_map(|c| (0..200).map(move |at| set(c, at, 1)))
+                .collect();
+            write(&open(dir.path()), &mut model, &first);
+            let store = open(dir.path());
+            agrees(&store, &model);
+            let mut second = Vec::new();
+            for c in (0..=COLLIDING).step_by(3) {
+                for at in (0..200).step_by(5) {
+                    second.push(Write::Unset(LANE, key(c, at)));
+                    second.push(set(c, at + 1_000, 2));
+                }
+            }
+            second.extend((0..200).step_by(2).map(|at| set(COLLIDING, at, 3)));
+            write(&store, &mut model, &second);
+            agrees(&store, &model);
+            drop(store);
+            agrees(&open(dir.path()), &model);
+        }
+    }
 }
