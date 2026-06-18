@@ -27,7 +27,7 @@ use crate::block_file::BlockFile;
 use crate::error::StorageResult;
 use crate::header::{Header, HeaderLink, NO_FILE};
 use crate::header_room::MAX_HEADER_BLOCKS;
-use crate::ordered::RangeRecord;
+use crate::ordered::LeafRecord;
 use crate::reopen::DiskHeaders;
 use crate::roots::{Mark, ROOTS_BLOCKS, Roots};
 use crate::trailer;
@@ -185,7 +185,7 @@ fn whole(
     };
     for header in &batch {
         for entry in &header.types {
-            let pages = entry.changed.iter().flat_map(RangeRecord::pages);
+            let pages = entry.changed.iter().flat_map(LeafRecord::pages);
             for (start, count) in pages {
                 if let Some(run) = placed(start, count)
                     && !crate::pack::intact(&headers.file.read_run(run)?)

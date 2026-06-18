@@ -75,7 +75,7 @@ pub struct Rules {
 
 /// One staged page: where it came from, and what it now holds.
 pub struct Staged {
-    pub(crate) old: Option<Placed<u8>>,
+    pub(crate) old: Option<Placed>,
     pub(crate) page: SlotPage,
     /// The keys the round put or removed in it, in order.
     pub(crate) changed: Vec<Vec<u8>>,
@@ -118,7 +118,7 @@ pub fn shape<L, E>(
     mut encode: E,
 ) -> StorageResult<Shaped>
 where
-    L: FnMut(Placed<u8>) -> StorageResult<SlotPage>,
+    L: FnMut(Placed) -> StorageResult<SlotPage>,
     E: FnMut(&mut SlotPage) -> StorageResult<Vec<u8>>,
 {
     let mut staged: BTreeMap<Vec<u8>, Staged> = BTreeMap::new();
@@ -129,7 +129,7 @@ where
                 if let std::collections::btree_map::Entry::Vacant(vacant) =
                     staged.entry(sk)
                 {
-                    if page.meta & EVICTED != 0 {
+                    if page.flags & EVICTED != 0 {
                         return Err(StorageError::Corrupt(
                             "a round reached an evicted page",
                         ));
@@ -158,7 +158,7 @@ where
                 let stand_in = Placed {
                     address: 0,
                     blocks: 1,
-                    meta: 0,
+                    flags: 0,
                 };
                 index
                     .place(&key, stand_in)
@@ -191,7 +191,7 @@ where
         };
         if let Some(old) = st.old {
             shaped.retired.push(run_of(old));
-            shaped.unpended += weight(old.meta, old.blocks);
+            shaped.unpended += weight(old.flags, old.blocks);
         }
         let Found::Page { at, .. } = index.find(&sk) else {
             return Err(StorageError::Corrupt("a staged page lost its entry"));

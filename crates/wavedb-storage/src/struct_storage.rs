@@ -152,12 +152,12 @@ impl TypeSlot {
     }
 
     /// An empty disk index for this type.
-    pub(crate) const fn new_pages(&self) -> Pages {
+    pub(crate) fn new_pages(&self) -> Pages {
         disk_pages(self.counted)
     }
 
     /// An empty object-store index for this type.
-    pub(crate) const fn new_remote_pages(&self) -> Pages {
+    pub(crate) fn new_remote_pages(&self) -> Pages {
         remote_pages(self.counted)
     }
 

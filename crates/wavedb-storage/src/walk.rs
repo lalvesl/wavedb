@@ -141,7 +141,7 @@ pub async fn walk<S: HeaderSource>(
             let index = t.rebuild.finish(seed)?;
             Ok(Walked {
                 struct_hash: hash,
-                index: (index.range_count() > 0).then_some(index),
+                index: (index.leaf_count() > 0).then_some(index),
                 newest: t.newest,
             })
         })

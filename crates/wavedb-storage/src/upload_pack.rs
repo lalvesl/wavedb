@@ -157,7 +157,7 @@ mod tests {
         let page = |i: u64| Placed {
             address: 100_000 + i * blocks,
             blocks,
-            meta: 0,
+            flags: 0,
         };
         remote.place(&key(0), page(0)).unwrap();
         for i in 1..n {

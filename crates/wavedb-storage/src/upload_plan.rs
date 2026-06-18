@@ -41,7 +41,7 @@ pub struct Flagged {
     pub(crate) hi: Option<Vec<u8>>,
     /// The entry as taken: its page (`None` for a hole) and its flags — its
     /// flag is cleared only if it is still so once the files are up.
-    pub(crate) taken: Option<Placed<u8>>,
+    pub(crate) taken: Option<Placed>,
     pub(crate) flags: u8,
     /// Its records; none for a hole.
     pub(crate) page: SlotPage,
@@ -123,8 +123,8 @@ impl PageStore {
             if let Some(disk) = slot.directory().borrow().as_ref() {
                 for (at, page) in disk.entries_all() {
                     let flags = page.map_or_else(
-                        || disk.meta_at(at).unwrap_or(0),
-                        |p| p.meta,
+                        || disk.flags_at(at).unwrap_or(0),
+                        |p| p.flags,
                     );
                     if flags & PENDING == 0 {
                         continue;

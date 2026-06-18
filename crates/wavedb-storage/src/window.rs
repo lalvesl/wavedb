@@ -125,7 +125,7 @@ pub fn install(
         let placed = Placed {
             address: run.start,
             blocks: run.count,
-            meta,
+            flags: meta,
         };
         for (name, key) in std::iter::once(&planned.key)
             .chain(&planned.also)

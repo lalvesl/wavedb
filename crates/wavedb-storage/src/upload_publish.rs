@@ -82,13 +82,15 @@ impl PageStore {
                     Found::Uncovered => continue,
                 };
                 let (at, page) = now;
-                let flags = page
-                    .map_or_else(|| disk.meta_at(at).unwrap_or(0), |p| p.meta);
+                let flags = page.map_or_else(
+                    || disk.flags_at(at).unwrap_or(0),
+                    |p| p.flags,
+                );
                 if page != f.taken || flags != f.flags {
                     continue;
                 }
                 let blocks = page.map_or(0, |p| p.blocks);
-                disk.set_meta(at, flags & !PENDING);
+                disk.set_flags(at, flags & !PENDING);
                 object.adjust_pending(0, weight(flags, blocks));
                 done.pages += 1;
             }

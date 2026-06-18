@@ -214,7 +214,7 @@ pub fn install_remote(
         let entry = Entry {
             address: run.start,
             blocks: run.count,
-            meta: 0,
+            flags: 0,
         };
         let at = w
             .remote

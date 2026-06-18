@@ -201,7 +201,7 @@ fn name(
     let (changed, ranges) = t.index.as_mut().map_or((Vec::new(), 0), |index| {
         let (records, used) = index.drain(*room);
         *room -= used;
-        (records, index.range_count() as u32)
+        (records, index.leaf_count() as u32)
     });
     entries.push(TypeEntry {
         struct_hash: t.struct_hash,
