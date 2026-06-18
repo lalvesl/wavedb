@@ -93,7 +93,7 @@ impl PageStore {
         };
         let mut queue = object.regroup.borrow_mut();
         while let Some(at) = queue.iter().position(|(slot, _)| *slot == idx) {
-            let pages: Vec<(Vec<u8>, crate::ordered::Placed<u8>)> = queue[at]
+            let pages: Vec<(Vec<u8>, crate::ordered::Placed)> = queue[at]
                 .1
                 .iter()
                 .filter_map(|key| match index.find(key) {
@@ -173,9 +173,7 @@ impl PageStore {
                     continue;
                 };
                 // Each entry once, however many keys find it.
-                if page.meta & EVICTED != 0
-                    || !found.insert((at.range, at.entry))
-                {
+                if page.flags & EVICTED != 0 || !found.insert(at) {
                     continue;
                 }
                 named(&mut movable, &mut seen, slot, key.clone(), page);
@@ -196,7 +194,9 @@ mod tests {
     use crate::struct_storage::StructStorage;
 
     const SH: u64 = 0x5EED_0078_0008_0001;
-    static SLOT: StructStorage = StructStorage::new(SH);
+    /// A list's lane: its groups reach 16 MiB on disk, 8 in the object
+    /// store, so a test's writes carry its pages out of reach.
+    static SLOT: StructStorage = StructStorage::new(SH).counted();
 
     /// Records a page each: 20 KiB that do not compress, in pages cut at
     /// 32 KiB.
@@ -224,16 +224,16 @@ mod tests {
             .directory()
             .borrow()
             .as_ref()
-            .map_or(0, crate::ordered::PageIndex::range_count)
+            .map_or(0, crate::ordered::PageIndex::group_count)
     }
 
-    /// The range each of the first pages' keys is found in.
-    fn ranges_of_keys(s: &PageStore) -> Vec<usize> {
+    /// The group each of the first pages' keys is read through.
+    fn ranges_of_keys(s: &PageStore) -> Vec<(Vec<u8>, usize)> {
         let index = s.types[0].directory().borrow();
         let index = index.as_ref().unwrap();
         (0..PAGES)
             .map(|k| match index.find(&key_of_id(id(k))) {
-                Found::Page { at, .. } => at.range,
+                Found::Page { at, .. } => index.group_at(at).unwrap(),
                 other => panic!("key {k} lost: {other:?}"),
             })
             .collect()
@@ -283,7 +283,7 @@ mod tests {
         s.compact().unwrap();
         let regrouped = ranges_of_keys(&s);
         assert!(
-            regrouped.iter().all(|&r| r == regrouped[0]),
+            regrouped.iter().all(|r| *r == regrouped[0]),
             "{regrouped:?}"
         );
         let after = ranges(&s);
@@ -315,7 +315,7 @@ mod tests {
             .remote_directory()
             .borrow()
             .as_ref()
-            .map_or(0, crate::ordered::PageIndex::range_count)
+            .map_or(0, crate::ordered::PageIndex::group_count)
     }
 
     /// The object store's index fragments the same way, every other page
@@ -327,7 +327,9 @@ mod tests {
         use wavedb_platform::carrier::block_on;
         use wavedb_platform::s3::test_server::TestServer;
 
-        const BIG: u64 = 24;
+        // Enough pages that neighbours, one in the first upload and one in
+        // the next, lie past what a list's group reaches there (8 MiB).
+        const BIG: u64 = 96;
         let dir = tempfile::tempdir().unwrap();
         let server = TestServer::start(&dir.path().join("objects"));
         let open = || {

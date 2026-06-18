@@ -178,7 +178,7 @@ impl Bounds<'_> {
         &self,
         index: &mut Pages,
         (mut i0, mut j0): (usize, usize),
-        page: Placed<u8>,
+        page: Placed,
     ) -> StorageResult<Option<(usize, usize)>> {
         let n = self.keys.len();
         while j0 < n {
@@ -283,7 +283,7 @@ mod tests {
         let page = Placed {
             address: 10,
             blocks: 2,
-            meta: 0,
+            flags: 0,
         };
         let at = ix.place(&keys[0], page).unwrap();
         ix.set_count(at, keys.len()).unwrap();
@@ -432,7 +432,7 @@ mod tests {
         let run = Placed {
             address: 10,
             blocks: 2,
-            meta: 0,
+            flags: 0,
         };
         ix.place(&[0, 1, 0], run).unwrap();
         let mut small = SlotPage::new(SH);

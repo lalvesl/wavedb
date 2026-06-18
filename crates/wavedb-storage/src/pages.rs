@@ -24,7 +24,7 @@ use crate::pack::page_image;
 use crate::page::SlotPage;
 
 /// A type's page index, its flags beside each page.
-pub type Pages = PageIndex<u8>;
+pub type Pages = PageIndex;
 
 /// A page — or an emptied page's hole — the object store has not received.
 pub const PENDING: u8 = 1;
@@ -33,13 +33,13 @@ pub const EVICTED: u8 = 2;
 
 /// An empty index for a disk lane, its pages counted or not.
 #[must_use]
-pub const fn disk_pages(counted: bool) -> Pages {
+pub fn disk_pages(counted: bool) -> Pages {
     counting(PageIndex::new(Shape::DISK), counted)
 }
 
 /// An empty index for the object store's pages, counted or not.
 #[must_use]
-pub const fn remote_pages(counted: bool) -> Pages {
+pub fn remote_pages(counted: bool) -> Pages {
     counting(PageIndex::new(Shape::REMOTE), counted)
 }
 
@@ -55,7 +55,7 @@ pub const fn key_of_id(id: Id) -> [u8; 16] {
 
 /// The run a placed page occupies.
 #[must_use]
-pub const fn run_of(page: Placed<u8>) -> Run {
+pub const fn run_of(page: Placed) -> Run {
     Run::new(page.address, page.blocks)
 }
 
@@ -64,7 +64,7 @@ pub const fn run_of(page: Placed<u8>) -> Run {
 pub fn disk_runs(pages: &Pages) -> impl Iterator<Item = Run> + '_ {
     pages
         .pages()
-        .filter(|(_, p)| p.meta & EVICTED == 0)
+        .filter(|(_, p)| p.flags & EVICTED == 0)
         .map(|(_, p)| run_of(p))
 }
 
@@ -83,7 +83,7 @@ pub fn locate(pages: &Pages, key: &[u8]) -> Located {
         Found::Page { at, page } => Located::Page {
             at,
             run: run_of(page),
-            flags: page.meta,
+            flags: page.flags,
         },
         Found::Hole(_) | Found::Uncovered => Located::Absent,
     }
@@ -142,7 +142,7 @@ pub fn entries_between(
     pages: &Pages,
     lo: &[u8],
     hi: Option<&[u8]>,
-) -> Vec<(Slot, Option<Placed<u8>>)> {
+) -> Vec<(Slot, Option<Placed>)> {
     let mut out = Vec::new();
     let mut at = pages.slot_from(lo);
     while let Some(slot) = at {
@@ -214,11 +214,11 @@ mod tests {
 
     const SH: u64 = 0x5EED_0081_0003_0001;
 
-    fn page(address: u64) -> Placed<u8> {
+    fn page(address: u64) -> Placed {
         Placed {
             address,
             blocks: 1,
-            meta: 0,
+            flags: 0,
         }
     }
 
@@ -271,7 +271,7 @@ mod tests {
             keep_holes: false,
             partial: false,
         };
-        let load = |p: Placed<u8>| -> StorageResult<SlotPage> {
+        let load = |p: Placed| -> StorageResult<SlotPage> {
             Ok(if p.address == 10 {
                 of(&[1, 5])
             } else {

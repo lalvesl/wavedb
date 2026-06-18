@@ -149,7 +149,7 @@ impl PageStore {
                 let at = match index.find(key) {
                     Found::Page { at, page: placed } => {
                         retired.push(run_of(placed));
-                        unpended += weight(placed.meta, placed.blocks);
+                        unpended += weight(placed.flags, placed.blocks);
                         at
                     }
                     Found::Hole(at) => at,
@@ -219,18 +219,18 @@ impl PageStore {
         keys: &[Vec<u8>],
         hash: u64,
     ) -> StorageResult<Option<Vec<Option<SlotPage>>>> {
-        let mut found: Vec<(Slot, Option<Placed<u8>>)> = Vec::new();
+        let mut found: Vec<(Slot, Option<Placed>)> = Vec::new();
         for key in keys {
             let (at, page) = match index.find(key) {
-                Found::Page { at, page } if page.meta & EVICTED == 0 => {
+                Found::Page { at, page } if page.flags & EVICTED == 0 => {
                     (at, Some(page))
                 }
-                Found::Hole(at) if index.meta_at(at) == Some(0) => (at, None),
+                Found::Hole(at) if index.flags_at(at) == Some(0) => (at, None),
                 _ => return Ok(None),
             };
-            let beside = found.last().is_none_or(|(prev, _)| {
-                prev.range == at.range && prev.entry + 1 == at.entry
-            });
+            let beside = found
+                .last()
+                .is_none_or(|(prev, _)| index.follows(*prev, at));
             if !beside {
                 return Ok(None);
             }

@@ -200,7 +200,7 @@ impl PageStore {
             let mut disk = remote.clone();
             let slots: Vec<_> = remote.pages().map(|(at, _)| at).collect();
             for at in slots {
-                disk.set_meta(at, EVICTED);
+                disk.set_flags(at, EVICTED);
             }
             *slot.remote_directory().borrow_mut() = Some(remote);
             *slot.directory().borrow_mut() = Some(disk);
@@ -257,7 +257,7 @@ mod tests {
 
     use super::{FoundType, recover};
     use crate::header::{Header, HeaderLink, NO_FILE, TypeEntry};
-    use crate::ordered::{RangeRecord, Shape, WholeRange};
+    use crate::ordered::{GroupRecord, LeafRecord, Shape, WholeLeaf};
     use crate::recover_headers::file_bytes;
     use crate::remote::{FILE_BLOCKS, Remote, file_of};
     use crate::upload_file::{FIRST_PAGE, SECTION};
@@ -282,16 +282,18 @@ mod tests {
     }
 
     /// A one-range index, whole: its one page at the head of file `file`.
-    fn whole(file: u64) -> RangeRecord {
-        RangeRecord::Whole(WholeRange {
-            prefix: Vec::new(),
-            prefix_bits: 0,
-            start: 0,
-            base_block: page(file),
-            shape: Shape::REMOTE.to_bytes(),
-            pages: vec![0],
-            meta: vec![0],
-            counts: Vec::new(),
+    fn whole(file: u64) -> LeafRecord {
+        LeafRecord::Whole(WholeLeaf {
+            start: Vec::new(),
+            bits: 16,
+            counted: false,
+            groups: vec![GroupRecord {
+                first: 0,
+                base_block: page(file),
+                shape: Shape::REMOTE.to_bytes(),
+            }],
+            entries: WholeLeaf::pack(false, &[0]),
+            tails: Vec::new(),
         })
     }
 
