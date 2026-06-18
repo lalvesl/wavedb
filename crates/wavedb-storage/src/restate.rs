@@ -23,7 +23,7 @@ pub struct TypeView<'a> {
 impl TypeView<'_> {
     /// Ranges its index holds.
     pub(crate) fn ranges(&self) -> usize {
-        self.index.map_or(0, Pages::range_count)
+        self.index.map_or(0, Pages::leaf_count)
     }
 }
 
@@ -93,9 +93,9 @@ fn rotate(
     rotation: &mut Rotation,
     room: usize,
     at: u64,
-) -> (Vec<crate::ordered::RangeRecord>, usize) {
+) -> (Vec<crate::ordered::LeafRecord>, usize) {
     let (mut named, mut used) = (Vec::new(), 0);
-    let len = index.range_count();
+    let len = index.leaf_count();
     if len == 0 {
         return (named, used);
     }
@@ -104,14 +104,16 @@ fn rotate(
     }
     let mut steps = 0;
     while steps < len {
-        let Some(range) = index.range_after(rotation.cursor.as_deref()) else {
+        let Some(range) = index.leaf_after(rotation.cursor.as_deref()) else {
             // A whole rotation: every range named since it began.
             rotation.covered = rotation.began;
             rotation.began = Some(at);
             rotation.cursor = None;
             continue;
         };
-        let (start, record) = index.whole_record(range);
+        let Some((start, record)) = index.whole_record(range) else {
+            break;
+        };
         let cost = record.wire_len();
         if used + cost > room {
             break;
@@ -121,7 +123,7 @@ fn rotate(
         rotation.cursor = Some(start);
         steps += 1;
     }
-    if index.range_after(rotation.cursor.as_deref()).is_none() {
+    if index.leaf_after(rotation.cursor.as_deref()).is_none() {
         // The last range named: the pass has come round.
         rotation.covered = rotation.began;
         rotation.began = Some(at);
@@ -162,35 +164,23 @@ mod tests {
 
     use super::{TypeView, horizon, restate};
     use crate::header::{Rotation, TypeEntry};
-    use crate::ordered::{Cut, CutOutcome, Found, Placed, RangeRecord};
+    use crate::ordered::{LeafRecord, Placed};
     use crate::pages::{Pages, disk_pages};
 
-    /// An index of `n` ranges, one page each: every page cut off the one
-    /// before, at an address no range of it reaches.
+    /// An index of `n` leaves, one page each: every page placed before the
+    /// first leaf, which opens a leaf of its own.
     fn index(n: u64) -> Pages {
         let key = |i: u64| (i << 56).to_be_bytes();
         let page = |address| Placed {
             address,
             blocks: 1,
-            meta: 0,
+            flags: 0,
         };
         let mut pages = disk_pages(false);
-        pages.place(&key(0), page(0)).unwrap();
-        for i in 1..n {
-            let Found::Page { at, .. } = pages.find(&key(i - 1)) else {
-                panic!("the page before");
-            };
-            let (left, right) = (key(i - 1), key(i));
-            let cut = Cut {
-                first: &left,
-                left_last: &left,
-                right_first: &right,
-                last: &right,
-            };
-            let outcome = pages.cut(at, &cut, page(i * 100_000));
-            assert!(matches!(outcome, CutOutcome::Cut(_)));
+        for i in (0..n).rev() {
+            pages.place(&key(i), page(i * 100_000)).unwrap();
         }
-        assert_eq!(pages.range_count() as u64, n);
+        assert_eq!(pages.leaf_count() as u64, n);
         pages
     }
 
@@ -241,7 +231,7 @@ mod tests {
             entries[0]
                 .changed
                 .iter()
-                .all(|r| matches!(r, RangeRecord::Whole(_)))
+                .all(|r| matches!(r, LeafRecord::Whole(_)))
         );
         assert_eq!(entries[0].ranges, 5);
         assert!(rotations[&1].covered.is_some(), "one header, whole round");

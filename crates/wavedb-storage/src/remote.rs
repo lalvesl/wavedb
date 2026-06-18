@@ -226,8 +226,8 @@ impl PageStore {
                     .entries_all()
                     .map(|(at, page)| {
                         let meta = page
-                            .map(|p| p.meta)
-                            .or_else(|| index.meta_at(at))
+                            .map(|p| p.flags)
+                            .or_else(|| index.flags_at(at))
                             .unwrap_or(0);
                         weight(meta, page.map_or(0, |p| p.blocks))
                     })
