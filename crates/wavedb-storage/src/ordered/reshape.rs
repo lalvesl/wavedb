@@ -135,6 +135,21 @@ impl PageIndex {
                 if i + 1 != leaf.len() {
                     return CutOutcome::Inseparable;
                 }
+                // A leaf opened past this one starts at the right half's
+                // first [`DEPTH`] bits: for two keys sharing them that is
+                // where the left half's keys are too, and both would route
+                // there. The right half is the next page of the run instead,
+                // in this leaf, found by its first key.
+                let parted = first_difference(keys.left_last, keys.right_first);
+                if parted.is_none_or(|d| d >= DEPTH) {
+                    let q = leaf.q(i);
+                    return self.insert_after(
+                        at,
+                        q,
+                        right,
+                        Some(keys.right_first),
+                    );
+                }
                 return self.open_past(keys, right);
             }
             if left < right_q {

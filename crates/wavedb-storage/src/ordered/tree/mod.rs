@@ -113,8 +113,10 @@ impl Tree {
                     }
                     let leaf = &leaves[i - 1];
                     let last = leaf.len().checked_sub(1)?;
+                    // Past the leaf's window value: past every quantum but the
+                    // last, whose run, if it has one, still parts the key.
                     if leaf.value(cons) < value {
-                        return Some(slot.at(i - 1, last));
+                        return Some(slot.at(i - 1, in_run(leaf, last, key)));
                     }
                     let diff = quanta(leaf, base, key);
                     let entry = match diff {
