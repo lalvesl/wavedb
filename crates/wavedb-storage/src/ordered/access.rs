@@ -138,7 +138,8 @@ impl PageIndex {
             return Some(tail.to_vec());
         }
         let start = place.start.plus(place.bits, u32::from(leaf.q(i)))?;
-        Some(start.bytes()[..place.bits.div_ceil(8)].to_vec())
+        let len = place.bits.max(start.precision()).div_ceil(8);
+        Some(start.bytes()[..len].to_vec())
     }
 
     /// The flags beside `at`'s entry, page or hole.
