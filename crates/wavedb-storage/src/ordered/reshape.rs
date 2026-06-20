@@ -114,6 +114,12 @@ impl PageIndex {
         }
         let mut at = at;
         loop {
+            // Room first: a page out of its group's reach adds groups, and a
+            // leaf split for them moves the start the quanta are read from.
+            let Some(roomy) = self.room_for_groups(at) else {
+                return CutOutcome::Inseparable;
+            };
+            at = roomy;
             let Some((leaf, place)) = self.tree.place(at) else {
                 return CutOutcome::Inseparable;
             };

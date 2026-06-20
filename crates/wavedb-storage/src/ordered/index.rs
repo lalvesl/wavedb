@@ -234,7 +234,7 @@ impl PageIndex {
 
     /// `at`, after its leaf is split if its groups are near what a leaf
     /// counts — a page out of reach adds two.
-    fn room_for_groups(&mut self, at: Slot) -> Option<Slot> {
+    pub(super) fn room_for_groups(&mut self, at: Slot) -> Option<Slot> {
         let leaf = self.tree.leaf(at)?;
         if u8::try_from(leaf.groups() + 2).is_ok() || leaf.len() < 2 {
             return Some(at);
