@@ -597,7 +597,8 @@ At the compacted point every embedded WaveDB row — micro single and
 multi, shop single and multi — records a census of its stores under
 `census`, one entry per slot (its `STRUCT_HASH`, summed over a sharded
 row's data shards), from `PageStore::census`:
-- `ranges`, `pages`, `holes`, `evicted` — the index: sub-headers, and
+- `leaves`, `groups` (these replaced `ranges`, RFC 0082), `pages`,
+  `holes`, `evicted` — the index: leaves, groups, and
   entries naming a page, none, or one the object store holds;
 - `runs`, `shared_runs`, `blocks` — the distinct runs the pages take, how
   many more than one entry names (a pack's, a page either side of a span),

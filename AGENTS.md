@@ -221,9 +221,12 @@ no DTO layer and no query DSL (filtered reads = `#[server]` functions).
   `StoreOptions::file_bytes`, 10 GiB — RFC 0071), an ordered page index per
   registered slot (RFC 0078: pages hold contiguous ranges of byte keys — an
   anchor's the `Id`'s 16 big-endian bytes, a lane entry's its chain's prefix
-  and its own — found through sorted sub-headers over one `u32` entry per
-  page — a quantized first key, address and size — plus a flag byte, and in
-  a declared list's lane, `StructStorage::counted`, a count byte; a page over
+  and its own — found through a radix tree of 16-byte nodes reading windows
+  of the key's bits, down to one-block leaves of up to 1024 entries of 40
+  bits (48 in a declared list's lane, `StructStorage::counted`: quantum
+  from the leaf's start, flags, count, address and size) in groups that
+  reach their pages by base block; a page its group cannot reach starts a
+  group, keys sharing 64 bytes are cut as a run — RFC 0082; a page over
   target is cut on a quantum boundary in the round that rewrites it, and a
   round that changes a page of more than one block in one span — appends
   past it, an update or a removal in it — writes the span alone under an
@@ -281,10 +284,10 @@ no DTO layer and no query DSL (filtered reads = `#[server]` functions).
   emptied files. Its merges take the holes beside them, and merge a cold
   range (all its pages behind the newest quarter of the files) into full
   pages, a recent one to half (RFC 0081 §7–§8); its regroup takes back the
-  ranges a span over a cold page cut (the whole range moved, RFC 0081 §3);
+  groups a span over a cold page starts (the whole group moved, RFC 0081 §3);
   stepped, on the node's triggers (daily UTC time, disk ceiling, free
   share, a quiet spell after writes, an index past its budget by such
-  ranges — RFC 0071, RFC 0081 §6–§7).
+  groups — RFC 0071, RFC 0081 §6–§7).
   A database created with `StoreOptions::remote` (`Server::object_store` on a
   node) keeps its pages in an S3-compatible object store, the disk caching
   them (RFC 0070 phase 3): settle rounds flag the pages they write, `upload`

@@ -200,8 +200,8 @@ order of cost:
   pages hold nothing past the span, and a count reads them: two pages at
   most. A page the record cache holds anything unsettled of is read too.
 - **Instead.** Either needs something the index does not hold:
-  - each page's last key's collection, or a range refined at a
-    collection's bounds (a sub-header per edge) — so a page's coverage can
+  - each page's last key's collection, or a leaf refined at a
+    collection's bounds — so a page's coverage can
     be proven inside the span;
   - for a page with writes pending, a tally of the cache's inserts and
     removals over it — exact only if a lane write said whether its key was

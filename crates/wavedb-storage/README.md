@@ -19,7 +19,7 @@ durability point. This is where most of WaveDB's engineering energy lives.
 | `manifest`        | The database's `MANIFEST`: magic, format version, shard count, seed, mode — written once at creation, a copy in the object store.                   |
 | `block_file`      | A shard's data files, named by the block each starts at and found by listing: positioned run I/O, create/cut/delete, the lock, fsync.              |
 | `data_file`       | One data file: its handle and name (16 hex digits), the per-file lock, create/cut/delete.                                                              |
-| `ordered`         | The quantized page index of one lane (RFC 0078): sorted sub-headers, one `u32` per page, flags, a list lane's counts; the fold; journal, rebuild. |
+| `ordered`         | The page index of one lane (RFC 0078, RFC 0082): a radix tree of 16-byte nodes (`tree`) over one-block leaves (`leaf`: groups, 40/48-bit entries, collision runs); journal, rebuild. |
 | `pages`           | A type's index as the store addresses it: a key's page, a page's coverage, reads through the page cache.                                          |
 | `shape`           | One round's pages: records routed to the pages their keys fall in, those pages rebuilt and cut on a quantum boundary when over target.          |
 | `lane_read`       | A scan or count of an ordered lane, started synchronously and finished after restoring any evicted page it meets.                                |
@@ -51,7 +51,7 @@ durability point. This is where most of WaveDB's engineering energy lives.
 | `settle`          | The record cache's side of a settle: what is unsettled, and the cache-eviction budget.                                                             |
 | `compact`         | Compaction's phases and surface (`compact_step`, `compact`, `reclaim`, `space`): move, drop the old addressing, seal, cut and delete.              |
 | `defrag`          | Compaction's moves: the emptiest data file's runs, highest first, verbatim, into the active file — one window write per round, in key order.      |
-| `regroup`         | Compaction's regroup (RFC 0078 §12, RFC 0081 §3): runs of scattered ranges' pages moved side by side in key order, so each folds into one sub-header. |
+| `regroup`         | Compaction's regroup (RFC 0078 §12, RFC 0081 §3): runs of scattered groups' pages moved side by side in key order, so each folds into one group. |
 | `regroup_merge`   | Compaction's merge: neighbouring pages of one collection that removals left small, together at most half a page, rewritten as one.                |
 | `remote_compact`  | The object store's compaction (RFC 0070 §8): a survey run like a recovery, blind DELETEs below the horizon, mostly free files carried forward. |
 | `convert`         | Converting a database from or to disk mode, offline: the pages flagged for upload, or brought back from the object store.          |
@@ -217,25 +217,32 @@ append at their tail in creation order. A lane entry's key is its chain's
 key range.
 
 A page holds the keys of one contiguous range, and the index finds it in
-RAM:
-- **sorted sub-headers**, each a range of the key space: a shared prefix,
-  the next 8 bytes quantized by a power-of-two shift, a base block and the
-  multipliers of the entries' address and size fields;
-- under each, **one `u32` per page** — `q << 16 | address | size` — its
-  first quantum and its run; beside it a flag byte (`PENDING`: not uploaded,
-  `EVICTED`: gone from disk), and in a declared list's lane a **count**, how
-  many entries the page holds (255 means "read it").
+RAM (RFC 0082):
+- a **radix tree** of 16-byte nodes, each reading a contiguous window of
+  the key's bits, down to **leaves** of one block each — up to 1024
+  entries and 12 KiB: a residue (the leaf's own key bits), **groups**
+  (10 B: first entry, base block, shape) and the entries;
+- an **entry** is 40 bits (48 in a declared list's lane): a quantum (a
+  difference from the leaf's start), flags (`PENDING`: not uploaded,
+  `EVICTED`: gone from disk, `RUN`), in a list's lane a **count** (how
+  many entries the page holds; 255 means "read it"), then address and size
+  against its group's base. A page its group cannot reach (16 address
+  bits: 256 MiB on disk; 12 bits, 16 MiB, in a list's lane) starts a group;
+- keys sharing 64 bytes are cut as a **run**: the same quantum, the later
+  pages' first keys kept in the leaf.
 
-A lookup is two binary searches: the sub-header, then the entry. A page
-boundary is always a quantum boundary, so a key names exactly one page.
+A lookup walks the tree to a leaf, then searches its entries. A page
+boundary is a quantum boundary (or a run's kept key), so a key names
+exactly one page.
 
 A page a round rewrites over `target_blocks_per_bucket` is **cut in that
-round** — at its middle, or the quantum boundary nearest it, refining the
-range when its keys share one quantum. Every page is rewritten
+round** — at its middle, or the quantum boundary nearest it, opening a
+leaf when its keys share one quantum. Every page is rewritten
 copy-on-write into the round's window, so the index only ever points at a
 fully written page. What changed is journaled and named in the round's
-header (`RangeRecord`: a range whole, some entries, or gone); a reopen
-rebuilds each index from the newest header down.
+header (`LeafRecord`: a `Whole` leaf, some `Entries`, or `Gone`, keyed by
+the leaf's trimmed start); a reopen rebuilds the leaves from the newest
+header down and `Rebuild` builds the tree from them.
 
 A **scan** walks the index from the span's edge, one page's coverage at a
 time, merging each page with the record cache's keys over it. In a counted
@@ -372,11 +379,11 @@ mutation → the type's record log (RAM) → (client confirmed)
    files, so no write is about to cut it again), with the holes among
    them (RFC 0081 §7–§8), and before
    the sealing it **regroups**: a page rewritten far from its range's
-   base gets a range of its own — a span over a cold page too, which cuts
-   its range in three — and runs of neighbouring ranges, every two of them
+   base starts a group of its own — a span over a cold page too, rather than
+   cutting a range in three — and runs of small groups (`scattered`), every two of them
    one of a few pages, have their pages moved the same way, side by side
    in key order (a page named either side of a span once, under both), so
-   the index folds each run into one sub-header
+   the index folds each run into one group
    ([RFC 0078](../../rfcs/0078-ordered-lanes-over-a-quantized-page-index-WIP.md) §12,
    RFC 0081 §3); a merge after it takes each such page with its spans.
    The object store's compaction regroups its own index the same way, its
@@ -389,8 +396,8 @@ mutation → the type's record log (RAM) → (client confirmed)
    entries fragments and spans add past a clean index are RAM per write,
    so once they pass the budget a batch's first round merges the runs that
    give back the most of them, and a store written without pause keeps its
-   index within the budget plus the clean index of its data. The ranges
-   spans over cold pages cut are not a write's to pay: past the budget the
+   index within the budget plus the clean index of its data. The groups
+   spans over cold pages start are not a write's to pay: past the budget the
    store asks for the cleaner (`PageStore::wants_regroup`), and the node
    compacts on it.
 
