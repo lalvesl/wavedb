@@ -1,6 +1,7 @@
 # RFC 0082 — The page index as a tree of bit windows
 
-- **Status:** Planned. Opened 2026-11-20.
+- **Status:** WIP. Opened 2026-11-20; phases 1–5 built 2026-11-20, phase 6
+  (measured) open.
 - **Revises:** [0078](0078-ordered-lanes-over-a-quantized-page-index-WIP.md)
   §3–§4 (the index in RAM; splitting, and new sub-headers), §6 (the records
   a header carries) and §7 (a page's count),
@@ -332,6 +333,67 @@ this RFC is read after it.
 A store of 1 M pages holds ~1 000 leaves and a handful of inner nodes, where
 the same data under spans holds tens of thousands of ranges. The round's
 clone is still there, smaller in proportion.
+
+### 10. As built
+
+The design above held where it met the store; where it did not, the code
+took these choices (2026-11-20).
+
+- **A leaf's word is `prefix` 16 · `width` 10 · residue 38.** The width
+  reaches 512 bits, so a node over leaves can always hold a leaf whatever
+  its depth: when no window can tell its leaves apart, they stay under one
+  node, their residues in their blocks. The 41-bit inline residue becomes
+  38.
+- **A run's later pages keep their first keys,** whole, at the end of the
+  leaf's block. The store names a page by a key — its coverage, the clip
+  of a page to its entry, a round's staging — and a run's pages share a
+  quantum, so a quantum cannot name them. With their keys, a lookup in a
+  run is exact: no `Found::Run`, no page read, and the readers are
+  unchanged. A run forms where the two keys of a cut share 64 bytes, or in
+  a quantum that already holds a run. It costs its keys' bytes in RAM, only
+  for keys that collide.
+- **A group's shape records its size bits,** 5, not its address bits: the
+  address takes what the layout's field leaves, 16 bits in a plain lane and
+  12 in a list's, so one seed serves both.
+- **The tree's shape is what a build makes of its leaves.** A node at
+  offset `o` reads the widest window under which no leaf's entries straddle
+  two values (a leaf's *reach*: the bits its entries' starts share) and
+  which parts its leaves in at most 128; where they are at most 128 and
+  their residues fit their words, it holds them itself. A new leaf goes
+  where its start says; a node it overfills, or whose window its reach
+  cannot meet, is rebuilt with its subtree. A removal drops the nodes it
+  empties and merges nothing: the next rebuild of that subtree, or the
+  next open, restores the build's shape. A path crosses at most 16 inner
+  levels.
+- **A cut past its leaf's quanta** opens a leaf at the right page's first
+  key, its resolution the 16 bits after the bit where it parts from the
+  left page's last. A refine gives the page a leaf starting at its first
+  key, its resolution the 16 bits after where its first and last keys part;
+  the entries before stay, a hole where the page's quantum began, and those
+  after go to a leaf starting at the next entry — no hole at its head.
+- **Records name a leaf's resolution absolutely** (`bits`, from the key's
+  first bit), since the tree above it is rebuilt: `Whole` is the start,
+  `bits`, whether it counts, its groups, its entries' words and its runs'
+  keys; `Entries` restates the leaf's groups and each entry by quantum,
+  place in its run, group and word. A cut inside a group is an `Entries`
+  record; anything that moves a run's places, or the groups, is `Whole`.
+- **`ThinEither` changes a side through `with_mut`,** a closure, not a
+  guard: a guard the caller could forget would leave the either on a freed
+  block. Its two slices are read and changed in place through `slices` /
+  `slices_mut`, which cannot move the block.
+- **A `Whole` record packs its entries** in 5 bytes each (6 in a list's
+  lane), as the leaf holds them, and a leaf is split past 12 KiB of block
+  (`MAX_LEAF_BYTES`) as past 1 024 entries, so a run's keys cannot grow a
+  record past what a header holds — but for a single run no start can part,
+  whose keys a header must then hold whole.
+- **The store counts groups where it counted ranges**: the census reports
+  `leaves`, `groups` and `collisions`, and the regroup (RFC 0081 §3)
+  gathers runs of small groups, which merge once their pages lie side by
+  side. Its tests write a list's lane, whose groups reach 16 MiB: a plain
+  lane's reach out of 256 MiB takes more than a test writes.
+- **Two leaves do not fold yet.** A refine or a split leaves leaves a fold
+  could join; at ~40 bytes a leaf, they cost little next to a range, and the
+  measurements will say whether a fold earns its code.
 
 ## Phases
 
