@@ -138,14 +138,38 @@ impl Bits {
         }
     }
 
-    /// The start `q` quanta past this one at resolution `bits`, if it
-    /// stays within those bits.
+    /// The start `q` quanta past this one at resolution `bits` — a quantum
+    /// one unit of bit `bits - 1` — its finer bits kept; `None` past the
+    /// last key.
     #[must_use]
     pub fn plus(&self, bits: usize, q: u32) -> Option<Self> {
-        let moved = self.wide(0, bits).plus(q)?;
-        let mut out = Self([0; BYTES]);
-        out.put(0, &moved);
-        Some(out)
+        let mut out = *self;
+        // `q` lands with its lowest bit at bit `bits - 1`.
+        let low = bits.checked_sub(1)?;
+        let mut carry = u64::from(q);
+        let mut bit = low;
+        // Add byte-aligned from the byte holding bit `low`.
+        let skew = 7 - (bit % 8);
+        carry <<= skew;
+        bit /= 8;
+        loop {
+            let sum = u64::from(out.0[bit]) + (carry & 0xFF);
+            out.0[bit] = sum as u8;
+            carry = (carry >> 8) + (sum >> 8);
+            if carry == 0 {
+                return Some(out);
+            }
+            bit = bit.checked_sub(1)?;
+        }
+    }
+
+    /// Bits up to its last set one: the precision of the start it is.
+    #[must_use]
+    pub fn precision(&self) -> usize {
+        self.0
+            .iter()
+            .rposition(|&b| b != 0)
+            .map_or(0, |i| 8 * i + 8 - self.0[i].trailing_zeros() as usize)
     }
 
     /// The first bit at which it and `other` differ; `None` when equal.
