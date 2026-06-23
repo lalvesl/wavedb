@@ -181,3 +181,66 @@ fn the_first_difference_is_a_bit_padded_keys_part_at() {
         assert_eq!(first_difference(&a, &b), want);
     }
 }
+
+#[test]
+fn a_difference_begins_where_its_lead_bit_is_whatever_the_carry() {
+    // 0x00FF..FF to 0x0100..00: the keys part at bit 7, but differ by one.
+    let (a, b) = ([0x00, 0xFF, 0xFF], [0x01, 0x00, 0x00]);
+    assert_eq!(first_difference(&a, &b), Some(7));
+    assert_eq!(difference_bit(&a, &b), Some(23));
+    assert_eq!(difference_bit(&b, &a), None);
+    assert_eq!(difference_bit(&a, &a), None);
+    let mut rng = Rng(19);
+    for _ in 0..2_000 {
+        let (x, y) = (rng.key(), rng.key());
+        let (lo, hi) = if super::super::key::cmp_padded(&x, &y).is_lt() {
+            (x, y)
+        } else {
+            (y, x)
+        };
+        if let (Some(lead), Some(part)) =
+            (difference_bit(&lo, &hi), first_difference(&lo, &hi))
+        {
+            assert!(lead >= part, "{lo:?} {hi:?}");
+        }
+    }
+}
+
+#[test]
+fn a_start_moves_by_quanta_keeping_its_finer_bits() {
+    let start = Bits::of(&[0x12, 0x34, 0x56, 0x78], DEPTH);
+    // Quanta of 16 bits: one unit of the second byte.
+    let moved = start.plus(16, 3).unwrap();
+    assert_eq!(moved.trimmed(), [0x12, 0x37, 0x56, 0x78]);
+    assert_eq!(
+        start.plus(16, 0xFFFF - 0x1234 + 1),
+        None,
+        "past the last key"
+    );
+    let moved = start.plus(12, 1).unwrap();
+    assert_eq!(moved.trimmed(), [0x12, 0x44, 0x56, 0x78]);
+    assert_eq!(start.precision(), 29);
+    assert_eq!(Bits::of(&[], 0).precision(), 0);
+    assert_eq!(Bits::of(&[0x80], 8).precision(), 1);
+}
+
+#[test]
+fn a_shifted_difference_counts_whole_quanta() {
+    let mut rng = Rng(23);
+    for _ in 0..20_000 {
+        let width = 1 + rng.below(120) as usize;
+        let shift = rng.below(width as u64 + 1) as usize;
+        let (a, b) = (rng.key(), rng.key());
+        let (ma, mb) = (model(&a, 0, width), model(&b, 0, width));
+        let want = if ma < mb {
+            Diff::Before
+        } else if (ma - mb) >> shift <= 0xFFFF {
+            Diff::At(((ma - mb) >> shift) as u16)
+        } else {
+            Diff::Past
+        };
+        let got =
+            Wide::of(&a, 0, width).diff_shifted(&Wide::of(&b, 0, width), shift);
+        assert_eq!(got, want, "{a:?} - {b:?} w {width} >> {shift}");
+    }
+}
