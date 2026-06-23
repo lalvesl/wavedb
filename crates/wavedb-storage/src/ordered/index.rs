@@ -301,7 +301,7 @@ pub(super) fn quantum(
         let after = super::bits::window(key, shared, 1) == 1;
         return after.then_some(QUANTA);
     }
-    match Wide::of(key, base, leaf.width()).diff(&leaf.residue()) {
+    match super::tree::quanta(leaf, base, key) {
         Diff::Before => None,
         Diff::At(q) => Some(u32::from(q)),
         Diff::Past => Some(QUANTA),

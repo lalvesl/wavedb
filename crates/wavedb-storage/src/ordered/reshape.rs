@@ -8,7 +8,7 @@
 use std::cmp::Ordering;
 use std::ops::Range;
 
-use super::bits::{Bits, DEPTH, first_difference};
+use super::bits::{Bits, DEPTH, difference_bit, first_difference};
 use super::index::{
     MAX_LEAF_BYTES, MAX_LEAF_ENTRIES, PageIndex, Placed, QUANTA, quantum,
 };
@@ -39,6 +39,21 @@ pub enum CutOutcome {
     /// The two keys are one key to the index (equal padded with zeros), a
     /// key lies outside the page, or the right page cannot be named.
     Inseparable,
+}
+
+/// Bits a leaf opened past its neighbour's quanta leaves the page cut: the
+/// page spans at most 2^`SPREAD` of the 65 536, so ~1 000 pages like it —
+/// a stream's next ones — fill the leaf before a key passes its quanta.
+const SPREAD: usize = 6;
+
+/// The resolution of a leaf a cut opens past its neighbour's quanta:
+/// `SPREAD` bits below where the page's span — its last key less its first —
+/// begins. The leaf starts at the right page's first key itself, so the
+/// cut's two keys need no quantum between them.
+fn resolution(keys: &Cut<'_>) -> Option<usize> {
+    let parted = first_difference(keys.left_last, keys.right_first)?;
+    let span = difference_bit(keys.first, keys.last).unwrap_or(parted);
+    Some((span + SPREAD).min(DEPTH))
 }
 
 /// A leaf's parts over `range` of its entries, their quanta less `less`:
@@ -128,7 +143,7 @@ impl PageIndex {
                 let q = right_q as u16;
                 return self.insert_after(at, q, right, Some(keys.right_first));
             }
-            match self.refine(at, keys.first, keys.last) {
+            match self.refine(at, keys) {
                 Some(moved) => at = moved,
                 None => return CutOutcome::Inseparable,
             }
@@ -167,14 +182,13 @@ impl PageIndex {
     }
 
     /// The right half of a cut past its leaf's quanta: a leaf of its own,
-    /// starting where `right_first` parts from `left_last`, its quanta the
-    /// 16 bits after.
+    /// starting at `right_first`, at the resolution [`resolution`] gives
+    /// the cut.
     fn open_past(&mut self, keys: &Cut<'_>, right: Placed) -> CutOutcome {
-        let Some(d) = first_difference(keys.left_last, keys.right_first) else {
+        let Some(bits) = resolution(keys) else {
             return CutOutcome::Inseparable;
         };
-        let bits = (d + 16).min(DEPTH);
-        let start = Bits::of(keys.right_first, bits);
+        let start = Bits::of(keys.right_first, DEPTH);
         let Some(leaf) = self.one_page(right) else {
             return CutOutcome::Inseparable;
         };
@@ -185,17 +199,22 @@ impl PageIndex {
     }
 
     /// Give `at`'s page, all of whose keys lie in its quantum, a leaf of
-    /// its own: starting at `first`, its quanta the 16 bits after the bit
-    /// `first` and `last` part at. The entries before stay, a hole where
-    /// the page's quantum began; those after go to a leaf starting at the
-    /// next entry. Returns the page's slot.
-    fn refine(&mut self, at: Slot, first: &[u8], last: &[u8]) -> Option<Slot> {
+    /// its own: its quanta the 16 bits after those its first and last keys
+    /// share — finer if the cut's two keys share them too — starting where
+    /// those shared bits do, so the keys that come to them later find its
+    /// quanta too. The entries before stay, a hole where the page's quantum
+    /// began, when the leaf starts past it; those after go to a leaf
+    /// starting at the next entry. Returns the page's slot.
+    fn refine(&mut self, at: Slot, keys: &Cut<'_>) -> Option<Slot> {
         let (leaf, place) = self.tree.place(at)?;
         let i = at.entry();
-        let bits = (first_difference(first, last)? + 16).min(DEPTH);
-        let start = Bits::of(first, bits);
+        let parted = first_difference(keys.left_last, keys.right_first)?;
+        let shared = first_difference(keys.first, keys.last).unwrap_or(parted);
+        let bits = (shared + 16).max(parted + 1).min(DEPTH);
         let layout = leaf.layout();
         let own = place.start.plus(place.bits, u32::from(leaf.q(i)))?;
+        // Never before the page's entry: the keys there are the entry's before.
+        let start = Bits::of(keys.first, (bits - 16).max(place.bits)).max(own);
         // The page's own leaf: its entry at quantum 0, its group with it.
         let (groups, entries, _) = parts(leaf, i..i + 1, leaf.q(i));
         let middle = self.leaf_of(&groups, &entries, &[]);
@@ -234,7 +253,7 @@ impl PageIndex {
         if let Some((Some(from), leaf)) = right {
             self.add_leaf(Built::new(from, old_bits, leaf));
         }
-        self.tree.locate(&start.bytes()[..bits.div_ceil(8)])
+        self.tree.locate(start.bytes())
     }
 
     /// Split `at`'s leaf before entry `m` — or the nearest entry before it

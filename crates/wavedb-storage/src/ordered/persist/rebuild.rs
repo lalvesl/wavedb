@@ -193,5 +193,5 @@ fn leaf_of(
         &entries,
         &whole.tails,
     );
-    Ok(Built::new(Bits::of(&whole.start, bits), bits, leaf))
+    Ok(Built::new(Bits::of(&whole.start, DEPTH), bits, leaf))
 }

@@ -41,6 +41,9 @@ pub struct LeafHead {
     pub groups: u8,
     /// 5, or 6 in a list's lane.
     pub entry_bytes: u8,
+    /// Its resolution: its quanta are units of this bit of the key, its
+    /// start as fine as its residue says.
+    pub bits: u16,
 }
 
 /// A leaf: its word and its block.
@@ -96,6 +99,7 @@ impl LeafNode {
             entries: u16::try_from(entries.len()).unwrap_or(u16::MAX),
             groups: u8::try_from(groups.len()).unwrap_or(u8::MAX),
             entry_bytes: eb as u8,
+            bits: 0,
         };
         let inline = if outline == 0 {
             residue.to_u64().unwrap_or(0)
@@ -143,6 +147,17 @@ impl LeafNode {
         } else {
             Layout::PLAIN
         }
+    }
+
+    /// Its resolution: a quantum is one unit of bit `resolution() - 1`.
+    #[must_use]
+    pub fn resolution(&self) -> usize {
+        usize::from(self.block.head().bits)
+    }
+
+    /// Set its resolution, its quanta as they are.
+    pub fn set_resolution(&mut self, bits: usize) {
+        self.block.head_mut().bits = u16::try_from(bits).unwrap_or(u16::MAX);
     }
 
     /// Entries held.
