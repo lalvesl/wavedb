@@ -2,7 +2,7 @@
 
 use super::super::leaf::Layout;
 use super::super::{GroupRecord, WholeLeaf};
-use super::records::persisted_lane;
+use super::records::{leaves_of, persisted_lane, rebuilt};
 use super::*;
 use crate::StorageError;
 
@@ -202,4 +202,116 @@ fn a_leaf_whose_tails_do_not_match_its_runs_is_corrupt() {
         ..valid_whole()
     };
     assert!(rebuild_of(whole).is_ok());
+}
+
+/// Keys of one 64-byte head cut short at a length drawn from a few, then
+/// six random bytes: those at 64 collide, the others part earlier.
+fn colliding_short(rng: &mut Rng, n: usize) -> Vec<Vec<u8>> {
+    let head = [0xA5u8; 64];
+    let lengths = [17, 20, 25, 30, 40, 64, 64, 64];
+    (0..n)
+        .map(|_| {
+            let len = lengths[rng.below(lengths.len() as u64) as usize];
+            let mut k = head[..len].to_vec();
+            k.extend(rng.bytes(6));
+            k
+        })
+        .collect()
+}
+
+/// Every leaf holds at most what a header may restate: its entries, its
+/// block and its groups.
+fn assert_leaves_bounded(ix: &PageIndex) {
+    for (_, leaf, _) in ix.leaves() {
+        assert!(leaf.len() <= MAX_LEAF_ENTRIES, "{} entries", leaf.len());
+        assert!(leaf.bytes() <= MAX_LEAF_BYTES, "{} bytes", leaf.bytes());
+        assert!(u8::try_from(leaf.groups()).is_ok(), "u8 groups");
+    }
+}
+
+#[test]
+fn a_long_run_splits_into_bounded_leaves_that_find_every_key() {
+    for seed in 1..=12u64 {
+        let mut rng = Rng(seed.wrapping_mul(0x9E37_79B9) | 1);
+        let keys = colliding_short(&mut rng, 900);
+        let mut lane = Lane::new(Shape::DISK, 4, 1);
+        lane.run(&keys, 300);
+        lane.ix.split_long();
+        lane.verify();
+        assert_leaves_bounded(&lane.ix);
+    }
+}
+
+/// A lane over 600 keys of one 64-byte head, the leaf holding their run cut
+/// in the middle of it: the second leaf begins at one of the run's pages.
+fn lane_with_split_run() -> Lane {
+    let mut rng = Rng(67);
+    let keys = colliding(&mut rng, 600);
+    let mut lane = Lane::new(Shape::DISK, 8, 2);
+    lane.run(&keys, 0);
+    let (at, m) = lane
+        .ix
+        .leaves()
+        .find_map(|(at, leaf, _)| {
+            let runs: Vec<usize> = (0..leaf.len())
+                .filter(|&i| leaf.flags(i) & RUN != 0)
+                .collect();
+            (runs.len() >= 8).then(|| (at, runs[runs.len() / 2]))
+        })
+        .expect("a leaf holds a run");
+    lane.ix.split(at, m);
+    lane.verify();
+    lane
+}
+
+#[test]
+fn keys_before_at_and_past_a_second_leafs_first_tail_route_to_their_leaf() {
+    let lane = lane_with_split_run();
+    let leaves: Vec<(Slot, Option<Vec<u8>>)> = lane
+        .ix
+        .leaves()
+        .map(|(at, leaf, _)| (at, leaf.first_tail().map(<[u8]>::to_vec)))
+        .collect();
+    let second = leaves
+        .iter()
+        .position(|(_, tail)| tail.is_some())
+        .expect("a leaf begins inside the run");
+    assert!(second > 0, "a leaf of the run comes before it");
+    let second_at = leaves[second].0;
+    let tail = leaves[second].1.clone().unwrap();
+    let first_at = leaves[second - 1].0;
+    let leaf_of = |key: &[u8]| match lane.ix.find(key) {
+        Found::Page { at, .. } => at.with_entry(0),
+        other => panic!("a key of the run has a page: {other:?}"),
+    };
+    let mut stored: Vec<&Vec<u8>> = lane.pages.values().flatten().collect();
+    stored.sort_by(|a, b| cmp_padded(a, b));
+    let i = stored
+        .iter()
+        .position(|k| **k == tail)
+        .expect("a tail is a key");
+    assert_eq!(leaf_of(stored[i - 1]), first_at, "the key before the tail");
+    assert_eq!(leaf_of(&tail), second_at, "the tail itself");
+    assert_eq!(leaf_of(stored[i + 1]), second_at, "the key after the tail");
+    // Keys no page holds: below the tail within its quantum, and past it.
+    let mut below = tail[..64].to_vec();
+    below.extend([0; 6]);
+    assert_eq!(leaf_of(&below), first_at, "a key just below the tail");
+    let mut above = tail;
+    above.extend([0xFF; 4]);
+    assert_eq!(leaf_of(&above), second_at, "a key just past the tail");
+}
+
+#[test]
+fn a_run_split_in_two_leaves_rebuilds_from_its_headers_and_routes_alike() {
+    let mut lane = lane_with_split_run();
+    lane.ix.record_all();
+    let (records, _) = lane.ix.drain(usize::MAX);
+    let again = rebuilt(&[(lane.ix.leaf_count(), records)], lane.ix.seed());
+    assert_eq!(leaves_of(&again), leaves_of(&lane.ix));
+    check(&again);
+    assert!(again.leaves().any(|(_, l, _)| l.first_tail().is_some()));
+    for key in lane.pages.values().flatten() {
+        assert_eq!(again.find(key), lane.ix.find(key));
+    }
 }
