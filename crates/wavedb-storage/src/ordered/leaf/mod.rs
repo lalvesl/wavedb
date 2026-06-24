@@ -267,6 +267,17 @@ impl LeafNode {
         self.tails().nth(k)
     }
 
+    /// The first key of the leaf's first page, if the leaf begins inside a
+    /// run: its quantum is the previous leaf's, and this key tells the two
+    /// apart (RFC 0088).
+    #[must_use]
+    pub fn first_tail(&self) -> Option<&[u8]> {
+        if self.is_empty() {
+            return None;
+        }
+        self.tail(0)
+    }
+
     /// The runs' first keys, in entry order.
     pub fn tails(&self) -> impl Iterator<Item = &[u8]> {
         let mut rest = &self.block[self.tails_at()..];

@@ -82,6 +82,19 @@ impl LeafNode {
         self.set_entry(i, layout.with_flags(word, layout.flags(word) & !RUN));
     }
 
+    /// Entry `i`, the first of its quantum, made a run's later page with
+    /// the first key `tail`: its flag set and the key kept.
+    pub fn make_run(&mut self, i: usize, tail: &[u8]) {
+        if self.flags(i) & RUN != 0 {
+            return;
+        }
+        let k = (0..i).filter(|&j| self.flags(j) & RUN != 0).count();
+        self.insert_tail(k, tail);
+        let layout = self.layout();
+        let word = self.entry(i);
+        self.set_entry(i, layout.with_flags(word, layout.flags(word) | RUN));
+    }
+
     /// Groups holding no entry gone; the first group starts at entry 0.
     pub(super) fn drop_empty_groups(&mut self) {
         let mut g = 0;

@@ -2,7 +2,9 @@
 //! from them, newest header first.
 //!
 //! Only leaves are recorded, each named by its **start**, trailing zero
-//! bytes trimmed. Three records name a leaf:
+//! bytes trimmed — and, for a leaf that begins inside a run, its first tail
+//! ([`name_of`], RFC 0088): leaves of one run can share a start. Three
+//! records name a leaf:
 //! - [`LeafRecord::Whole`]: its resolution, groups, entries and its runs'
 //!   first keys — what any change to its shape writes (an entry dropped, a
 //!   group added, a leaf opened or split), and what the spare room
@@ -22,7 +24,7 @@ use wavedb_core::wire::{END_BYTES, WaveWire};
 
 mod rebuild;
 
-use super::leaf::{Group, Layout, LeafNode, Shape};
+use super::leaf::{Group, Layout, LeafNode, RUN, Shape};
 use super::tree::Place;
 use crate::error::{StorageError, StorageResult};
 pub use rebuild::Rebuild;
@@ -32,13 +34,15 @@ pub use rebuild::Rebuild;
 pub enum LeafRecord {
     Whole(WholeLeaf),
     Entries {
-        start: Vec<u8>,
+        /// The leaf's name ([`name_of`]).
+        name: Vec<u8>,
         counted: bool,
         groups: Vec<GroupRecord>,
         entries: Vec<EntryRecord>,
     },
     Gone {
-        start: Vec<u8>,
+        /// The leaf's name ([`name_of`]).
+        name: Vec<u8>,
     },
 }
 
@@ -114,6 +118,51 @@ pub(super) fn whole_of(leaf: &LeafNode, place: &Place) -> LeafRecord {
     })
 }
 
+/// A leaf's name: its start, trimmed, escaped so a zero byte is `00 FF`, a
+/// terminator `00 00`, and its first tail when it begins inside a run. Names
+/// sort as the leaves do, and tell apart the leaves of one run, which can
+/// share a start.
+#[must_use]
+pub(super) fn name_of(start: &[u8], first_tail: Option<&[u8]>) -> Vec<u8> {
+    let mut name = Vec::with_capacity(start.len() + 2);
+    for &b in start {
+        name.push(b);
+        if b == 0 {
+            name.push(0xFF);
+        }
+    }
+    name.extend([0, 0]);
+    name.extend_from_slice(first_tail.unwrap_or_default());
+    name
+}
+
+/// A key that finds the leaf `name` names: its first tail if it has one,
+/// else its start.
+#[must_use]
+pub(super) fn probe_of(name: &[u8]) -> Vec<u8> {
+    let (mut start, mut i) = (Vec::new(), 0);
+    while i < name.len() {
+        match (name[i], name.get(i + 1)) {
+            (0, Some(0xFF)) => {
+                start.push(0);
+                i += 2;
+            }
+            (0, _) => {
+                i += 2;
+                break;
+            }
+            (b, _) => {
+                start.push(b);
+                i += 1;
+            }
+        }
+    }
+    match name.get(i..) {
+        Some(tail) if !tail.is_empty() => tail.to_vec(),
+        _ => start,
+    }
+}
+
 pub(super) const fn layout(counted: bool) -> Layout {
     if counted {
         Layout::COUNTED
@@ -123,6 +172,17 @@ pub(super) const fn layout(counted: bool) -> Layout {
 }
 
 impl WholeLeaf {
+    /// The name of the leaf it holds ([`name_of`]).
+    #[must_use]
+    pub fn name(&self) -> Vec<u8> {
+        let begins_in_run = self
+            .words()
+            .and_then(|w| w.first().copied())
+            .is_some_and(|e| layout(self.counted).flags(e) & RUN != 0);
+        let tail = begins_in_run.then(|| self.tails.first()).flatten();
+        name_of(&self.start, tail.map(Vec::as_slice))
+    }
+
     /// `words` as a record holds them.
     #[must_use]
     pub fn pack(counted: bool, words: &[u64]) -> Vec<u8> {
@@ -157,12 +217,12 @@ impl LeafRecord {
         Self::STACK_SIZE + END_BYTES + self.heap_size()
     }
 
-    /// The start of the leaf it names.
+    /// The name of the leaf it names.
     #[must_use]
-    pub fn start(&self) -> &[u8] {
+    pub fn name(&self) -> Vec<u8> {
         match self {
-            Self::Whole(w) => &w.start,
-            Self::Entries { start, .. } | Self::Gone { start } => start,
+            Self::Whole(w) => w.name(),
+            Self::Entries { name, .. } | Self::Gone { name } => name.clone(),
         }
     }
 

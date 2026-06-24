@@ -27,6 +27,7 @@ enum Building {
 /// One index being rebuilt from its records, newest header first.
 #[derive(Default)]
 pub struct Rebuild {
+    /// By name, so in the order of the leaves.
     leaves: BTreeMap<Vec<u8>, Building>,
     /// Leaves the newest header says the index holds.
     live: usize,
@@ -59,8 +60,8 @@ impl Rebuild {
     /// newer records still change that an older one says is gone.
     pub fn take(&mut self, records: &[LeafRecord]) -> StorageResult<()> {
         for record in records {
-            let start = record.start().to_vec();
-            let state = self.leaves.remove(&start);
+            let name = record.name();
+            let state = self.leaves.remove(&name);
             let next = match (state, record) {
                 (Some(done @ (Building::Closed(_) | Building::Gone)), _) => {
                     done
@@ -96,7 +97,7 @@ impl Rebuild {
                 }
                 (None, LeafRecord::Gone { .. }) => Building::Gone,
             };
-            self.leaves.insert(start, next);
+            self.leaves.insert(name, next);
         }
         Ok(())
     }
