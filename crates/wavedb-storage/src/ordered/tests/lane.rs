@@ -111,3 +111,21 @@ fn removing_the_first_page_hands_its_keys_on() {
     ));
     check(&ix);
 }
+
+/// A stream's pages fill their leaves: a leaf opened past the quanta of
+/// the one before leaves room for ~1 000 pages like the one cut, not one.
+#[test]
+fn a_time_stream_fills_its_leaves() {
+    let mut rng = Rng(41);
+    let keys = time_keys(&mut rng, 30_000);
+    let mut lane = Lane::new(Shape::DISK, 8, 1);
+    for key in &keys {
+        lane.insert(key.clone());
+    }
+    lane.ix.split_long();
+    let pages = lane.ix.pages().count();
+    let leaves = lane.ix.leaf_count();
+    assert!(pages > 3_000, "{pages} pages");
+    assert!(leaves * 100 < pages, "{leaves} leaves for {pages} pages");
+    lane.verify();
+}

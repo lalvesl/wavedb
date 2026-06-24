@@ -112,8 +112,7 @@ impl Tree {
                     if u64::from(leaf.prefix()) < value {
                         return Some(slot.at(i - 1, last));
                     }
-                    let diff =
-                        Wide::of(key, base, leaf.width()).diff(&leaf.residue());
+                    let diff = quanta(leaf, base, key);
                     let entry = match diff {
                         Diff::At(q) => in_run(leaf, leaf.search(q), key),
                         Diff::Past => in_run(leaf, last, key),
@@ -187,7 +186,7 @@ impl Tree {
         let cons = node.cons();
         start.put(o, &Wide::small(u64::from(leaf.prefix()), cons));
         start.put(o + cons, &leaf.residue());
-        let bits = o + cons + leaf.width();
+        let bits = leaf.resolution();
         Some((
             leaf,
             Place {
@@ -301,6 +300,16 @@ impl Tree {
     pub fn ram_bytes(&self) -> u64 {
         self.root.ram_bytes()
     }
+}
+
+/// How many quanta past `leaf`'s start `key` lies, the leaf's residue
+/// starting at bit `base`: the difference of their bits, less those finer
+/// than its resolution.
+#[must_use]
+pub fn quanta(leaf: &LeafNode, base: usize, key: &[u8]) -> Diff {
+    let width = leaf.width();
+    let shift = (base + width).saturating_sub(leaf.resolution());
+    Wide::of(key, base, width).diff_shifted(&leaf.residue(), shift)
 }
 
 /// The entry of `leaf` a key lands on, `entry` the last of its quantum:

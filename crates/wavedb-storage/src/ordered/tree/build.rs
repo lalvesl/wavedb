@@ -34,7 +34,8 @@ pub struct Built {
 impl Built {
     /// `leaf`, starting at `start`, its quanta units of bit `bits`.
     #[must_use]
-    pub fn new(start: Bits, bits: usize, leaf: LeafNode) -> Self {
+    pub fn new(start: Bits, bits: usize, mut leaf: LeafNode) -> Self {
+        leaf.set_resolution(bits);
         let last = leaf.len().checked_sub(1).map_or(0, |i| leaf.q(i));
         let reach = start
             .plus(bits, u32::from(last))
@@ -46,6 +47,15 @@ impl Built {
             reach,
             leaf,
         }
+    }
+}
+
+impl Built {
+    /// The width of its residue below `base`: its start's bits there, or its
+    /// resolution's, whichever reach further.
+    #[must_use]
+    pub fn width_at(&self, base: usize) -> usize {
+        self.start.precision().max(self.bits).saturating_sub(base)
     }
 }
 
@@ -71,7 +81,7 @@ pub(super) fn build(leaves: Vec<Built>, o: usize, depth: usize) -> Inner {
     };
     let fit = reach.saturating_sub(o);
     let cons = fit.min(LEAF_CONS);
-    let inline = leaves.iter().all(|b| b.bits - (o + cons) <= INLINE);
+    let inline = leaves.iter().all(|b| b.width_at(o + cons) <= INLINE);
     if depth >= MAX_DEPTH || fit == 0 || (leaves.len() <= FANOUT && inline) {
         return over_leaves(leaves, o, cons);
     }
@@ -125,7 +135,7 @@ fn over_leaves(leaves: Vec<Built>, o: usize, cons: usize) -> Inner {
         .into_iter()
         .map(|mut b| {
             let prefix = b.start.window(o, cons as u32) as u16;
-            let residue = b.start.wide(base, b.bits - base);
+            let residue = b.start.wide(base, b.width_at(base));
             b.leaf.set_position(prefix, &residue);
             b.leaf
         })
@@ -199,7 +209,7 @@ impl Tree {
                 }
                 Either::Right(leaves) => {
                     let base = offset + c;
-                    let residue = built.start.wide(base, built.bits - base);
+                    let residue = built.start.wide(base, built.width_at(base));
                     built.leaf.set_position(value as u16, &residue);
                     let _ = leaves.insert(i, built.leaf);
                 }
@@ -281,7 +291,7 @@ fn collect(node: &mut Inner, o: usize, start: Bits, out: &mut Vec<Built>) {
                 let mut s = start;
                 s.put(o, &Wide::small(u64::from(leaf.prefix()), c));
                 s.put(o + c, &leaf.residue());
-                let bits = o + c + leaf.width();
+                let bits = leaf.resolution();
                 out.push(Built::new(s, bits, leaf));
             }
         }
