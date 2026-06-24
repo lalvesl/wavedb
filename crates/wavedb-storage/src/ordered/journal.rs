@@ -11,13 +11,16 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use super::index::PageIndex;
 use super::leaf::LeafNode;
-use super::persist::{EntryRecord, LeafRecord, groups_of, whole_of};
+use super::persist::{
+    EntryRecord, LeafRecord, groups_of, name_of, probe_of, whole_of,
+};
+use super::tree::Place;
 use super::tree::Slot;
 
 /// An entry as a record names it: its quantum, its place in the quantum.
 type Named = (u16, u16);
 
-/// Leaves an index changed, by start: whole (`None`) or some entries.
+/// Leaves an index changed, by name: whole (`None`) or some entries.
 #[derive(Debug, Clone, Default)]
 pub struct Journal {
     leaves: BTreeMap<Vec<u8>, Option<BTreeSet<Named>>>,
@@ -40,13 +43,13 @@ impl Journal {
 
     /// Everything `other` names, named here too.
     pub fn merge(&mut self, other: &Self) {
-        for (start, named) in &other.leaves {
-            match (self.leaves.get_mut(start), named) {
+        for (name, named) in &other.leaves {
+            match (self.leaves.get_mut(name), named) {
                 (Some(Some(mine)), Some(theirs)) => mine.extend(theirs),
                 (Some(mine), None) => *mine = None,
                 (Some(None), Some(_)) => {}
                 (None, _) => {
-                    self.leaves.insert(start.clone(), named.clone());
+                    self.leaves.insert(name.clone(), named.clone());
                 }
             }
         }
@@ -54,24 +57,29 @@ impl Journal {
 
     /// Every leaf of `pages` named whole.
     pub fn whole_all(&mut self, pages: &PageIndex) {
-        for (_, _, place) in pages.leaves() {
-            self.whole(place.start.trimmed());
+        for (_, leaf, place) in pages.leaves() {
+            self.whole(name_in(leaf, &place));
         }
     }
 
-    pub(super) fn whole(&mut self, start: Vec<u8>) {
-        self.leaves.insert(start, None);
+    pub(super) fn whole(&mut self, name: Vec<u8>) {
+        self.leaves.insert(name, None);
     }
 
-    fn entry(&mut self, start: Vec<u8>, named: Named) {
+    fn entry(&mut self, name: Vec<u8>, named: Named) {
         if let Some(set) = self
             .leaves
-            .entry(start)
+            .entry(name)
             .or_insert_with(|| Some(BTreeSet::new()))
         {
             set.insert(named);
         }
     }
+}
+
+/// The name of `leaf`, placed at `place`.
+fn name_in(leaf: &LeafNode, place: &Place) -> Vec<u8> {
+    name_of(&place.start.trimmed(), leaf.first_tail())
 }
 
 /// Entry `i` of `leaf` as a record names it.
@@ -82,16 +90,17 @@ fn named(leaf: &LeafNode, i: usize) -> Named {
 }
 
 impl PageIndex {
-    /// The start of `at`'s leaf, as records name it.
-    fn start_of(&self, at: Slot) -> Option<Vec<u8>> {
-        Some(self.tree.place(at)?.1.start.trimmed())
+    /// The name of `at`'s leaf, as records name it.
+    pub(super) fn name_at(&self, at: Slot) -> Option<Vec<u8>> {
+        let (leaf, place) = self.tree.place(at)?;
+        Some(name_in(leaf, &place))
     }
 
     /// `at`'s leaf changed shape: a header names it whole — or gone, if no
     /// leaf starts there by then.
     pub(super) fn note_whole(&mut self, at: Slot) {
-        if let Some(start) = self.start_of(at) {
-            self.journal.whole(start);
+        if let Some(name) = self.name_at(at) {
+            self.journal.whole(name);
         }
     }
 
@@ -101,7 +110,7 @@ impl PageIndex {
             return;
         };
         let named = named(leaf, at.entry());
-        self.journal.entry(place.start.trimmed(), named);
+        self.journal.entry(name_in(leaf, &place), named);
     }
 
     /// Whether anything is waiting for a header.
@@ -117,24 +126,27 @@ impl PageIndex {
         self.journal = journal;
     }
 
-    /// The leaf starting at `start`, if one does.
-    fn leaf_at(&self, start: &[u8]) -> Option<Slot> {
-        let at = self.tree.locate(start)?.with_entry(0);
-        (self.start_of(at)? == start).then_some(at)
+    /// The leaf `name` names, if there is one.
+    fn leaf_at(&self, name: &[u8]) -> Option<Slot> {
+        let at = self.tree.locate(&probe_of(name))?.with_entry(0);
+        (self.name_at(at)? == name).then_some(at)
     }
 
-    /// The first leaf starting after `cursor` (or the first of all) — the
-    /// spare room's rotation, which goes by start so a leaf added or gone
+    /// The first leaf named after `cursor` (or the first of all) — the
+    /// spare room's rotation, which goes by name so a leaf added or gone
     /// meanwhile never makes it skip one.
     #[must_use]
     pub fn leaf_after(&self, cursor: Option<&[u8]>) -> Option<Slot> {
         let Some(cursor) = cursor else {
             return self.tree.first();
         };
-        let at = self.tree.locate(cursor).map(|at| at.with_entry(0));
+        let at = self
+            .tree
+            .locate(&probe_of(cursor))
+            .map(|at| at.with_entry(0));
         match at {
             Some(at)
-                if self.start_of(at).is_some_and(|s| s.as_slice() > cursor) =>
+                if self.name_at(at).is_some_and(|s| s.as_slice() > cursor) =>
             {
                 Some(at)
             }
@@ -143,11 +155,11 @@ impl PageIndex {
         }
     }
 
-    /// The record naming `at`'s leaf whole, and its start.
+    /// The record naming `at`'s leaf whole, and its name.
     #[must_use]
     pub fn whole_record(&self, at: Slot) -> Option<(Vec<u8>, LeafRecord)> {
         let (leaf, place) = self.tree.place(at)?;
-        Some((place.start.trimmed(), whole_of(leaf, &place)))
+        Some((name_in(leaf, &place), whole_of(leaf, &place)))
     }
 
     /// Drain what changed into records, as many as `room` bytes hold; what
@@ -167,7 +179,7 @@ impl PageIndex {
         journal
             .leaves
             .keys()
-            .map(|start| self.record_for(journal, start).wire_len())
+            .map(|name| self.record_for(journal, name).wire_len())
             .sum()
     }
 
@@ -180,16 +192,16 @@ impl PageIndex {
     ) -> (Vec<LeafRecord>, usize) {
         let mut records = Vec::new();
         let mut used = 0;
-        let starts: Vec<Vec<u8>> = journal.leaves.keys().cloned().collect();
-        for start in starts {
-            let record = self.record_for(journal, &start);
+        let names: Vec<Vec<u8>> = journal.leaves.keys().cloned().collect();
+        for name in names {
+            let record = self.record_for(journal, &name);
             let len = record.wire_len();
             if used + len > room {
                 break;
             }
             used += len;
             records.push(record);
-            journal.leaves.remove(&start);
+            journal.leaves.remove(&name);
         }
         (records, used)
     }
@@ -201,15 +213,15 @@ impl PageIndex {
         &self.journal
     }
 
-    /// The record naming what changed of the leaf at `start` now.
-    fn record_for(&self, journal: &Journal, start: &[u8]) -> LeafRecord {
-        let place = self.leaf_at(start).and_then(|at| self.tree.place(at));
+    /// The record naming what changed of the leaf `name` names now.
+    fn record_for(&self, journal: &Journal, name: &[u8]) -> LeafRecord {
+        let place = self.leaf_at(name).and_then(|at| self.tree.place(at));
         let Some((leaf, place)) = place else {
             return LeafRecord::Gone {
-                start: start.to_vec(),
+                name: name.to_vec(),
             };
         };
-        let Some(Some(set)) = journal.leaves.get(start) else {
+        let Some(Some(set)) = journal.leaves.get(name) else {
             return whole_of(leaf, &place);
         };
         let entries = (0..leaf.len())
@@ -224,7 +236,7 @@ impl PageIndex {
             })
             .collect();
         LeafRecord::Entries {
-            start: start.to_vec(),
+            name: name.to_vec(),
             counted: leaf.layout().counted(),
             groups: groups_of(leaf),
             entries,

@@ -18,8 +18,8 @@ use super::tree::{Built, Place, Slot, Tree};
 /// restated whole, takes ~6 KiB of a header (at most 128 KiB, RFC 0079).
 pub const MAX_LEAF_ENTRIES: usize = 1024;
 
-/// Bytes a leaf's block holds at most once a round is done with it, but
-/// for a run no start can part: what its keys add to a header's record.
+/// Bytes a leaf's block holds at most once a round is done with it: what
+/// its runs' keys add to a header's record (RFC 0088 splits a run too).
 pub const MAX_LEAF_BYTES: usize = 12 << 10;
 
 /// Quanta a leaf spans: a key past them is in its last entry.
@@ -274,20 +274,29 @@ impl PageIndex {
             return Some(());
         }
         let leaf = self.tree.leaf_mut(at)?;
+        let first_tail = (at.entry() == 0)
+            .then(|| leaf.first_tail().map(<[u8]>::to_vec))
+            .flatten();
         leaf.remove_entry(at.entry());
         if at.entry() == 0 {
             // The new first entry starts where the leaf does, a page of
-            // its own.
+            // its own — or, where the leaf began inside a run, still the
+            // run's page from the removed one's first key on: the leaf before
+            // it holds the keys below, and the leaf must stay told apart
+            // from it.
             leaf.unrun(0);
             let word = leaf.layout().with_q(leaf.entry(0), 0);
             leaf.set_entry(0, word);
+            if let Some(tail) = first_tail {
+                leaf.make_run(0, &tail);
+            }
         }
         Some(())
     }
 
     /// Put `b` in the tree, counted.
     pub(super) fn add_leaf(&mut self, b: Built) {
-        self.journal.whole(b.start.trimmed());
+        self.journal.whole(b.name());
         self.tree.insert(b);
         self.leaves += 1;
     }

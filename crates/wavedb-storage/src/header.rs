@@ -333,7 +333,7 @@ mod tests {
                 ranges: 1,
                 last: HeaderLink::NONE,
                 changed: vec![LeafRecord::Entries {
-                    start: vec![1, 2],
+                    name: vec![1, 2],
                     counted: true,
                     groups: vec![GroupRecord {
                         first: 0,
@@ -385,7 +385,7 @@ mod tests {
             changed: Vec::new(),
         });
         assert_eq!(h.encoded_len(), BARE_BYTES + ENTRY_BYTES);
-        let record = LeafRecord::Gone { start: vec![9; 5] };
+        let record = LeafRecord::Gone { name: vec![9; 5] };
         let len = record.wire_len();
         h.types[0].changed.push(record);
         assert_eq!(h.encoded_len(), BARE_BYTES + ENTRY_BYTES + len);
