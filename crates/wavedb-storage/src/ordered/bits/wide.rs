@@ -5,7 +5,7 @@
 
 use std::cmp::Ordering;
 
-use super::{BYTES, DEPTH, first_difference, window};
+use super::{BYTES, DEPTH, window};
 
 /// Where a key lies against a leaf's start, in quanta: the difference of
 /// their bits down to the leaf's resolution.
@@ -31,6 +31,82 @@ impl Diff {
     }
 }
 
+/// Bits of a number in `be`, big-endian bytes: its last `width` bits, read
+/// `n` (at most 64) at a time from bit `at` of the number.
+fn bits_of(be: &[u8], width: usize, at: usize, n: usize) -> u64 {
+    window(be, 8 * be.len() - width + at, n as u32)
+}
+
+/// `key`'s `width` bits from bit `at` against the number in the last
+/// `width` bits of `be` (a leaf's residue): 64 bits at a time from the
+/// highest, as far as they are equal.
+#[must_use]
+pub fn cmp_bits(key: &[u8], at: usize, be: &[u8], width: usize) -> Ordering {
+    let mut k = 0;
+    while k < width {
+        let n = (width - k).min(64);
+        let order =
+            window(key, at + k, n as u32).cmp(&bits_of(be, width, k, n));
+        if order != Ordering::Equal {
+            return order;
+        }
+        k += 64;
+    }
+    Ordering::Equal
+}
+
+/// Limbs of 64 bits a number of [`DEPTH`] bits takes.
+const LIMBS: usize = DEPTH / 64;
+
+/// `(key - residue) >> shift` in quanta.
+///
+/// `key` is the `width` bits from bit `at` of a key, `residue` the number
+/// in the last `width` bits of `be`: two numbers whose last `shift` bits
+/// are finer than a quantum. A limb of 64 bits at a time, the lowest first.
+#[must_use]
+pub fn quanta_of(
+    key: &[u8],
+    at: usize,
+    be: &[u8],
+    width: usize,
+    shift: usize,
+) -> Diff {
+    let mut limbs = [0u64; LIMBS];
+    let mut borrow = false;
+    let mut top = None;
+    for (i, limb) in limbs.iter_mut().enumerate().take(width.div_ceil(64)) {
+        let high = width - 64 * i;
+        let len = high.min(64);
+        let (ours, theirs) = (
+            window(key, at + high - len, len as u32),
+            bits_of(be, width, high - len, len),
+        );
+        let (diff, under) = ours.overflowing_sub(theirs);
+        let (diff, under_too) = diff.overflowing_sub(u64::from(borrow));
+        borrow = under || under_too;
+        *limb = diff;
+        if diff != 0 {
+            top = Some(64 * i + 63 - diff.leading_zeros() as usize);
+        }
+    }
+    if borrow {
+        return Diff::Before;
+    }
+    match top {
+        None => Diff::At(0),
+        Some(t) if t >= shift + 16 => Diff::Past,
+        Some(_) => {
+            let (at_limb, bit) = (shift / 64, shift % 64);
+            let low = limbs.get(at_limb).map_or(0, |&limb| limb >> bit);
+            let high = match limbs.get(at_limb + 1) {
+                Some(&next) if bit != 0 => next << (64 - bit),
+                _ => 0,
+            };
+            Diff::At((low | high) as u16)
+        }
+    }
+}
+
 /// A number of up to [`DEPTH`] bits, big-endian in the last of its
 /// bytes: a leaf's residue, or the bits of a key it is compared with.
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -46,15 +122,15 @@ impl Wide {
     pub fn of(key: &[u8], at: usize, width: usize) -> Self {
         debug_assert!(width <= DEPTH);
         let mut bytes = [0u8; BYTES];
-        // A byte at a time from the lowest bits up; the highest may be
-        // short.
-        for (k, out) in bytes.iter_mut().rev().enumerate() {
-            let below = 8 * k;
+        // 64 bits at a time from the lowest up; the highest may be short.
+        for (k, out) in bytes.rchunks_exact_mut(8).enumerate() {
+            let below = 64 * k;
             if below >= width {
                 break;
             }
-            let n = (width - below).min(8);
-            *out = window(key, at + width - below - n, n as u32) as u8;
+            let n = (width - below).min(64);
+            let value = window(key, at + width - below - n, n as u32);
+            out.copy_from_slice(&value.to_be_bytes());
         }
         Self { bytes, width }
     }
@@ -93,56 +169,6 @@ impl Wide {
         high.iter()
             .all(|&b| b == 0)
             .then(|| u64::from_be_bytes(low.try_into().unwrap_or([0; 8])))
-    }
-
-    /// `self - other`, in quanta.
-    #[must_use]
-    pub fn diff(&self, other: &Self) -> Diff {
-        if self.bytes < other.bytes {
-            return Diff::Before;
-        }
-        let mut out = [0u8; BYTES];
-        let mut borrow = 0i16;
-        for i in (0..BYTES).rev() {
-            let d =
-                i16::from(self.bytes[i]) - i16::from(other.bytes[i]) - borrow;
-            borrow = i16::from(d < 0);
-            out[i] = (d + 256 * borrow) as u8;
-        }
-        let (high, low) = out.split_at(BYTES - 2);
-        if high.iter().all(|&b| b == 0) {
-            Diff::At(u16::from_be_bytes([low[0], low[1]]))
-        } else {
-            Diff::Past
-        }
-    }
-
-    /// `(self - other) >> shift`, in quanta: the difference of two numbers
-    /// whose last `shift` bits are finer than a quantum.
-    #[must_use]
-    pub fn diff_shifted(&self, other: &Self, shift: usize) -> Diff {
-        if shift == 0 {
-            return self.diff(other);
-        }
-        if self.bytes < other.bytes {
-            return Diff::Before;
-        }
-        let mut out = [0u8; BYTES];
-        let mut borrow = 0i16;
-        for i in (0..BYTES).rev() {
-            let d =
-                i16::from(self.bytes[i]) - i16::from(other.bytes[i]) - borrow;
-            borrow = i16::from(d < 0);
-            out[i] = (d + 256 * borrow) as u8;
-        }
-        let lead = first_difference(&out, &[]).unwrap_or(DEPTH);
-        // The quanta are the bits above the last `shift`: at most 16 of them.
-        if DEPTH - lead > shift + 16 {
-            return Diff::Past;
-        }
-        let at = DEPTH.saturating_sub(shift + 16);
-        let n = (DEPTH - shift - at) as u32;
-        Diff::At(window(&out, at, n) as u16)
     }
 
     /// `self + q`, if it stays within its width.
