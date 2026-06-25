@@ -129,3 +129,35 @@ fn a_time_stream_fills_its_leaves() {
     assert!(leaves * 100 < pages, "{leaves} leaves for {pages} pages");
     lane.verify();
 }
+
+/// A page holding a long stretch of a stream — a first settle's — cut down
+/// to its pieces keeps them in few leaves: each piece, in one quantum of
+/// the leaf before, gives that leaf finer quanta, not a leaf of its own.
+#[test]
+fn a_long_page_cut_down_keeps_its_pieces_in_few_leaves() {
+    let mut rng = Rng(43);
+    let keys = time_keys(&mut rng, 20_000);
+    let mut lane = Lane::new(Shape::DISK, 32, 1);
+    let first = lane.alloc();
+    lane.ix.place(&keys[0], first).unwrap();
+    lane.count(&keys[0], keys.len());
+    lane.pages.insert(first.address, keys);
+    loop {
+        let cap = lane.cap;
+        let over = lane.pages.iter().find(|(_, k)| k.len() > cap);
+        let Some((&address, _)) = over else { break };
+        let keys = lane.pages.remove(&address).unwrap();
+        let Found::Page { at, .. } = lane.ix.find(&keys[0]) else {
+            panic!("a page over the cap has its entry");
+        };
+        let left = lane.alloc();
+        let at = lane.ix.retarget(at, left).unwrap();
+        lane.split(at, left, &keys);
+    }
+    lane.ix.split_long();
+    let pages = lane.ix.pages().count();
+    let leaves = lane.ix.leaf_count();
+    assert!(pages > 600, "{pages} pages");
+    assert!(leaves * 50 < pages, "{leaves} leaves for {pages} pages");
+    lane.verify();
+}
