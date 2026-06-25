@@ -98,7 +98,7 @@ fn a_difference_is_counted_in_quanta() {
         } else {
             Diff::Past
         };
-        let got = Wide::of(&a, at, width).diff(&Wide::of(&b, at, width));
+        let got = quanta_of(&a, at, Wide::of(&b, at, width).be(), width, 0);
         assert_eq!(got, want, "{a:?} - {b:?} at {at} w {width}");
         assert_eq!(Diff::of(ma.cast_signed() - mb.cast_signed()), want);
     }
@@ -239,8 +239,94 @@ fn a_shifted_difference_counts_whole_quanta() {
         } else {
             Diff::Past
         };
-        let got =
-            Wide::of(&a, 0, width).diff_shifted(&Wide::of(&b, 0, width), shift);
+        let got = quanta_of(&a, 0, Wide::of(&b, 0, width).be(), width, shift);
         assert_eq!(got, want, "{a:?} - {b:?} w {width} >> {shift}");
+    }
+}
+
+/// Bits `at..at + width` of `key`, the highest first.
+fn bit_vec(key: &[u8], at: usize, width: usize) -> Vec<bool> {
+    (0..width).map(|k| bit(key, at + k)).collect()
+}
+
+/// `(a - b) >> shift` of two numbers held as bits, the highest first:
+/// `None` below zero.
+fn sub_model(a: &[bool], b: &[bool], shift: usize) -> Option<Vec<bool>> {
+    let mut out = vec![false; a.len()];
+    let mut borrow = false;
+    for i in (0..a.len()).rev() {
+        let d = i8::from(a[i]) - i8::from(b[i]) - i8::from(borrow);
+        borrow = d < 0;
+        out[i] = d.rem_euclid(2) == 1;
+    }
+    (!borrow).then(|| out[..a.len().saturating_sub(shift)].to_vec())
+}
+
+fn diff_model(a: &[bool], b: &[bool], shift: usize) -> Diff {
+    let Some(d) = sub_model(a, b, shift) else {
+        return Diff::Before;
+    };
+    let lead = d.iter().position(|&x| x).unwrap_or(d.len());
+    if d.len() - lead > 16 {
+        return Diff::Past;
+    }
+    Diff::At(d[lead..].iter().fold(0, |v, &x| (v << 1) | u16::from(x)))
+}
+
+#[test]
+fn a_wide_difference_counts_whole_quanta() {
+    let mut rng = Rng(31);
+    for _ in 0..20_000 {
+        let width = rng.below(DEPTH as u64 + 1) as usize;
+        let shift = rng.below(width as u64 + 20) as usize;
+        let at = rng.below(64) as usize;
+        let a: Vec<u8> = (0..72).map(|_| rng.next() as u8).collect();
+        // Mostly sharing a long prefix with `a`, and often its next bit
+        // flipped, so the borrow runs far.
+        let mut b = a.clone();
+        let cut = rng.below(72) as usize;
+        match rng.below(3) {
+            0 => b[cut..].iter_mut().for_each(|x| *x = rng.next() as u8),
+            1 => b[cut..].iter_mut().for_each(|x| *x = !*x),
+            _ => b[cut] = b[cut].wrapping_sub(1 + rng.below(3) as u8),
+        }
+        let (ma, mb) = (bit_vec(&a, at, width), bit_vec(&b, at, width));
+        let be = Wide::of(&b, at, width);
+        assert_eq!(
+            quanta_of(&a, at, be.be(), width, shift),
+            diff_model(&ma, &mb, shift),
+            "w {width} >> {shift} at {at} cut {cut}"
+        );
+        assert_eq!(
+            cmp_bits(&a, at, be.be(), width),
+            ma.cmp(&mb),
+            "w {width} at {at} cut {cut}"
+        );
+    }
+}
+
+#[test]
+fn a_difference_begins_where_its_first_bit_is_set() {
+    let mut rng = Rng(37);
+    for _ in 0..20_000 {
+        let len = rng.below(80) as usize;
+        let from: Vec<u8> = (0..len).map(|_| rng.next() as u8).collect();
+        let mut to = from.clone();
+        to.resize(rng.below(80) as usize, 0);
+        if !to.is_empty() {
+            let cut = rng.below(to.len() as u64) as usize;
+            match rng.below(3) {
+                0 => to[cut..].iter_mut().for_each(|x| *x = rng.next() as u8),
+                1 => to[cut..].iter_mut().for_each(|x| *x = !*x),
+                _ => to[cut] = to[cut].wrapping_add(1 + rng.below(3) as u8),
+            }
+        }
+        let (low, high) = (bit_vec(&from, 0, DEPTH), bit_vec(&to, 0, DEPTH));
+        let want =
+            sub_model(&high, &low, 0).and_then(|d| d.iter().position(|&x| x));
+        assert_eq!(difference_bit(&from, &to), want, "{from:?} → {to:?}");
+        let parted = (0..DEPTH.max(8 * len.max(to.len())))
+            .find(|&i| bit(&from, i) != bit(&to, i));
+        assert_eq!(first_difference(&from, &to), parted, "{from:?} {to:?}");
     }
 }
