@@ -24,8 +24,9 @@ static COUNTED_SLOT: StructStorage = StructStorage::new(COUNTED).counted();
 
 type Model = BTreeMap<Vec<u8>, Vec<u8>>;
 
-/// Collections of the lane: each a 17-byte prefix, as a chain's.
-const COLLECTIONS: u32 = 400;
+/// Collections of the lane: each a 17-byte prefix, as a chain's — enough
+/// that their pages pass a leaf's 1 024 entries, so leaves split.
+const COLLECTIONS: u32 = 3_000;
 /// The collection whose keys collide past 64 bytes.
 const COLLIDING: u32 = COLLECTIONS;
 
@@ -195,7 +196,7 @@ fn survives_reopens(lane: u64) {
         .iter()
         .find(|c| c.struct_hash == lane)
         .expect("the lane");
-    assert!(c.leaves > 8, "{c:?}");
+    assert!(c.leaves > 2, "{c:?}");
     assert!(c.collisions > 0, "{c:?}");
 }
 
