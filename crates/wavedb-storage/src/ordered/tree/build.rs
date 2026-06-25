@@ -12,10 +12,14 @@
 //!
 //! [RFC 0082]: ../../../../../rfcs/0082-the-page-index-as-a-tree-of-bit-windows-WIP.md
 
+use std::cmp::Ordering;
+
 use tools::Either;
 
-use super::super::bits::{Bits, Wide};
+use super::super::bits::{Bits, Wide, window};
+use super::super::key::cmp_padded;
 use super::super::leaf::LeafNode;
+use super::super::persist::name_of;
 use super::node::{FANOUT, INNER_CONS, Inner, LEAF_CONS, MAX_DEPTH, Slot};
 use super::{Tree, starts_by};
 
@@ -57,12 +61,49 @@ impl Built {
 }
 
 impl Built {
+    /// A key the tree routes the leaf by: its first tail when it begins
+    /// inside a run, else its start — a real key of its first page, so
+    /// the leaves before it start by it and the leaves after it do not.
+    #[must_use]
+    pub fn route_key(&self) -> &[u8] {
+        self.leaf
+            .first_tail()
+            .unwrap_or_else(|| &self.start.bytes()[..])
+    }
+
+    /// The name records know it by: its start and first tail.
+    #[must_use]
+    pub fn name(&self) -> Vec<u8> {
+        name_of(&self.start.trimmed(), self.leaf.first_tail())
+    }
+
+    /// Where it comes among leaves: by start, and leaves of one run that
+    /// share it by first tail, a leaf with none first.
+    #[must_use]
+    pub fn order(&self, other: &Self) -> Ordering {
+        let (a, b) = (self.leaf.first_tail(), other.leaf.first_tail());
+        self.start.cmp(&other.start).then_with(|| match (a, b) {
+            (None, None) => Ordering::Equal,
+            (None, Some(_)) => Ordering::Less,
+            (Some(_), None) => Ordering::Greater,
+            (Some(a), Some(b)) => cmp_padded(a, b),
+        })
+    }
+
     /// The width of its residue below `base`: its start's bits there, or its
     /// resolution's, whichever reach further.
     #[must_use]
     pub fn width_at(&self, base: usize) -> usize {
         self.start.precision().max(self.bits).saturating_sub(base)
     }
+}
+
+/// Whether every leaf starts where the first does: leaves of one run, which
+/// no window parts, so their node holds them as leaves (RFC 0088 §2).
+fn tied(leaves: &[Built]) -> bool {
+    leaves
+        .first()
+        .is_some_and(|f| leaves.iter().all(|b| b.start == f.start))
 }
 
 /// How many values of the `c`-bit window at `o` `leaves` (sorted) take.
@@ -87,7 +128,8 @@ pub(super) fn build(leaves: Vec<Built>, o: usize, depth: usize) -> Inner {
     };
     let fit = reach.saturating_sub(o);
     let cons = fit.min(LEAF_CONS);
-    if depth >= MAX_DEPTH || fit == 0 || leaves.len() <= FANOUT {
+    if depth >= MAX_DEPTH || fit == 0 || leaves.len() <= FANOUT || tied(&leaves)
+    {
         return over_leaves(leaves, o, cons);
     }
     // The widest window parting the leaves in at most FANOUT values.
@@ -198,8 +240,8 @@ impl Tree {
                     i
                 }
                 Either::Right(leaves) => {
-                    let key = built.start.bytes();
-                    let w = built.start.window(offset, 64);
+                    let key = built.route_key();
+                    let w = window(key, offset, 64);
                     leaves.partition_point(|l| starts_by(l, w, key, offset + c))
                 }
             };
@@ -266,7 +308,7 @@ impl Tree {
         let mut leaves = Vec::new();
         collect(node, o, start, &mut leaves);
         leaves.extend(extra);
-        leaves.sort_by_key(|b| b.start);
+        leaves.sort_by(Built::order);
         let mut built = build(leaves, o, path.len());
         built.set_prefix(prefix);
         *node = built;

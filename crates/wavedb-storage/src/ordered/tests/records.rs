@@ -13,7 +13,7 @@ type Seen = (
 );
 
 /// The leaves of `ix`, comparable.
-fn leaves_of(ix: &PageIndex) -> Vec<Seen> {
+pub(super) fn leaves_of(ix: &PageIndex) -> Vec<Seen> {
     ix.leaves()
         .map(|(_, leaf, place)| {
             (
@@ -28,7 +28,10 @@ fn leaves_of(ix: &PageIndex) -> Vec<Seen> {
 }
 
 /// Rebuild from `headers`, newest last, as a reopen would read them back.
-fn rebuilt(headers: &[(usize, Vec<LeafRecord>)], seed: Shape) -> PageIndex {
+pub(super) fn rebuilt(
+    headers: &[(usize, Vec<LeafRecord>)],
+    seed: Shape,
+) -> PageIndex {
     let (live, _) = headers.last().unwrap();
     let mut rebuild = Rebuild::new(*live as u32);
     for (_, records) in headers.iter().rev() {

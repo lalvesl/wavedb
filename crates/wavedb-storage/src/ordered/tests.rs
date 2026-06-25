@@ -14,8 +14,8 @@ use std::collections::BTreeMap;
 use super::key::cmp_padded;
 use super::leaf::RUN;
 use super::{
-    Cut, CutOutcome, Found, LeafRecord, MAX_LEAF_ENTRIES, PageIndex, Placed,
-    Rebuild, Shape, Slot,
+    Cut, CutOutcome, Found, LeafRecord, MAX_LEAF_BYTES, MAX_LEAF_ENTRIES,
+    PageIndex, Placed, Rebuild, Shape, Slot,
 };
 
 /// A page the way the model flags it: by its address.
@@ -27,27 +27,37 @@ fn page(address: u64) -> Placed {
     }
 }
 
-/// Leaves in increasing start order; in each, entries' quanta ascending
-/// (equal only inside a run), groups tiling it, and every entry found by its
-/// own key.
+/// Leaves in increasing start order, those of one run that share a start by
+/// first tail; in each, entries' quanta ascending (equal only inside a run),
+/// groups tiling it, and every entry found by its own key.
 fn check(ix: &PageIndex) {
     let mut leaves = 0;
-    let mut before: Option<Vec<u8>> = None;
+    let mut before: Option<(Vec<u8>, Option<Vec<u8>>)> = None;
     let mut last_key: Option<Vec<u8>> = None;
     for (at, leaf, place) in ix.leaves() {
         leaves += 1;
         let start = place.start.trimmed();
-        if let Some(b) = &before {
+        let first = leaf.first_tail().map(<[u8]>::to_vec);
+        if let Some((b, bt)) = &before {
+            let order =
+                cmp_padded(b, &start).then_with(|| match (bt, &first) {
+                    (None, Some(_)) => Ordering::Less,
+                    (Some(a), Some(c)) => cmp_padded(a, c),
+                    _ => Ordering::Equal,
+                });
             assert_eq!(
-                cmp_padded(b, &start),
+                order,
                 Ordering::Less,
                 "leaves out of order: {b:?} then {start:?}"
             );
         }
-        before = Some(start);
+        before = Some((start, first));
         assert!(!leaf.is_empty(), "a leaf holds an entry");
         assert_eq!(leaf.q(0), 0, "a leaf's first entry is at its start");
-        assert_eq!(leaf.flags(0) & RUN, 0, "a leaf's first entry is no run");
+        assert!(
+            leaf.flags(0) & RUN == 0 || leaf.first_tail().is_some(),
+            "a leaf's first entry is no run, or a run's page with its tail"
+        );
         for i in 1..leaf.len() {
             let (a, b) = (leaf.q(i - 1), leaf.q(i));
             assert!(a <= b, "quanta ascend");
