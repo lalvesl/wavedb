@@ -12,7 +12,7 @@
 
 mod wide;
 
-pub use wide::{Diff, Wide};
+pub use wide::{Diff, Wide, cmp_bits, quanta_of};
 
 /// Bits the index resolves a key to: 64 bytes. Keys that share them
 /// collide, and their pages are a run (RFC 0082 §6).
@@ -26,6 +26,15 @@ fn byte(key: &[u8], i: usize) -> u8 {
     key.get(i).copied().unwrap_or(0)
 }
 
+/// The 8 bytes of `key` from byte `i`, big-endian, zero past its end.
+fn word(key: &[u8], i: usize) -> u64 {
+    let mut out = [0u8; 8];
+    let held = key.get(i..).unwrap_or_default();
+    let n = held.len().min(8);
+    out[..n].copy_from_slice(&held[..n]);
+    u64::from_be_bytes(out)
+}
+
 /// The `n` bits of `key` from bit `at` (`n` at most 64), as a number: the
 /// last of them its lowest bit.
 #[must_use]
@@ -35,11 +44,12 @@ pub fn window(key: &[u8], at: usize, n: u32) -> u64 {
         return 0;
     }
     let (first, skew) = (at / 8, (at % 8) as u32);
-    // The window lies in the 9 bytes from `first`: `skew + n <= 71`.
+    // The window lies in the 9 bytes from `first` (`skew + n <= 71`): the
+    // 16 there, as many as the key holds, zeros past its end.
     let mut wide = [0u8; 16];
-    for (k, b) in wide.iter_mut().take(9).enumerate() {
-        *b = byte(key, first + k);
-    }
+    let held = key.get(first..).unwrap_or_default();
+    let n_held = held.len().min(16);
+    wide[..n_held].copy_from_slice(&held[..n_held]);
     let bits = u128::from_be_bytes(wide);
     ((bits << skew) >> (128 - n)) as u64
 }
@@ -49,8 +59,8 @@ pub fn window(key: &[u8], at: usize, n: u32) -> u64 {
 #[must_use]
 pub fn first_difference(a: &[u8], b: &[u8]) -> Option<usize> {
     let longest = a.len().max(b.len());
-    (0..longest).find_map(|i| {
-        let x = byte(a, i) ^ byte(b, i);
+    (0..longest).step_by(8).find_map(|i| {
+        let x = word(a, i) ^ word(b, i);
         (x != 0).then(|| 8 * i + x.leading_zeros() as usize)
     })
 }
@@ -61,18 +71,18 @@ pub fn first_difference(a: &[u8], b: &[u8]) -> Option<usize> {
 /// can. `None` unless `to` is past `from`.
 #[must_use]
 pub fn difference_bit(from: &[u8], to: &[u8]) -> Option<usize> {
-    let (low, high) = (Bits::of(from, DEPTH), Bits::of(to, DEPTH));
-    if high <= low {
-        return None;
+    // 64 bits at a time from the lowest; a borrow out of the highest is
+    // `to` before `from`.
+    let (mut borrow, mut lead) = (false, None);
+    for at in (0..BYTES).step_by(8).rev() {
+        let (d, under) = word(to, at).overflowing_sub(word(from, at));
+        let (d, under_too) = d.overflowing_sub(u64::from(borrow));
+        borrow = under || under_too;
+        if d != 0 {
+            lead = Some(8 * at + d.leading_zeros() as usize);
+        }
     }
-    let mut out = [0u8; BYTES];
-    let mut borrow = 0i16;
-    for at in (0..BYTES).rev() {
-        let byte = i16::from(high.0[at]) - i16::from(low.0[at]) - borrow;
-        borrow = i16::from(byte < 0);
-        out[at] = (byte + 256 * borrow) as u8;
-    }
-    first_difference(&out, &[])
+    lead.filter(|_| !borrow)
 }
 
 /// A key's first [`DEPTH`] bits, those past a resolution zero: a leaf's
@@ -86,9 +96,8 @@ impl Bits {
     pub fn of(key: &[u8], bits: usize) -> Self {
         let mut out = [0u8; BYTES];
         let whole = bits.min(DEPTH) / 8;
-        for (i, b) in out.iter_mut().enumerate().take(whole) {
-            *b = byte(key, i);
-        }
+        let held = whole.min(key.len());
+        out[..held].copy_from_slice(&key[..held]);
         let rest = bits.min(DEPTH) % 8;
         if rest != 0 {
             out[whole] = byte(key, whole) & !(0xFF >> rest);
@@ -125,15 +134,16 @@ impl Bits {
     /// Set the bits from `at` to `value`, the number's width long; the
     /// bits there must be zero.
     pub fn put(&mut self, at: usize, value: &Wide) {
-        let width = value.width();
-        for k in 0..width {
-            let from_low = width - 1 - k;
-            let set = value.bytes[BYTES - 1 - from_low / 8] >> (from_low % 8)
-                & 1
-                != 0;
-            let bit = at + k;
-            if set && bit < DEPTH {
-                self.0[bit / 8] |= 0x80 >> (bit % 8);
+        let (be, width) = (value.be(), value.width());
+        let pad = 8 * be.len() - width;
+        // 64 bits at a time, each laid at its byte and skew.
+        for k in (0..width).step_by(64) {
+            let n = (width - k).min(64);
+            let chunk = u128::from(window(be, pad + k, n as u32));
+            let (first, skew) = ((at + k) / 8, (at + k) % 8);
+            let laid = (chunk << (128 - n - skew)).to_be_bytes();
+            for (b, l) in self.0.iter_mut().skip(first).zip(laid) {
+                *b |= l;
             }
         }
     }

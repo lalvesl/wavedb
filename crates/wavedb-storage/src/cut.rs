@@ -97,9 +97,12 @@ fn cut_near(
         CutOutcome::Cut(_) => Ok(Some(mid)),
         CutOutcome::Inseparable => Ok(None),
         CutOutcome::Elsewhere(at) => {
-            let q = |k: &[u8]| index.quantum_of(at, k);
+            let q: Vec<_> = {
+                let quantum = index.quantizer(at);
+                keys.iter().map(|k| quantum(k)).collect()
+            };
             let nearest = (1..keys.len())
-                .filter(|&i| q(&keys[i - 1]) < q(&keys[i]))
+                .filter(|&i| q[i - 1] < q[i])
                 .min_by_key(|&i| i.abs_diff(mid));
             let Some(i) = nearest else { return Ok(None) };
             let right = stand_in(index, at)?;
