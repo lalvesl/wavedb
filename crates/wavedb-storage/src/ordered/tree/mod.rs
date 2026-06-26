@@ -20,7 +20,7 @@ use std::cmp::Ordering;
 
 use tools::Either;
 
-use super::bits::{Bits, Diff, Wide, window};
+use super::bits::{Bits, Diff, Wide, cmp_bits, quanta_of, window};
 use super::key::cmp_padded;
 use super::leaf::{LeafNode, RUN};
 pub use build::Built;
@@ -67,10 +67,9 @@ fn starts_by(leaf: &LeafNode, w: u64, key: &[u8], base: usize) -> bool {
     match u64::from(leaf.prefix()).cmp(&w) {
         Ordering::Less => true,
         Ordering::Greater => false,
-        Ordering::Equal => {
-            Wide::of(key, base, leaf.width()).diff(&leaf.residue())
-                != Diff::Before
-        }
+        Ordering::Equal => leaf.read_residue(|be| {
+            cmp_bits(key, base, be, leaf.width()) != Ordering::Less
+        }),
     }
 }
 
@@ -309,7 +308,7 @@ impl Tree {
 pub fn quanta(leaf: &LeafNode, base: usize, key: &[u8]) -> Diff {
     let width = leaf.width();
     let shift = (base + width).saturating_sub(leaf.resolution());
-    Wide::of(key, base, width).diff_shifted(&leaf.residue(), shift)
+    leaf.read_residue(|be| quanta_of(key, base, be, width, shift))
 }
 
 /// The entry of `leaf` a key lands on, `entry` the last of its quantum:

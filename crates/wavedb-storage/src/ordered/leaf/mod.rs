@@ -132,11 +132,16 @@ impl LeafNode {
     /// The start's bits below the parent's window.
     #[must_use]
     pub fn residue(&self) -> Wide {
-        let width = self.width();
-        if width > INLINE {
-            Wide::from_be(&self.block[..self.outline()], width)
+        self.read_residue(|be| Wide::from_be(be, self.width()))
+    }
+
+    /// `read` of the residue's bytes, big-endian: the number in their last
+    /// [`Self::width`] bits.
+    pub fn read_residue<R>(&self, read: impl FnOnce(&[u8]) -> R) -> R {
+        if self.width() > INLINE {
+            read(&self.block[..self.outline()])
         } else {
-            Wide::small(self.word & ((1 << INLINE) - 1), width)
+            read(&(self.word & ((1 << INLINE) - 1)).to_be_bytes())
         }
     }
 

@@ -193,8 +193,9 @@ impl Bounds<'_> {
                 CutOutcome::Cut(_) => break,
                 CutOutcome::Inseparable => j0 = n,
                 CutOutcome::Elsewhere(at) => {
-                    let q = index.quantum_of(at, &self.keys[j0]);
-                    while j0 < n && index.quantum_of(at, &self.keys[j0]) == q {
+                    let q_of = index.quantizer(at);
+                    let q = q_of(&self.keys[j0]);
+                    while j0 < n && q_of(&self.keys[j0]) == q {
                         j0 += 1;
                     }
                 }
@@ -215,10 +216,9 @@ impl Bounds<'_> {
                 CutOutcome::Cut(_) => break,
                 CutOutcome::Inseparable => i0 = 0,
                 CutOutcome::Elsewhere(at) => {
-                    let q = index.quantum_of(at, &self.keys[i0 - 1]);
-                    while i0 > 0
-                        && index.quantum_of(at, &self.keys[i0 - 1]) == q
-                    {
+                    let q_of = index.quantizer(at);
+                    let q = q_of(&self.keys[i0 - 1]);
+                    while i0 > 0 && q_of(&self.keys[i0 - 1]) == q {
                         i0 -= 1;
                     }
                 }

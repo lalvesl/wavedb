@@ -145,8 +145,14 @@ impl PageIndex {
     /// quanta, `None` before its start.
     #[must_use]
     pub fn quantum_of(&self, at: Slot, key: &[u8]) -> Option<u32> {
-        let (leaf, place) = self.tree.place(at)?;
-        quantum(leaf, &place, key)
+        self.quantizer(at)(key)
+    }
+
+    /// [`Self::quantum_of`] for many keys in `at`'s leaf: where the leaf
+    /// lies found once.
+    pub fn quantizer(&self, at: Slot) -> impl Fn(&[u8]) -> Option<u32> + '_ {
+        let placed = self.tree.place(at);
+        move |key| placed.as_ref().and_then(|(leaf, p)| quantum(leaf, p, key))
     }
 
     /// Put a first page where `key` has none: a hole is filled, and before
