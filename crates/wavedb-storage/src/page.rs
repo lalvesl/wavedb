@@ -273,6 +273,13 @@ impl<'p> Body<'p> {
     fn peek_key(&self) -> Option<&'p [u8]> {
         self.cols.as_ref()?.key(self.at)
     }
+
+    /// Records left.
+    fn left(&self) -> usize {
+        self.cols
+            .as_ref()
+            .map_or(0, |c| c.len().saturating_sub(self.at))
+    }
 }
 
 impl<'p> Iterator for Body<'p> {
@@ -283,6 +290,10 @@ impl<'p> Iterator for Body<'p> {
         let record = cols.record(self.at)?;
         self.at += 1;
         Some((key, record))
+    }
+
+    fn size_hint(&self) -> (usize, Option<usize>) {
+        (self.left(), Some(self.left()))
     }
 }
 
@@ -316,6 +327,13 @@ impl<'p> Iterator for Entries<'p> {
                 _ => return self.body.next(),
             }
         }
+    }
+
+    /// A change replaces a record, adds one or drops one: exact for a page
+    /// as read, which has none.
+    fn size_hint(&self) -> (usize, Option<usize>) {
+        let (left, changes) = (self.body.left(), self.changes.len());
+        (left.saturating_sub(changes), Some(left + changes))
     }
 }
 
