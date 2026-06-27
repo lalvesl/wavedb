@@ -365,12 +365,33 @@ took these choices (2026-11-20).
   empties and merges nothing: the next rebuild of that subtree, or the
   next open, restores the build's shape. A path crosses at most 16 inner
   levels.
+- **A leaf's start is exact; its resolution is its own.** The residue
+  holds the start to its last set bit, and the head of its block the
+  resolution (`bits`): a quantum is one unit at that bit, counted from the
+  start, so a leaf may start at any key and still have quanta as coarse
+  as its pages want. Tying the two made a leaf opened at a key of a dense
+  stream (an `Id`'s instant, neighbours 1 apart) resolve 64 bits, and gave
+  each page a leaf.
 - **A cut past its leaf's quanta** opens a leaf at the right page's first
-  key, its resolution the 16 bits after the bit where it parts from the
-  left page's last. A refine gives the page a leaf starting at its first
-  key, its resolution the 16 bits after where its first and last keys part;
-  the entries before stay, a hole where the page's quantum began, and those
-  after go to a leaf starting at the next entry — no hole at its head.
+  key, its resolution 6 bits (`SPREAD`) below where the page's span — its
+  last key less its first, `difference_bit` — begins: the page spans at
+  most 64 of the 65 536 quanta, so ~1 000 pages like it fill the leaf.
+- **A refine gives the leaf finer quanta, not the page a leaf.** A page in
+  one quantum moves, with the entries around it, to a leaf `SPREAD` bits
+  below where its span begins (16 finer at most): as many entries either
+  way, runs whole, as the finer quanta still reach — the whole leaf, when
+  they reach it — their `q` re-based and shifted, the entries before and
+  after keeping their leaves. A page cut down from a long one (a first
+  settle's) so refines its leaf once, not each piece; a cut of the two keys
+  still in one quantum then falls on the boundary nearest it. Keys a burst
+  wrote in one instant's sub-ms digits are the case it serves worst: a cut
+  among them takes a leaf as fine as they are.
+- **A lookup reads 64 bits at a time.** Whether a leaf starts by a key,
+  and in which of its quanta the key lies, compares the key's bits with
+  the residue's, or subtracts them, 64 at a time, copying neither
+  (`cmp_bits`, `quanta_of`). Exact starts made a record slot's residues
+  ~112 bits, and building each as a 64-byte number per step of the search
+  cost a cold read a quarter of its rate.
 - **Records name a leaf's resolution absolutely** (`bits`, from the key's
   first bit), since the tree above it is rebuilt: `Whole` is the start,
   `bits`, whether it counts, its groups, its entries' words and its runs'
