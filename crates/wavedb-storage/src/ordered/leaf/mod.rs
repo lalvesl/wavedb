@@ -1,13 +1,17 @@
 //! A leaf of the page index's tree ([RFC 0082] §4): 16 bytes in its
 //! parent, a word and one block.
 //!
-//! The word is `prefix` 16 · `width` 10 · residue 38: the leaf's value of
-//! its parent's window, then its start's bits below that window — its
-//! **residue**, `width` bits — inline when they fit. The block holds the
-//! rest, one allocation:
+//! The word is the first 64 bits of the leaf's start read from its node's
+//! offset, zero-padded: a key to compare with, whatever window the node
+//! reads, and the one thing every probe reads in the parent's array. Its
+//! value of the node's window is its top `cons` bits ([`LeafNode::value`]).
+//! The rest is in the block, one allocation that a probe whose key ties the
+//! word reaches anyway: its head holds the `width` of the leaf's
+//! **residue**, its start's bits below the window, and its first bytes the
+//! residue itself (the word repeats up to 64 bits of it).
 //!
 //! ```text
-//! [residue: width.div_ceil(8) B, when not inline][groups: 10 B each]
+//! [residue: width.div_ceil(8) B][groups: 10 B each]
 //! [entries: 5 or 6 B each][the first keys of its runs' later pages]
 //! ```
 //!
@@ -31,9 +35,6 @@ use super::bits::Wide;
 pub use entry::{CALLER_FLAGS, COUNT_SATURATED, EVICTED, Layout, PENDING, RUN};
 pub use group::{GROUP_BYTES, Group, Shape};
 
-/// Widest residue the word holds.
-pub const INLINE: usize = 38;
-
 /// In the block's header, beside its length.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub struct LeafHead {
@@ -44,42 +45,35 @@ pub struct LeafHead {
     /// Its resolution: its quanta are units of this bit of the key, its
     /// start as fine as its residue says.
     pub bits: u16,
+    /// Its residue's width in bits, at most the depth keys resolve to.
+    pub width: u16,
 }
 
-/// A leaf: its word and its block.
+/// A leaf: its block and its word, its start's first 64 bits.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct LeafNode {
     block: ThinSlice<u8, LeafHead>,
     word: u64,
 }
 
-const WIDTH_BITS: u32 = 10;
-
 impl LeafNode {
-    /// A leaf of `prefix` and `residue`, its groups, entries (each with
+    /// A leaf of `word` and `residue`, its groups, entries (each with
     /// the group it belongs to by index) and its runs' first keys.
     #[must_use]
     pub fn new(
         layout: Layout,
-        prefix: u16,
+        word: u64,
         residue: &Wide,
         groups: &[Group],
         entries: &[u64],
         tails: &[Vec<u8>],
     ) -> Self {
-        let width = residue.width();
-        let outline = if width > INLINE {
-            residue.be().len()
-        } else {
-            0
-        };
+        let outline = residue.be().len();
         let eb = layout.bytes();
         let tail_bytes: usize = tails.iter().map(|t| 2 + t.len()).sum();
         let len = outline + GROUP_BYTES * groups.len() + eb * entries.len();
         let mut bytes = vec![0u8; len + tail_bytes];
-        if outline > 0 {
-            bytes[..outline].copy_from_slice(residue.be());
-        }
+        bytes[..outline].copy_from_slice(residue.be());
         let mut at = outline;
         for g in groups {
             g.write(&mut bytes[at..at + GROUP_BYTES]);
@@ -100,33 +94,39 @@ impl LeafNode {
             groups: u8::try_from(groups.len()).unwrap_or(u8::MAX),
             entry_bytes: eb as u8,
             bits: 0,
-        };
-        let inline = if outline == 0 {
-            residue.to_u64().unwrap_or(0)
-        } else {
-            0
+            width: residue.width() as u16,
         };
         Self {
             block: ThinSlice::with_head(head, bytes),
-            word: word(prefix, width, inline),
+            word,
         }
     }
 
+    /// The first 64 bits of its start from its node's offset.
     #[must_use]
-    pub const fn prefix(&self) -> u16 {
-        (self.word >> 48) as u16
+    pub const fn word(&self) -> u64 {
+        self.word
+    }
+
+    /// Its value of its node's `cons`-bit window: the word's top bits.
+    #[must_use]
+    pub const fn value(&self, cons: usize) -> u64 {
+        if cons == 0 {
+            0
+        } else {
+            self.word >> (64 - cons)
+        }
     }
 
     /// The residue's width in bits.
     #[must_use]
-    pub const fn width(&self) -> usize {
-        ((self.word >> 38) & ((1 << WIDTH_BITS) - 1)) as usize
+    pub fn width(&self) -> usize {
+        usize::from(self.block.head().width)
     }
 
-    /// The bytes before the groups: the residue, when not inline.
-    const fn outline(&self) -> usize {
-        let w = self.width();
-        if w > INLINE { w.div_ceil(8) } else { 0 }
+    /// The bytes before the groups: the residue.
+    fn outline(&self) -> usize {
+        self.width().div_ceil(8)
     }
 
     /// The start's bits below the parent's window.
@@ -138,11 +138,7 @@ impl LeafNode {
     /// `read` of the residue's bytes, big-endian: the number in their last
     /// [`Self::width`] bits.
     pub fn read_residue<R>(&self, read: impl FnOnce(&[u8]) -> R) -> R {
-        if self.width() > INLINE {
-            read(&self.block[..self.outline()])
-        } else {
-            read(&(self.word & ((1 << INLINE) - 1)).to_be_bytes())
-        }
+        read(&self.block[..self.outline()])
     }
 
     #[must_use]
@@ -182,7 +178,7 @@ impl LeafNode {
         usize::from(self.block.head().groups)
     }
 
-    const fn groups_at(&self) -> usize {
+    fn groups_at(&self) -> usize {
         self.outline()
     }
 
@@ -309,13 +305,6 @@ impl LeafNode {
             + size_of::<LeafHead>()
             + self.block.len()) as u64
     }
-}
-
-/// A leaf's word.
-const fn word(prefix: u16, width: usize, inline: u64) -> u64 {
-    ((prefix as u64) << 48)
-        | ((width as u64 & ((1 << WIDTH_BITS) - 1)) << 38)
-        | (inline & ((1 << INLINE) - 1))
 }
 
 #[cfg(test)]

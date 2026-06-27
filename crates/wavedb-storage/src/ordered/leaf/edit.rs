@@ -2,7 +2,7 @@
 //! for each insert or removal.
 
 use super::super::bits::Wide;
-use super::{GROUP_BYTES, Group, INLINE, LeafNode, RUN, word};
+use super::{GROUP_BYTES, Group, LeafNode, RUN};
 
 impl LeafNode {
     /// Replace `cut` bytes at `at` with `put`.
@@ -144,18 +144,13 @@ impl LeafNode {
             + self.tails().take(k).map(|t| 2 + t.len()).sum::<usize>()
     }
 
-    /// Put the leaf under a parent at a new place: its window value
-    /// `prefix` and its `residue` there.
-    pub fn set_position(&mut self, prefix: u16, residue: &Wide) {
+    /// Put the leaf under a parent at a new place: its start's first 64
+    /// bits `word` from the node's offset, and its `residue` below the
+    /// node's window.
+    pub fn set_position(&mut self, word: u64, residue: &Wide) {
         let outline = self.outline();
-        let width = residue.width();
-        let put: &[u8] = if width > INLINE { residue.be() } else { &[] };
-        self.splice(0, outline, put);
-        let inline = if width > INLINE {
-            0
-        } else {
-            residue.to_u64().unwrap_or(0)
-        };
-        self.word = word(prefix, width, inline);
+        self.splice(0, outline, residue.be());
+        self.block.head_mut().width = residue.width() as u16;
+        self.word = word;
     }
 }
