@@ -5,18 +5,17 @@
 //! the widest window under which no leaf's entries straddle two values —
 //! a leaf's **reach**, the bits its entries' starts share — so a key past
 //! a child's value is past every entry under it. Where its leaves are few
-//! (at most [`FANOUT`]) and their residues fit their words, it holds them
-//! itself; else it holds inner nodes, one per value of a window wide enough
-//! to part them in at most [`FANOUT`]. A leaf whose reach ends at the
-//! node's offset — its entries straddle the very next bit — makes the node
-//! hold leaves, however many.
+//! (at most [`FANOUT`]) it holds them itself; else it holds inner nodes, one
+//! per value of a window wide enough to part them in at most [`FANOUT`]. A
+//! leaf whose reach ends at the node's offset — its entries straddle the
+//! very next bit — makes the node hold leaves, however many.
 //!
 //! [RFC 0082]: ../../../../../rfcs/0082-the-page-index-as-a-tree-of-bit-windows-WIP.md
 
 use tools::Either;
 
 use super::super::bits::{Bits, Wide};
-use super::super::leaf::{INLINE, LeafNode};
+use super::super::leaf::LeafNode;
 use super::node::{FANOUT, INNER_CONS, Inner, LEAF_CONS, MAX_DEPTH, Slot};
 use super::{Tree, starts_by};
 
@@ -81,8 +80,7 @@ pub(super) fn build(leaves: Vec<Built>, o: usize, depth: usize) -> Inner {
     };
     let fit = reach.saturating_sub(o);
     let cons = fit.min(LEAF_CONS);
-    let inline = leaves.iter().all(|b| b.width_at(o + cons) <= INLINE);
-    if depth >= MAX_DEPTH || fit == 0 || (leaves.len() <= FANOUT && inline) {
+    if depth >= MAX_DEPTH || fit == 0 || leaves.len() <= FANOUT {
         return over_leaves(leaves, o, cons);
     }
     // The widest window parting the leaves in at most FANOUT values.
@@ -134,9 +132,9 @@ fn over_leaves(leaves: Vec<Built>, o: usize, cons: usize) -> Inner {
     let nodes = leaves
         .into_iter()
         .map(|mut b| {
-            let prefix = b.start.window(o, cons as u32) as u16;
+            let word = b.start.window(o, 64);
             let residue = b.start.wide(base, b.width_at(base));
-            b.leaf.set_position(prefix, &residue);
+            b.leaf.set_position(word, &residue);
             b.leaf
         })
         .collect();
@@ -194,9 +192,8 @@ impl Tree {
                 }
                 Either::Right(leaves) => {
                     let key = built.start.bytes();
-                    leaves.partition_point(|l| {
-                        starts_by(l, value, key, offset + c)
-                    })
+                    let w = built.start.window(offset, 64);
+                    leaves.partition_point(|l| starts_by(l, w, key, offset + c))
                 }
             };
             let full = node.len() >= FANOUT;
@@ -210,7 +207,8 @@ impl Tree {
                 Either::Right(leaves) => {
                     let base = offset + c;
                     let residue = built.start.wide(base, built.width_at(base));
-                    built.leaf.set_position(value as u16, &residue);
+                    let word = built.start.window(offset, 64);
+                    built.leaf.set_position(word, &residue);
                     let _ = leaves.insert(i, built.leaf);
                 }
             });
@@ -289,7 +287,7 @@ fn collect(node: &mut Inner, o: usize, start: Bits, out: &mut Vec<Built>) {
         Either::Right(leaves) => {
             for leaf in leaves {
                 let mut s = start;
-                s.put(o, &Wide::small(u64::from(leaf.prefix()), c));
+                s.put(o, &Wide::small(leaf.value(c), c));
                 s.put(o + c, &leaf.residue());
                 let bits = leaf.resolution();
                 out.push(Built::new(s, bits, leaf));

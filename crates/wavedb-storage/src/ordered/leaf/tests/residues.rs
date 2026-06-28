@@ -30,13 +30,13 @@ fn a_leaf_as_built_reads_back_its_groups_entries_and_tails() {
         let tails = vec![b"abc".to_vec(), Vec::new()];
         let leaf = LeafNode::new(
             layout,
-            0x1234,
+            0x1234_5678_9ABC_DEF0,
             &Wide::small(0, 0),
             &[g0, g1],
             &words,
             &tails,
         );
-        assert_eq!(leaf.prefix(), 0x1234);
+        assert_eq!(leaf.word(), 0x1234_5678_9ABC_DEF0);
         assert_eq!(leaf.layout(), layout);
         assert_eq!(leaf.all_groups(), vec![g0, g1]);
         assert_eq!(leaf.all_entries(), words);
@@ -53,7 +53,7 @@ fn a_leaf_as_built_reads_back_its_groups_entries_and_tails() {
 }
 
 #[test]
-fn a_residue_round_trips_inline_and_in_the_block() {
+fn a_residue_of_any_width_round_trips_through_the_block() {
     for layout in LAYOUTS {
         for width in [0, 1, 37, 38, 39, 64, 100, 512] {
             let r = residue(width, 0);
@@ -64,28 +64,66 @@ fn a_residue_round_trips_inline_and_in_the_block() {
             };
             let leaf = LeafNode::new(layout, 7, &r, &[g], &[], &[]);
             assert_eq!(leaf.width(), width);
-            assert_eq!(leaf.prefix(), 7);
+            assert_eq!(leaf.word(), 7);
             assert_eq!(leaf.residue(), r, "width {width}");
         }
     }
 }
 
 #[test]
-fn a_residue_wider_than_the_word_takes_bytes_ahead_of_the_groups() {
+fn a_residue_of_any_width_takes_its_bytes_ahead_of_the_groups() {
     let g = Group {
         first: 0,
         base_block: 77,
         shape: Shape::DISK,
     };
-    let near = LeafNode::new(Layout::PLAIN, 0, &residue(38, 0), &[g], &[], &[]);
-    let far = LeafNode::new(Layout::PLAIN, 0, &residue(39, 0), &[g], &[], &[]);
-    assert_eq!(far.ram_bytes() - near.ram_bytes(), 5);
-    assert_eq!(far.group(0), g);
-    assert_eq!(near.group(0), g);
+    let none = LeafNode::new(Layout::PLAIN, 0, &residue(0, 0), &[g], &[], &[]);
+    assert_eq!(none.bytes(), GROUP_BYTES);
+    for width in [1, 8, 9, 37, 38, 39, 40, 64, 65, 100, 512] {
+        let r = residue(width, 0);
+        let leaf = LeafNode::new(Layout::PLAIN, 0, &r, &[g], &[], &[]);
+        let bytes = width.div_ceil(8);
+        assert_eq!(leaf.width(), width);
+        assert_eq!(leaf.bytes(), bytes + GROUP_BYTES, "width {width}");
+        assert_eq!(leaf.ram_bytes() - none.ram_bytes(), bytes as u64);
+        assert_eq!(leaf.group(0), g, "width {width}");
+        assert_eq!(leaf.residue(), r, "width {width}");
+    }
 }
 
 #[test]
-fn a_new_position_changes_prefix_width_and_residue_only() {
+fn a_leaf_is_16_bytes_in_its_parent() {
+    assert_eq!(size_of::<LeafNode>(), 16);
+}
+
+#[test]
+fn a_word_of_every_bit_set_reads_back_and_gives_its_top_bits_as_its_value() {
+    let g = Group {
+        first: 0,
+        base_block: 0,
+        shape: Shape::DISK,
+    };
+    let leaf = LeafNode::new(
+        Layout::PLAIN,
+        u64::MAX,
+        &residue(100, 0),
+        &[g],
+        &[],
+        &[],
+    );
+    assert_eq!(leaf.word(), u64::MAX);
+    for cons in 0..=64u32 {
+        let want = if cons == 0 {
+            0
+        } else {
+            u64::MAX >> (64 - cons)
+        };
+        assert_eq!(leaf.value(cons as usize), want, "cons {cons}");
+    }
+}
+
+#[test]
+fn a_new_position_changes_word_width_and_residue_only() {
     let widths = [0, 1, 37, 38, 39, 64, 100, 512];
     for layout in LAYOUTS {
         for from in widths {
@@ -121,9 +159,9 @@ fn a_new_position_changes_prefix_width_and_residue_only() {
                 );
                 let pages: Vec<Page> = (0..3).map(|i| leaf.page(i)).collect();
                 let r = residue(to, 9);
-                leaf.set_position(0xBEEF, &r);
+                leaf.set_position(0xBEEF_0000_0000_0000, &r);
                 let ctx = format!("{from} -> {to}");
-                assert_eq!(leaf.prefix(), 0xBEEF, "{ctx}");
+                assert_eq!(leaf.word(), 0xBEEF_0000_0000_0000, "{ctx}");
                 assert_eq!(leaf.width(), to, "{ctx}");
                 assert_eq!(leaf.residue(), r, "{ctx}");
                 assert_eq!(leaf.all_entries(), words, "{ctx}");
