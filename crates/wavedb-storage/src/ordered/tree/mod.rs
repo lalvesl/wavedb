@@ -15,18 +15,18 @@
 
 mod build;
 mod node;
+mod route;
 #[cfg(test)]
 mod tests;
 
-use std::cmp::Ordering;
-
 use tools::Either;
 
-use super::bits::{Bits, Diff, Wide, cmp_bits, quanta_of, window};
-use super::key::cmp_padded;
-use super::leaf::{LeafNode, RUN};
+use super::bits::{Bits, Diff, Wide, window};
+use super::leaf::LeafNode;
 pub use build::Built;
 pub use node::{FANOUT, Inner, MAX_DEPTH, Slot};
+pub use route::quanta;
+use route::{in_run, starts_by};
 
 /// Where a leaf lies: its parent's offset and window, and its start and
 /// resolution in bits.
@@ -60,20 +60,6 @@ impl Default for Tree {
         Self {
             root: Inner::over_leaves(0, 0, Vec::new()),
         }
-    }
-}
-
-/// Whether `leaf`, the child of a node over leaves whose residues start at
-/// `base`, starts at or before `key`, whose 64 bits from the node's offset
-/// read `w`: the leaf's word against them, and only a tie reads its residue
-/// from the block.
-fn starts_by(leaf: &LeafNode, w: u64, key: &[u8], base: usize) -> bool {
-    match leaf.word().cmp(&w) {
-        Ordering::Less => true,
-        Ordering::Greater => false,
-        Ordering::Equal => leaf.read_residue(|be| {
-            cmp_bits(key, base, be, leaf.width()) != Ordering::Less
-        }),
     }
 }
 
@@ -306,27 +292,4 @@ impl Tree {
     pub fn ram_bytes(&self) -> u64 {
         self.root.ram_bytes()
     }
-}
-
-/// How many quanta past `leaf`'s start `key` lies, the leaf's residue
-/// starting at bit `base`: the difference of their bits, less those finer
-/// than its resolution.
-#[must_use]
-pub fn quanta(leaf: &LeafNode, base: usize, key: &[u8]) -> Diff {
-    let width = leaf.width();
-    let shift = (base + width).saturating_sub(leaf.resolution());
-    leaf.read_residue(|be| quanta_of(key, base, be, width, shift))
-}
-
-/// The entry of `leaf` a key lands on, `entry` the last of its quantum:
-/// back along the quantum's run while the run's page starts past the key.
-fn in_run(leaf: &LeafNode, mut entry: usize, key: &[u8]) -> usize {
-    while leaf.flags(entry) & RUN != 0
-        && leaf
-            .tail(entry)
-            .is_some_and(|first| cmp_padded(key, first) == Ordering::Less)
-    {
-        entry -= 1;
-    }
-    entry
 }
