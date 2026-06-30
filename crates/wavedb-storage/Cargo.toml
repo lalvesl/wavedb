@@ -14,7 +14,7 @@ workspace = true
 wavedb-core = { path = "../wavedb-core", features = ["validation"] }
 # Direct dep (not just via core): `#[derive(WaveWire)]` expands to absolute
 # `::wavedb_wire::` paths, so any crate deriving it must name the crate itself.
-wavedb-wire.workspace = true
+wavedb-wire = { workspace = true, features = ["compress"] }
 thiserror.workspace = true
 # Page + journal-frame integrity checksums.
 crc32fast.workspace = true

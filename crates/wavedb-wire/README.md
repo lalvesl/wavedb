@@ -8,7 +8,8 @@ let value: T       = wavedb_wire::from_wire::<T>(&bytes)?; // Vec<u8> -> T
 ```
 
 That is the whole job. The crate has **one** dependency (`thiserror`) — plus
-`crc32fast` when the optional `validation` feature is on (below).
+`crc32fast` when the optional `validation` feature is on, and `zstd` with the
+`compress` feature (on by default; below).
 
 ## The trait and the derive
 
@@ -103,6 +104,39 @@ let value: T = wavedb_wire::from_wire_checked::<T>(&bytes)?; // verify crc, then
 
 `wavedb-core` forwards the feature (`wavedb-core/validation`) and re-exports the
 pair via `wavedb_core::wire`.
+
+## Pipelines — checked and compressed
+
+`encode` and `decode` chain the stages a boundary wants, like an iterator's
+adapters, and run them at the end:
+
+```rust
+use wavedb_wire::{decode, encode};
+
+let bytes = encode(&value).checked().compress().to_bytes()?;    // [crc32][zstd([stack][heap])]
+let value: T = decode(&bytes).checked().decompress().value()?;  // check, decompress, decode
+```
+
+- **`.checked()`** (feature `validation`) frames the bytes with a CRC32;
+  **`.compress()`** / **`.compress_at(level)`** (feature `compress`, on by
+  default) makes them one zstd frame, at `LEVEL` (3) unless told otherwise.
+- **The order of the calls does not matter.** The CRC32 is always outside the
+  compression: a reader checks the bytes before the decompressor reads them,
+  and `.compress().checked()` makes the same bytes as `.checked().compress()`.
+- **The bytes record nothing of their stages.** No flag says whether they are
+  checked or compressed, nor by what (always zstd): the reader names the
+  stages it was written with. zstd's frame header keeps the decompressed size,
+  and the frame carries no checksum of its own — the CRC32 is the check.
+- **The stages are types.** A stage applies once; only a pipeline that
+  compresses can fail on `to_bytes` (`Error::Compress`); `decompress` fails on
+  bytes that are not one frame of a known size (`Error::Decompress`).
+- **Ends:** `value::<T>()` (owned), `wire::<T>()` (a `Wire<T>`, its own
+  buffer), `view::<T>()` (borrowed from the bytes — only without `decompress`,
+  since decompressed bytes are new), and `bytes()` after `decompress`.
+
+The workspace takes this crate with `default-features = false`, so a build
+that must not link zstd (the browser client) does not; `wavedb-storage` turns
+`compress` on.
 
 ## What it does *not* do
 

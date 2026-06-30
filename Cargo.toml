@@ -55,7 +55,7 @@ trivially_copy_pass_by_ref = "allow"
 tools = { path = "crates/tools" }
 # The standalone Wire codec (pure value ⇄ bytes, no STRUCT_HASH). `wavedb-core`
 # re-exports it as `wavedb_core::wire`.
-wavedb-wire = { path = "crates/wavedb-wire" }
+wavedb-wire = { path = "crates/wavedb-wire", default-features = false }
 # Its companion `#[derive(WaveWire)]` proc-macro, re-exported by `wavedb-wire`.
 wavedb-wire-derive = { path = "crates/wavedb-wire-derive" }
 # The expansion both WaveWire derives share (a plain library, so the two
