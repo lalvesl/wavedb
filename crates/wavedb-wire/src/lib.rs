@@ -64,6 +64,13 @@ pub use checked::{
     CRC_PREFIX_LEN, from_wire_checked, to_wire_checked, view_wire_checked,
 };
 
+// Pipelines: encode or decode, checked and compressed (feature `compress`).
+mod pipe;
+
+#[cfg(feature = "compress")]
+pub use pipe::LEVEL;
+pub use pipe::{Decode, Encode, Framing, Off, On, decode, encode};
+
 /// A wire (de)serialization fault.
 ///
 /// Every variant is a layout/shape mismatch between the bytes and the type the
@@ -98,6 +105,15 @@ pub enum Error {
         /// The CRC32 computed over the payload that followed it.
         computed: u32,
     },
+    /// zstd could not compress the encoding: an allocation failed.
+    #[cfg(feature = "compress")]
+    #[error("zstd could not compress")]
+    Compress,
+    /// The bytes were not one zstd frame of a known size, or did not
+    /// decompress to it.
+    #[cfg(feature = "compress")]
+    #[error("not a zstd frame of a known size, or not its size decompressed")]
+    Decompress,
 }
 
 /// Shorthand for a `Result` carrying the wire [`Error`](enum@Error).
