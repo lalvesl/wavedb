@@ -1,7 +1,7 @@
 //! Nodes and leaves as words, and the tree's routing by them.
 
 use super::super::bits::{Bits, Wide};
-use super::super::leaf::{Group, Layout, LeafNode, Shape};
+use super::super::leaf::{Group, Layout, LeafNode, RUN, Shape};
 use super::*;
 
 const LAYOUT: Layout = Layout::PLAIN;

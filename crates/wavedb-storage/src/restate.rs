@@ -111,7 +111,7 @@ fn rotate(
             rotation.cursor = None;
             continue;
         };
-        let Some((start, record)) = index.whole_record(range) else {
+        let Some((name, record)) = index.whole_record(range) else {
             break;
         };
         let cost = record.wire_len();
@@ -120,7 +120,7 @@ fn rotate(
         }
         used += cost;
         named.push(record);
-        rotation.cursor = Some(start);
+        rotation.cursor = Some(name);
         steps += 1;
     }
     if index.leaf_after(rotation.cursor.as_deref()).is_none() {
