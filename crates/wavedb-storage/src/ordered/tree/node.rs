@@ -2,9 +2,11 @@
 //! ([RFC 0082] §2–§3, §7).
 //!
 //! An inner node is 16 bytes: its children — inner nodes or leaves, never
-//! both — behind one pointer, and a word, `prefix` 58 · `cons` 6. It reads
-//! the `cons` bits of a key after its parent's window, its **window**; a
-//! child holds the keys of one value there, its `prefix`.
+//! both — behind one pointer, and a word, its `prefix`, all 64 bits: its
+//! value of its parent's window, what every probe reads. It reads the
+//! `cons` bits of a key after that window, its own **window**, 0 to 64; a
+//! child holds the keys of one value there. The `cons` is in the head of
+//! the children's block, which a probe reads next anyway.
 //!
 //! [RFC 0082]: ../../../../../rfcs/0082-the-page-index-as-a-tree-of-bit-windows-WIP.md
 
@@ -20,13 +22,13 @@ pub const FANOUT: usize = 128;
 pub const MAX_DEPTH: usize = 16;
 
 /// Widest window of a node over inner nodes.
-pub const INNER_CONS: usize = 58;
+pub const INNER_CONS: usize = 64;
 
-/// Widest window of a node over leaves: a leaf's prefix.
-pub const LEAF_CONS: usize = 16;
+/// Widest window of a node over leaves: the word of a leaf.
+pub const LEAF_CONS: usize = 64;
 
-/// The children of a node.
-pub type Children = ThinEither<ThinSlice<Inner>, ThinSlice<LeafNode>>;
+/// The children of a node, the head of either block its window's width.
+pub type Children = ThinEither<ThinSlice<Inner, u8>, ThinSlice<LeafNode, u8>>;
 
 /// An inner node.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -40,8 +42,11 @@ impl Inner {
     #[must_use]
     pub fn over_inners(prefix: u64, cons: usize, inners: Vec<Self>) -> Self {
         Self {
-            children: ThinEither::new_left(ThinSlice::from_vec(inners), 0),
-            word: word(prefix, cons),
+            children: ThinEither::new_left(
+                ThinSlice::with_head(cons as u8, inners),
+                0,
+            ),
+            word: prefix,
         }
     }
 
@@ -53,25 +58,31 @@ impl Inner {
         leaves: Vec<LeafNode>,
     ) -> Self {
         Self {
-            children: ThinEither::new_right(ThinSlice::from_vec(leaves), 0),
-            word: word(prefix, cons),
+            children: ThinEither::new_right(
+                ThinSlice::with_head(cons as u8, leaves),
+                0,
+            ),
+            word: prefix,
         }
     }
 
     /// Its value of its parent's window.
     #[must_use]
     pub const fn prefix(&self) -> u64 {
-        self.word >> 6
+        self.word
     }
 
-    /// Its window's width.
+    /// Its window's width, from the head of the side it holds.
     #[must_use]
-    pub const fn cons(&self) -> usize {
-        (self.word & 0x3F) as usize
+    pub fn cons(&self) -> usize {
+        match self.children.get() {
+            Either::Left(inners) => usize::from(*inners.head()),
+            Either::Right(leaves) => usize::from(*leaves.head()),
+        }
     }
 
     pub const fn set_prefix(&mut self, prefix: u64) {
-        self.word = word(prefix, self.cons());
+        self.word = prefix;
     }
 
     #[must_use]
@@ -100,14 +111,19 @@ impl Inner {
     /// Change the children's slices themselves: insert, remove.
     pub fn edit<T>(
         &mut self,
-        f: impl FnOnce(Either<&mut ThinSlice<Self>, &mut ThinSlice<LeafNode>>) -> T,
+        f: impl FnOnce(
+            Either<&mut ThinSlice<Self, u8>, &mut ThinSlice<LeafNode, u8>>,
+        ) -> T,
     ) -> T {
         self.children.with_mut(f)
     }
 
-    /// Its children, out of it, and it left empty over leaves.
+    /// Its children, out of it, and it left empty over leaves, its window
+    /// as it was.
     pub fn take(&mut self) -> Either<Vec<Self>, Vec<LeafNode>> {
-        let empty = ThinEither::new_right(ThinSlice::default(), 0);
+        let cons = self.cons() as u8;
+        let empty =
+            ThinEither::new_right(ThinSlice::with_head(cons, Vec::new()), 0);
         match std::mem::replace(&mut self.children, empty).into_inner() {
             Either::Left(inners) => Either::Left(inners.into_vec()),
             Either::Right(leaves) => Either::Right(leaves.into_vec()),
@@ -117,16 +133,13 @@ impl Inner {
     /// Bytes its subtree holds, leaves and all.
     #[must_use]
     pub fn ram_bytes(&self) -> u64 {
-        let own = (size_of::<Self>() + size_of::<usize>()) as u64;
+        // Its 16, and its children's block head: length and window, padded.
+        let own = (size_of::<Self>() + 2 * size_of::<usize>()) as u64;
         own + match self.children() {
             Either::Left(c) => c.iter().map(Self::ram_bytes).sum::<u64>(),
             Either::Right(c) => c.iter().map(LeafNode::ram_bytes).sum(),
         }
     }
-}
-
-const fn word(prefix: u64, cons: usize) -> u64 {
-    (prefix << 6) | (cons as u64 & 0x3F)
 }
 
 /// An entry, named by its path: the child taken at each inner level, the

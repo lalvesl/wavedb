@@ -15,6 +15,8 @@
 
 mod build;
 mod node;
+#[cfg(test)]
+mod tests;
 
 use std::cmp::Ordering;
 
@@ -61,10 +63,12 @@ impl Default for Tree {
     }
 }
 
-/// Whether `leaf`, the child of a node over leaves at `base` whose window
-/// reads `w` in a key, starts at or before `key`.
+/// Whether `leaf`, the child of a node over leaves whose residues start at
+/// `base`, starts at or before `key`, whose 64 bits from the node's offset
+/// read `w`: the leaf's word against them, and only a tie reads its residue
+/// from the block.
 fn starts_by(leaf: &LeafNode, w: u64, key: &[u8], base: usize) -> bool {
-    match u64::from(leaf.prefix()).cmp(&w) {
+    match leaf.word().cmp(&w) {
         Ordering::Less => true,
         Ordering::Greater => false,
         Ordering::Equal => leaf.read_residue(|be| {
@@ -101,14 +105,15 @@ impl Tree {
                 }
                 Either::Right(leaves) => {
                     let base = offset + cons;
-                    let i = leaves
-                        .partition_point(|l| starts_by(l, value, key, base));
+                    let w = window(key, offset, 64);
+                    let i =
+                        leaves.partition_point(|l| starts_by(l, w, key, base));
                     if i == 0 {
                         return before.and_then(|b| self.last_under(b));
                     }
                     let leaf = &leaves[i - 1];
                     let last = leaf.len().checked_sub(1)?;
-                    if u64::from(leaf.prefix()) < value {
+                    if leaf.value(cons) < value {
                         return Some(slot.at(i - 1, last));
                     }
                     let diff = quanta(leaf, base, key);
@@ -183,7 +188,7 @@ impl Tree {
         };
         let leaf = leaves.get(usize::from(at.leaf))?;
         let cons = node.cons();
-        start.put(o, &Wide::small(u64::from(leaf.prefix()), cons));
+        start.put(o, &Wide::small(leaf.value(cons), cons));
         start.put(o + cons, &leaf.residue());
         let bits = leaf.resolution();
         Some((
