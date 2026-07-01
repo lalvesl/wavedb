@@ -50,16 +50,15 @@ enum PagePayload {
 impl SlotPage {
     /// Serialise the page, framed `[len][checked envelope]`, first sealing
     /// its changes into its body, which it keeps: the page encoded is the
-    /// page held. With `compress` the body is zstd'd — but stored `Raw`
-    /// anyway when zstd cannot shrink it (a page never grows for having
-    /// been "compressed"). Without `compress` (a hot page type opting out),
-    /// zstd never runs.
+    /// page held. The body is zstd'd — but stored `Raw` anyway
+    /// when zstd cannot shrink it (a page never grows for having been
+    /// "compressed").
     ///
     /// # Errors
     /// [`StorageError::Io`] if zstd fails (allocation-class faults only);
     /// [`StorageError::PageTooLarge`] past what the body can index.
-    pub fn to_bytes(&mut self, compress: bool) -> StorageResult<Vec<u8>> {
-        self.encode(Compression::of(compress))
+    pub fn to_bytes(&mut self) -> StorageResult<Vec<u8>> {
+        self.encode(Compression::Fast)
     }
 
     /// [`to_bytes`](Self::to_bytes) at the level `compression` names: the
@@ -73,15 +72,11 @@ impl SlotPage {
     ) -> StorageResult<Vec<u8>> {
         self.seal()?;
         let raw = &self.body;
-        let payload = if let Some(level) = compression.level() {
-            let zstd = zstd::bulk::compress(raw, level)?;
-            if zstd.len() < raw.len() {
-                PagePayload::Zstd {
-                    raw_len: raw.len() as u32,
-                    bytes: zstd,
-                }
-            } else {
-                PagePayload::Raw(raw.to_vec())
+        let zstd = zstd::bulk::compress(raw, compression.level())?;
+        let payload = if zstd.len() < raw.len() {
+            PagePayload::Zstd {
+                raw_len: raw.len() as u32,
+                bytes: zstd,
             }
         } else {
             PagePayload::Raw(raw.to_vec())

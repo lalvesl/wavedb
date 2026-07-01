@@ -19,10 +19,8 @@
 //! — a page reads back from a run of whole zero-padded blocks, and the
 //! checked decoder needs the exact payload slice.
 //!
-//! **Not every page compresses.** The caller picks per write (the type's
-//! `StructStorage::compress` — a `#[wavedb(compress = false)]` type skips
-//! zstd), and even with compression on, a body zstd cannot shrink is
-//! stored `Raw` — a page never grows for having been "compressed".
+//! **Every page is compressed**, but a body zstd cannot shrink is stored
+//! `Raw` — a page never grows for having been "compressed".
 //!
 //! ## In RAM — the body as read, and the changes on it (RFC 0076)
 //!
@@ -51,12 +49,10 @@ use body::{Columns, Cuts};
 /// Per-page prefix: `payload_len (u32)`.
 const LEN_PREFIX: usize = 4;
 
-/// How a page's body is stored: raw, or zstd'd alone at a level for the
+/// How a page's body is stored: zstd'd alone at a level for the
 /// path that writes it (RFC 0081 §9).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Compression {
-    /// Never compressed: a type opted out (`#[wavedb(compress = false)]`).
-    Raw,
     /// The write path's: zstd's default level, cheap beside the write.
     Fast,
     /// The cleanup's — a compaction's merges and moves, in idle time —
@@ -67,28 +63,11 @@ pub enum Compression {
 }
 
 impl Compression {
-    /// A type's write path: [`Fast`](Self::Fast) if its pages compress.
-    #[must_use]
-    pub const fn of(compresses: bool) -> Self {
-        if compresses { Self::Fast } else { Self::Raw }
-    }
-
-    /// The cleanup's for the same type: [`Thorough`](Self::Thorough) where
-    /// it compresses at all.
-    #[must_use]
-    pub const fn thorough(self) -> Self {
+    /// The zstd level.
+    const fn level(self) -> i32 {
         match self {
-            Self::Raw => Self::Raw,
-            Self::Fast | Self::Thorough => Self::Thorough,
-        }
-    }
-
-    /// The zstd level, `None` for raw.
-    const fn level(self) -> Option<i32> {
-        match self {
-            Self::Raw => None,
-            Self::Fast => Some(3),
-            Self::Thorough => Some(19),
+            Self::Fast => 3,
+            Self::Thorough => 19,
         }
     }
 }
@@ -374,17 +353,14 @@ mod tests {
     }
 
     #[test]
-    fn roundtrip_compressed_and_plain() {
+    fn roundtrip_a_page() {
         let mut p = SlotPage::new(0x1122_3344_5566_7788);
         p.upsert(&id(10), vec![0xAA; 5]);
         p.upsert(&id(20), b"hello world".to_vec());
         p.upsert(&id(30), vec![]); // empty record is legal
-        for compress in [true, false] {
-            let back =
-                SlotPage::from_bytes(&p.to_bytes(compress).unwrap()).unwrap();
-            assert_eq!(back, p);
-            assert_eq!(back.struct_hash(), 0x1122_3344_5566_7788);
-        }
+        let back = SlotPage::from_bytes(&p.to_bytes().unwrap()).unwrap();
+        assert_eq!(back, p);
+        assert_eq!(back.struct_hash(), 0x1122_3344_5566_7788);
     }
 
     /// A page zstd shrinks is stored compressed, without a dictionary, and
@@ -395,14 +371,9 @@ mod tests {
         for i in 0..20u64 {
             p.upsert(&id(i + 1), vec![0xEE; 200]);
         }
-        let zstd = p.to_bytes(true).unwrap();
-        let raw = p.to_bytes(false).unwrap();
-        assert!(
-            zstd.len() * 4 < raw.len(),
-            "{} vs {}",
-            zstd.len(),
-            raw.len()
-        );
+        let zstd = p.to_bytes().unwrap();
+        let body = p.footprint() - size_of::<SlotPage>();
+        assert!(zstd.len() * 4 < body, "{} vs {body}", zstd.len());
         assert_eq!(SlotPage::from_bytes(&zstd).unwrap(), p);
     }
 
@@ -419,7 +390,7 @@ mod tests {
     #[test]
     fn empty_page_roundtrips() {
         let mut p = SlotPage::new(7);
-        let back = SlotPage::from_bytes(&p.to_bytes(true).unwrap()).unwrap();
+        let back = SlotPage::from_bytes(&p.to_bytes().unwrap()).unwrap();
         assert!(back.is_empty());
         assert_eq!(back.struct_hash(), 7);
     }
@@ -428,7 +399,7 @@ mod tests {
     fn crc_mismatch_detected() {
         let mut p = SlotPage::new(1);
         p.upsert(&id(1), vec![1, 2, 3]);
-        let mut bytes = p.to_bytes(true).unwrap();
+        let mut bytes = p.to_bytes().unwrap();
         let last = bytes.len() - 1;
         bytes[last] ^= 0xFF; // corrupt the envelope
         assert!(matches!(
@@ -447,7 +418,7 @@ mod tests {
         // A length that reaches past the buffer.
         let mut p = SlotPage::new(1);
         p.upsert(&id(1), vec![1, 2, 3]);
-        let bytes = p.to_bytes(true).unwrap();
+        let bytes = p.to_bytes().unwrap();
         assert!(matches!(
             SlotPage::from_bytes(&bytes[..bytes.len() - 1]),
             Err(StorageError::Corrupt("page length out of range"))
@@ -461,7 +432,7 @@ mod tests {
         let mut p = SlotPage::new(5);
         p.upsert(&id(1), vec![1, 2, 3]);
         p.upsert(&id(2), b"abc".to_vec());
-        let mut bytes = p.to_bytes(true).unwrap();
+        let mut bytes = p.to_bytes().unwrap();
         bytes.resize(BLOCK_SIZE * 2, 0);
         let back = SlotPage::from_bytes(&bytes).unwrap();
         assert_eq!(back, p);
@@ -475,8 +446,7 @@ mod tests {
         for k in [10, 20, 30, 40] {
             p.upsert(&id(k), vec![k as u8; 3]);
         }
-        let mut back =
-            SlotPage::from_bytes(&p.to_bytes(true).unwrap()).unwrap();
+        let mut back = SlotPage::from_bytes(&p.to_bytes().unwrap()).unwrap();
         back.upsert(&id(20), b"new".to_vec()); // over a body record
         back.upsert(&id(25), b"mid".to_vec()); // between two
         back.upsert(&id(50), b"end".to_vec()); // past the last
@@ -500,8 +470,7 @@ mod tests {
             ]
         );
         // And it encodes as what it holds.
-        let again =
-            SlotPage::from_bytes(&back.to_bytes(true).unwrap()).unwrap();
+        let again = SlotPage::from_bytes(&back.to_bytes().unwrap()).unwrap();
         assert_eq!(again, back);
     }
 
@@ -513,13 +482,13 @@ mod tests {
         for k in 1..=500 {
             p.upsert(&id(k), vec![7; 40]);
         }
-        let bytes = p.to_bytes(false).unwrap();
+        let bytes = p.to_bytes().unwrap();
         // The body alone: four column lengths and the key width, then per
         // record its key, its end and its 40 bytes.
         let body = 5 * 4 + 500 * (16 + 4 + 40);
         assert_eq!(p.footprint(), size_of::<SlotPage>() + body);
         assert_eq!(
-            p.to_bytes(false).unwrap(),
+            p.to_bytes().unwrap(),
             bytes,
             "sealing twice changes nothing"
         );
@@ -543,7 +512,7 @@ mod tests {
             raw_total += r.len();
             p.upsert(&id(i + 1), r);
         }
-        let stored = p.to_bytes(true).unwrap();
+        let stored = p.to_bytes().unwrap();
         assert!(
             stored.len() < raw_total / 2,
             "expected >2x compression on repetitive records: {} vs {raw_total}",
@@ -571,7 +540,5 @@ mod tests {
         );
         assert_eq!(SlotPage::from_bytes(&thorough).unwrap(), p);
         assert_eq!(SlotPage::from_bytes(&fast).unwrap(), p);
-        assert_eq!(Compression::Raw.thorough(), Compression::Raw);
-        assert_eq!(Compression::of(true).thorough(), Compression::Thorough);
     }
 }

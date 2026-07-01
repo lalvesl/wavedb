@@ -8,8 +8,9 @@
 use std::collections::BTreeMap;
 
 use crate::block::Run;
-use crate::error::{StorageError, StorageResult};
+use crate::error::StorageResult;
 use crate::ordered::key::cmp_padded;
+use crate::page::Compression;
 use crate::page_store::PageStore;
 use crate::pages::{EVICTED, run_of, take_page};
 use crate::plan::{PlannedPage, SlotPlan, blocks_for};
@@ -247,28 +248,11 @@ impl PageStore {
     }
 
     /// The bytes a move writes: a page compressed again at the cleanup's
-    /// level (RFC 0081 §9) — its records as stored, none clipped — or, for a
-    /// type that does not compress, as stored, trimmed to its own length
-    /// prefix.
+    /// level (RFC 0081 §9) — its records as stored, none clipped.
     pub(crate) fn image_of(&self, m: &Movable) -> StorageResult<Vec<u8>> {
         let slot = &self.types[m.slot];
-        if slot.compresses() {
-            let mut page = take_page(&self.file, m.run, slot.struct_hash())?;
-            return page.encode(slot.compression().thorough());
-        }
-        let run = self.file.read_run(m.run)?;
-        // A pack's section moves as a page of its own: every slot naming
-        // the pack carries its own out, and the pack goes with the last.
-        let hash = self.types[m.slot].struct_hash();
-        let mut buf = crate::pack::page_image(&run, hash)?.into_owned();
-        let len = buf
-            .get(..4)
-            .and_then(|s| s.try_into().ok())
-            .map(|prefix| 4 + u32::from_le_bytes(prefix) as usize)
-            .filter(|&len| len <= buf.len())
-            .ok_or(StorageError::Corrupt("a page's length prefix"))?;
-        buf.truncate(len);
-        Ok(buf)
+        let mut page = take_page(&self.file, m.run, slot.struct_hash())?;
+        page.encode(Compression::Thorough)
     }
 }
 

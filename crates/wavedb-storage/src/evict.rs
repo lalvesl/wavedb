@@ -27,7 +27,7 @@ use wavedb_core::{Id, Write};
 
 use crate::error::{StorageError, StorageResult};
 use crate::ordered::Found;
-use crate::page::SlotPage;
+use crate::page::{Compression, SlotPage};
 use crate::page_store::PageStore;
 use crate::pages::{
     EVICTED, Located, PENDING, coverage, entries_between, key_of_id, locate,
@@ -251,7 +251,7 @@ impl PageStore {
                 }
             }
         }
-        let image = image_of(&mut restored, slot.compression())?;
+        let image = image_of(&mut restored, Compression::Fast)?;
         let mut plan = SlotPlan::verbatim(idx, index);
         plan.pages.push(PlannedPage {
             key: lo,

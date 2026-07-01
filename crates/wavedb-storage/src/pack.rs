@@ -131,7 +131,7 @@ mod tests {
         for &k in keys {
             p.upsert(&[k], vec![k; 40]);
         }
-        p.to_bytes(false).unwrap()
+        p.to_bytes().unwrap()
     }
 
     #[test]
