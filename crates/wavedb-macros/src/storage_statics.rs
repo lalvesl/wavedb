@@ -2,8 +2,8 @@
 //! `#[cfg(not(target_arch = "wasm32"))]` `static StructStorage` emitted on
 //! every `#[wavedb]` type and on each generated `{Name}Pivot`.
 //!
-//! It holds what is fixed at compile time — the `STRUCT_HASH` and the
-//! compression policy — and no state. The statics are handed to
+//! It holds what is fixed at compile time — the `STRUCT_HASH` and its
+//! flags — and no state. The statics are handed to
 //! `PageStore::open` as an explicit registry (`T::storage_entries()`), the
 //! same declared-not-discovered stance the exposure lists take, and each open
 //! store keeps the types' caches and directories itself (RFC 0067).
@@ -18,32 +18,23 @@ use syn::Ident;
 
 /// Emit the storage-slot impl for `ty`; `hash_expr` is the `const` expression
 /// yielding its `STRUCT_HASH` (inherent for structs, the `Pivot` trait const
-/// for generated pivots). `compress = false` (`#[wavedb(compress = false)]`)
-/// opts the type's pages out of zstd — storage policy, never schema identity;
-/// `resident` keeps its pages from eviction (a Pivot: navigation, RFC 0070
+/// for generated pivots). `resident` keeps its pages from eviction (a Pivot: navigation, RFC 0070
 /// §10) — behaviour, never schema identity either.
 pub fn statics_for(
     ty: &Ident,
     hash_expr: &TokenStream,
-    compress: bool,
     resident: bool,
 ) -> TokenStream {
-    let ctor = if compress {
-        quote!(new)
-    } else {
-        quote!(without_compression)
-    };
     let resident = resident.then(|| quote!(.resident()));
     quote! {
         #[cfg(not(target_arch = "wasm32"))]
         impl #ty {
-            /// This type's storage declaration — its `STRUCT_HASH` and
-            /// compression policy, fixed at compile time. Register it (via
+            /// This type's storage declaration — its `STRUCT_HASH`, fixed at compile time. Register it (via
             /// `storage_entries()`) when opening a `PageStore`.
             #[must_use]
             pub fn struct_storage() -> &'static ::wavedb_storage::StructStorage {
                 static SLOT: ::wavedb_storage::StructStorage =
-                    ::wavedb_storage::StructStorage::#ctor(#hash_expr)#resident;
+                    ::wavedb_storage::StructStorage::new(#hash_expr)#resident;
                 &SLOT
             }
         }

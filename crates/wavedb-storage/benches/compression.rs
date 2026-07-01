@@ -1,4 +1,4 @@
-//! How a page compresses (RFC 0081 §9): zstd and raw, over pages of 4, 16,
+//! How a page compresses (RFC 0081 §9): zstd at the write path's level and the cleanup's, over pages of 4, 16,
 //! 32 and 128 KiB of the micro workload's records — the ratio, the encode
 //! and the decode. (Phase 0 measured a per-type dictionary here too; it
 //! bought nothing from 16 KiB up and cost at every size, and phase 9
@@ -16,7 +16,7 @@ use criterion::{
     BenchmarkId, Criterion, Throughput, criterion_group, criterion_main,
 };
 use wavedb_core::{Id, U48};
-use wavedb_storage::SlotPage;
+use wavedb_storage::{Compression, SlotPage};
 use wavedb_wire::to_wire;
 
 /// Bytes ahead of a record's body: its `STRUCT_HASH`, the metadata length
@@ -83,8 +83,11 @@ fn page_of(kib: usize) -> (SlotPage, usize) {
     (page, bytes)
 }
 
-/// The two ways a page is stored: whether it compresses.
-const MODES: [(&str, bool); 2] = [("zstd", true), ("raw", false)];
+/// The two levels a page is zstd'd at: the write path's and the cleanup's.
+const MODES: [(&str, Compression); 2] = [
+    ("fast", Compression::Fast),
+    ("thorough", Compression::Thorough),
+];
 
 fn compression(c: &mut Criterion) {
     eprintln!("stored/records");
@@ -92,8 +95,8 @@ fn compression(c: &mut Criterion) {
         let (mut page, bytes) = page_of(kib);
         let line: Vec<String> = MODES
             .iter()
-            .map(|&(name, compress)| {
-                let stored = page.to_bytes(compress).expect("encodes");
+            .map(|&(name, compression)| {
+                let stored = page.encode(compression).expect("encodes");
                 // Stored over the records' bytes, to three places.
                 let milli = stored.len() * 1000 / bytes;
                 format!("{name} {}.{:03}", milli / 1000, milli % 1000)
@@ -107,8 +110,8 @@ fn compression(c: &mut Criterion) {
     for kib in SIZES {
         let (mut page, bytes) = page_of(kib);
         decode.throughput(Throughput::Bytes(bytes as u64));
-        for (name, compress) in MODES {
-            let stored = page.to_bytes(compress).expect("encodes");
+        for (name, compression) in MODES {
+            let stored = page.encode(compression).expect("encodes");
             decode.bench_function(BenchmarkId::new(name, kib), |b| {
                 b.iter(|| SlotPage::from_bytes(black_box(&stored)));
             });
@@ -125,7 +128,7 @@ fn encode_group(c: &mut Criterion) {
     for kib in SIZES {
         let (page, bytes) = page_of(kib);
         encode.throughput(Throughput::Bytes(bytes as u64));
-        for (name, compress) in MODES {
+        for (name, compression) in MODES {
             encode.bench_function(BenchmarkId::new(name, kib), |b| {
                 b.iter(|| {
                     // A copy with its records as changes, as a round seals.
@@ -133,7 +136,7 @@ fn encode_group(c: &mut Criterion) {
                     for (k, v) in page.iter() {
                         fresh.upsert(k, v.to_vec());
                     }
-                    fresh.to_bytes(black_box(compress))
+                    fresh.encode(black_box(compression))
                 });
             });
         }

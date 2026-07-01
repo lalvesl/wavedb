@@ -267,7 +267,7 @@ PageEnvelope (plain WaveWire struct):
     payload: PagePayload              — the body, raw or compressed
 
 PagePayload (plain WaveWire enum):
-    Raw( body )                       — compression off for this slot, or zstd gained nothing
+    Raw( body )                       — zstd gained nothing
     Zstd { raw_len, bytes }           — zstd(body), the page alone
 
 body — columns, ascending by key:
@@ -283,9 +283,8 @@ body — columns, ascending by key:
   runs), surfaced as `StorageError::Corrupt`. The crc covers the **stored**
   bytes, so corruption is caught before zstd runs; `struct_hash` and the
   payload kind stay readable without decompressing.
-- **per-slot compression policy** — a `#[wavedb(compress = false)]` type's
-  pages skip zstd. Even when on, a body zstd cannot shrink is stored `Raw` —
-  a page never grows for having been "compressed".
+- **every page compresses** — no type opts out. A body zstd cannot shrink is
+  stored `Raw`: a page never grows for having been "compressed".
 - **read as held** — a page decodes into its columns once and is lent from
   the page cache; the writes since are kept beside them until an encode
   seals them (RFC 0076).
@@ -301,13 +300,12 @@ body — columns, ascending by key:
 
 ## Compression
 
-A compressing type's page is zstd'd **alone** — no dictionary, nothing a
+A page is zstd'd **alone** — no dictionary, nothing a
 page needs besides its own bytes to read back (RFC 0081 §9). A dictionary
 would be state another write must make durable before any page compressed
 against it is; measured on the micro workload's records it bought nothing
 from 16 KiB pages up and about 8% at 4 KiB, and cost at every size (the
-compressor loads it on every call). `benches/compression.rs` measures a
-page compressed and raw.
+compressor loads it on every call). `benches/compression.rs` measures the write path's level and the cleanup's.
 
 CPU is free here — there is no join processing competing for it. Per-value
 (strings/blobs) heap compression stays future work.
@@ -456,24 +454,21 @@ replayed; the caches start empty.
 There is no runtime registration and no store-wide state lock. Each type is
 declared by one **`static StructStorage`**, emitted by `#[wavedb]` on the type
 itself (native targets only; the wasm expansion omits it): its `STRUCT_HASH`
-and its compression policy, fixed at compile time.
+fixed at compile time.
 
 ```rust
-Todo::struct_storage()      // &'static StructStorage — hash + compression policy
+Todo::struct_storage()      // &'static StructStorage — the hash
 Todo::storage_entries()     // the declarations to register: [Todo's, TodoPivot's, …]
 ```
 
 An open `PageStore` builds one slot per registered declaration — that type's
-page index and its compression policy — and one **record
+page index — and one **record
 cache** (RFC 0068): a log of committed records per type, in chunks that start
 at 512 B and double up to 64 KiB, with one Dashtable-shaped index over all of
 them. The slots and the cache belong to that store, so stores over different
 directories share nothing (RFC 0067: one per shard).
 
-Compression policy is declared with the type — `#[wavedb(compress = false)]`
-opts a type's pages out of zstd (already-compressed media, hot rewrite
-patterns). Policy is storage config, **not** schema identity: it never feeds
-the `STRUCT_HASH`.
+Every page is compressed: a type has no say in it.
 
 `PageStore::open(dir, &[…])` takes the slots as an **explicit registry** —
 declared, not discovered, the same allowlist stance as exposure. A write whose

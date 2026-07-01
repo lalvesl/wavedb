@@ -87,7 +87,7 @@ pub fn expand(
     };
 
     let (storage_slot, storage_entries, exec_steps, shape_marker) =
-        shape_scaffolding(&name, args.shape, args.compress);
+        shape_scaffolding(&name, args.shape);
     let lane_hashes = lane_hashes_const(args.shape, hash);
 
     Ok(quote! {
@@ -211,12 +211,11 @@ fn unique_ops(name: &Ident) -> TokenStream {
 fn shape_scaffolding(
     name: &Ident,
     shape: Shape,
-    compress: bool,
 ) -> (TokenStream, TokenStream, TokenStream, TokenStream) {
     let struct_hash_expr =
         quote!(<#name as ::wavedb_core::WaveDbStruct>::STRUCT_HASH);
     let storage_slot =
-        storage_statics::statics_for(name, &struct_hash_expr, compress, false);
+        storage_statics::statics_for(name, &struct_hash_expr, false);
     let (storage_entries, exec_steps, shape_marker) = match shape {
         Shape::Unique => (
             storage_statics::entries_for(name, None),

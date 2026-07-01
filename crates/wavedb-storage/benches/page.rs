@@ -66,20 +66,21 @@ fn id(n: u64) -> Id {
     )
 }
 
-/// The page's bytes, compressed or not.
-fn page(compress: bool) -> Vec<u8> {
+/// The page's bytes.
+fn page() -> Vec<u8> {
     let mut page = SlotPage::new(STRUCT_HASH);
     for n in 0..RECORDS {
         page.upsert(&id(n).raw().to_be_bytes(), record(n));
     }
-    page.to_bytes(compress).expect("page encodes")
+    page.to_bytes().expect("page encodes")
 }
 
 fn reads(c: &mut Criterion) {
     let mut group = c.benchmark_group("page");
     group.throughput(Throughput::Elements(RECORDS));
-    for (name, compress) in [("zstd", true), ("raw", false)] {
-        let bytes = page(compress);
+    let name = "zstd";
+    {
+        let bytes = page();
         group.bench_function(format!("{name}/from_bytes"), |b| {
             b.iter(|| SlotPage::from_bytes(black_box(&bytes)));
         });
