@@ -88,7 +88,7 @@ Full rationale in `docs/development_standards.md`. The load-bearing ones:
   `tests/golden.rs` there pins its output to the published 4.1.0 bit for bit, and a
   change to the algorithm is a change to every stored identity.
 - **Everything that reaches stored bytes folds into `STRUCT_HASH`.** Fields, shape,
-  `#[wavedb::key]`, `compress`, and every `#[wavedb::list]`
+  `#[wavedb::key]`, and every `#[wavedb::list]`
   declaration **including their order** (RFC 0051), and every
   `#[wavedb::pivot]` declaration in order (RFC 0075) — as a synthetic `#name`
   hash entry when it isn't a real field. The engine does **no** migration (RFC 0040), so the only
@@ -268,7 +268,7 @@ no DTO layer and no query DSL (filtered reads = `#[server]` functions).
   the newest batch can be cut by a crash, its pages checked by crc. A store
   dropped settles what it holds. The same header and walk serve the object
   store. Per-type routing is compile-time (`StructStorage` statics are
-  declarations: hash + compression policy); the per-type state (its page
+  declarations: the hash); the per-type state (its page
   index) belongs to the open store (RFC 0067 step 1), and so does the
   record cache — one log per type in chunks + one Dashtable-shaped index;
   settledness is a cursor, eviction compacts settled chunks that are mostly

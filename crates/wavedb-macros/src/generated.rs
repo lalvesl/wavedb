@@ -115,12 +115,12 @@ pub fn nonunique_types(
 
     // `struct {Name}Pivot { permission }`.
     // The pivot record is stored like any value, so it gets its own native
-    // storage slot too (always compressed — pivots are tiny, cold, uniform);
+    // storage slot too;
     // the record type's `storage_entries()` bundles both.
     let pivot_hash_expr =
         quote!(<#pivot as ::wavedb_core::index::Pivot>::STRUCT_HASH);
     let pivot_storage =
-        storage_statics::statics_for(&pivot, &pivot_hash_expr, true, true);
+        storage_statics::statics_for(&pivot, &pivot_hash_expr, true);
     let storage_entries = storage_statics::entries_for(name, Some(&pivot));
 
     // Secondary-index hooks + the typed `by_<field>` lookup surface, and the

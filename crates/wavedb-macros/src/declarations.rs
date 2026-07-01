@@ -33,7 +33,7 @@ pub struct Declared {
 /// into `hash_fields`.
 ///
 /// Order is fixed and load-bearing: the fold order **is** part of the identity,
-/// so the sequence here (key, layout knobs, lists, fuzzy, secondaries) must not
+/// so the sequence here (key, lists, fuzzy, secondaries) must not
 /// be shuffled for tidiness — and a new kind is **appended**, never inserted, so
 /// adding one leaves every existing type's hash alone. A fuzzy index folds its
 /// normalization and gram width, both stored choices; a secondary folds its
@@ -46,7 +46,6 @@ pub fn take_declarations(
 ) -> syn::Result<Declared> {
     let key_fields =
         take_and_fold_key(&mut input.attrs, named, args.shape, hash_fields)?;
-    fold_layout_args(args, hash_fields);
     let lists = lists::take_and_fold(input, named, args.shape, hash_fields)?;
     let fuzzy = crate::fuzzy::take_and_fold(input, args.shape, hash_fields)?;
     let pivot_specs = take_pivot_specs(&mut input.attrs)?;
@@ -158,26 +157,4 @@ pub fn resolve_fields(
 fn is_pivot_attr(attr: &Attribute) -> bool {
     let segs = &attr.path().segments;
     segs.len() == 2 && segs[0].ident == "wavedb" && segs[1].ident == "pivot"
-}
-
-/// Fold the `#[wavedb(...)]` arguments that **reach stored bytes** into the
-/// hash inputs, as synthetic `#name` entries (`#` cannot open a real field
-/// name, so they can never collide with one).
-///
-/// This is the project rule, not a local choice: a declaration that decides how
-/// bytes are laid out yields a **new type** when it changes, because the engine
-/// performs no migration and the alternative is data that silently no longer
-/// matches what its declaration claims (RFC 0052). Each entry is emitted only
-/// when the declaration departs from the default, exactly as `#[wavedb::key]`
-/// does it, so the plain spelling keeps its identity.
-///
-/// Arguments that never reach disk — the `validate` / `preprocess` hooks — do
-/// not fold: they are behaviour, and correcting one must not orphan the data.
-fn fold_layout_args(
-    args: &WavedbArgs,
-    hash_fields: &mut Vec<(String, String)>,
-) {
-    if !args.compress {
-        hash_fields.push(("#compress".into(), "false".into()));
-    }
 }

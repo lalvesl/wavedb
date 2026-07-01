@@ -76,13 +76,12 @@ because both compile this crate.
    [`wavedb-core`](../wavedb-core/README.md#schema-evolution--lookup-hooks).
 7. **Emits the type's native storage declaration** (`#[cfg(not(target_arch =
    "wasm32"))]` only) — a `static wavedb_storage::StructStorage` carrying this
-   type's `STRUCT_HASH` and compression policy, reached as
+   type's `STRUCT_HASH`, reached as
    `T::struct_storage()`, plus `T::storage_entries()` (the declarations —
    record + generated Pivot + lanes — to register at `PageStore::open`). A
    compile-time registry instead of runtime registration; each open store
    keeps the types' caches and page indexes itself, one lock per
-   type (RFC 0067). `#[wavedb(compress = false)]` opts the type's pages out
-   of zstd (storage policy — never folded into `STRUCT_HASH`). Consequence: on
+   type (RFC 0067). Consequence: on
    non-wasm targets a schema crate needs `wavedb-storage` as a target-gated
    dependency (the wasm expansion omits the slots — IndexedDB has no pages).
    See [`wavedb-storage` § per-type state](../wavedb-storage/README.md#per-type-state-is-compile-time--structstorage).

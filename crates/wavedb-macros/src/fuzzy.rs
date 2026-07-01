@@ -36,11 +36,7 @@ pub struct ResolvedFuzzy {
 /// Take every `#[wavedb::fuzzy]` off `input`'s fields, in field order, and
 /// fold each into the STRUCT_HASH.
 ///
-/// **The fold writes resolved values, not declared ones**, which departs from
-/// how `#[wavedb(compress)]` elides its default — and the reason
-/// is worth stating. That knob elides so that types predating it keep
-/// their identity. `#fuzzy` is new, so there is no identity to preserve, and
-/// eliding would create a real hazard instead: if [`DEFAULT_N`] ever changed,
+/// **The fold writes resolved values, not declared ones**,. Eliding a default would be a hazard: if [`DEFAULT_N`] ever changed,
 /// an undeclared `#[wavedb::fuzzy]` would keep its old hash while its postings
 /// were suddenly laid out at a different width — the exact silent
 /// falsification the fold exists to prevent. Writing `name@3/latin` means a
