@@ -66,6 +66,25 @@ Two ways a value nests, and they are different on purpose:
    until the region is exhausted (the region length is the parent's `u32`
    slot, so no element count is stored).
 
+## Framing: checked and compressed
+
+A boundary may wrap a value's `[stack][heap]` in two stages, named by the
+writer and by the reader alike (`encode(&v)…`, `decode(&b)…`) and recorded
+nowhere in the bytes:
+
+```
+encode(&v)                         [ stack ][ heap ]
+encode(&v).checked()               [ crc32 (u32 LE) ][ stack ][ heap ]
+encode(&v).compress()              zstd frame of [ stack ][ heap ]
+encode(&v).checked().compress()    [ crc32 (u32 LE) ][ zstd frame of [ stack ][ heap ] ]
+```
+
+- **The CRC32 is outermost**, whatever the order of the calls: it covers the
+  bytes as stored, so they are checked before the decompressor reads them.
+- **The frame** is one zstd frame, content size in its header (the
+  decompressor's exact capacity, at most a `u32`), no checksum, no dictionary.
+  The algorithm is not recorded: it is always zstd.
+
 ## Engine record layout
 
 The codec above is engine-agnostic (the `wavedb-wire` crate has no `STRUCT_HASH`
