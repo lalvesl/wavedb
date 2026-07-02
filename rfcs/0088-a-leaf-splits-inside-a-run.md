@@ -1,6 +1,6 @@
 # RFC 0088 — A leaf splits inside a run
 
-- **Status:** Planned (opened 2026-11-28)
+- **Status:** Implemented (opened 2026-11-28; built 2026-11-28)
 - **Builds on:** [RFC 0082] (the page index as a tree of bit windows: runs
   of keys colliding past [`DEPTH`], their tails, leaves of one block,
   groups of entries)
@@ -58,12 +58,19 @@ first entry is no run, or is one with a tail".
 ### §2 Routing
 
 `starts_by`, which picks a node's leaf, compares a key with a leaf's start
-as now; on a tie — the key's 512 bits equal to the leaf's start — and a
-leaf whose first entry has a tail, it compares the key with that tail,
-whole. Leaves of one run are kept in the order of their first tails, so
+as now; and for a leaf whose first entry has a tail, a key still in that
+entry's quantum (quantum 0 of the leaf, the quantum the leaf before ends
+in) is past the leaf only once it reaches the tail, compared whole. (Built
+as the quantum test, not an equality of the 512 bits: a key can lie past
+the start by finer bits and still be in the quantum the previous leaf
+holds.) Leaves of one run are kept in the order of their first tails, so
 the leaf a key belongs to is the last whose start, then tail, is not past
-it. Within a leaf, `locate` and `in_run` are unchanged. Only leaves that
-begin inside a run pay the comparison.
+it. Within a leaf, `locate` and `in_run` are as before, `in_run` stopping at
+the leaf's first entry and reading the leaf's tails once for the walk (it
+called `tail(i)`, a walk of the tails, at every step: O(r²)). Only leaves
+that begin inside a run pay the comparison. The tree inserts a leaf by its
+first tail (`Built::route_key`) and a rebuild sorts ties by it
+(`Built::order`).
 
 A node over leaves that tie on their start cannot read a window that
 parts them, so it holds them as leaves (`build.rs`: their reach ends
@@ -75,7 +82,9 @@ where they tie).
 it is, the right leaf's first entry keeps its `RUN` flag and its tail
 moves with it as the right leaf's first; its start is the left leaf's
 start plus `m`'s quantum, as for any split. The walk back to an entry
-outside the run goes.
+outside the run goes. A removal of a leaf's first page that began inside a
+run hands its first tail to the page now first, so the leaf stays told
+apart from the one before it.
 
 With that, every leaf is bounded: by [`MAX_LEAF_ENTRIES`], by
 [`MAX_LEAF_BYTES`], and by 255 groups (`room_for_groups`), and the `u8`
@@ -88,6 +97,14 @@ resolution, its groups, entries and tails, the first entry's tail among
 them when the leaf begins inside a run. The rebuild accepts a first entry
 flagged `RUN` when it has its tail, and a tree built from leaves that tie
 on their start orders them by it (§2).
+
+What names a leaf in a header changed: leaves of one run can share a start,
+so a leaf is named by its start and, when it begins inside a run, its first
+tail (`persist::name_of`: the start trimmed with zero bytes escaped, a
+terminator, the tail — names sort as the leaves do). `LeafRecord::Entries`
+and `Gone` carry that `name` where they carried the `start`, the journal and
+the rebuild key by it, and the restate rotation's cursor is one. (No format
+version: RFC 0081's policy.)
 
 ## Tests
 

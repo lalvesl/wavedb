@@ -405,8 +405,9 @@ took these choices (2026-11-20).
 - **A `Whole` record packs its entries** in 5 bytes each (6 in a list's
   lane), as the leaf holds them, and a leaf is split past 12 KiB of block
   (`MAX_LEAF_BYTES`) as past 1 024 entries, so a run's keys cannot grow a
-  record past what a header holds — but for a single run no start can part,
-  whose keys a header must then hold whole.
+  record past what a header holds. A leaf splits inside a run too (RFC 0088):
+  the right half begins at a later page of the run, its first key the leaf's
+  first tail.
 - **The store counts groups where it counted ranges**: the census reports
   `leaves`, `groups` and `collisions`, and the regroup (RFC 0081 §3)
   gathers runs of small groups, which merge once their pages lie side by

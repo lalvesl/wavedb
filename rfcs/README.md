@@ -95,6 +95,9 @@ _A snapshot for orientation; each RFC's status header is authoritative._
   64 bytes are cut as a run, their first keys kept: the causes of the
   ~25 000 ranges behind the durable update regression. Left: phase 6, the
   durable update bench against RFC 0081's 41/s.
+  [0088](0088-a-leaf-splits-inside-a-run.md) *(Implemented 2026-11-28)* lets a
+  leaf begin inside a run, so a long run splits and every leaf stays within
+  12 KiB and 255 groups.
 - **The storage write path (2026-07-28 → 07-29):**
   [0041](0041-single-barrier-checkpoint.md) *(Implemented)* replaced the per-id
   settle — which read-modify-wrote a bucket page once per record — with a
@@ -693,7 +696,7 @@ _A snapshot for orientation; each RFC's status header is authoritative._
 | [0085](0085-one-run-one-pack-its-tracker-at-the-end-PLANNED.md) | One run, one pack, the tracker at its end (every run a pack, so no `TAG`; one crc per run, sections without envelopes of their own; several sections of a slot, found by slot and first key; the header a tracker inside the round's last pack, found at open by testing the last blocks' starts, no trailer; index records with absolute addresses, groups only in RAM, so a page out of its group's reach is an `Entries` record, not a `Whole` leaf: a durable update ~1 block where it was 4–5) | Planned |
 | [0086](0086-a-list-keeps-its-stacks-together-PLANNED.md) | A list keeps its stacks together (a `Vec<T>` whose `T` has heap bytes lays out its elements' stacks side by side, a `u32` column of where each heap ends, then the heaps — inline, 4 bytes an element: any element in O(1), a sorted list binary-searched, an element out as `stackᵢ ++ heapᵢ` with no re-encode; a `BTreeMap<K, V>` on the wire, which a page body and a pack's sections become; `WaveWire::HEAP` says which layout a type takes) | Planned |
 | [0087](0087-one-ordered-structure-writes-as-deltas-PLANNED.md) | One ordered structure: orderings as copies, writes as deltas (the anchor by `Id` stays the record's home and every declared ordering is one more copy in the page index; a set or unset in an entry's range is a delta, a small shared page beside the entry's page, so no write loads a page; deltas gather in RAM and the cleaner folds them; counts kept exact by writes that say whether the key was there; the record cache a write-through read cache, its ordered key sets gone) | Planned (phase 1, the asserting writes, and phase 2, deltas on the disk store, built 2026-11-27) |
-| [0088](0088-a-leaf-splits-inside-a-run-PLANNED.md) | A leaf splits inside a run (a leaf may begin at a run's later page, its first key that page's tail; the tree breaks a tie of two leaves' 512-bit starts by that tail, so a split no longer walks out of a run and every leaf stays within 12 KiB and 255 groups) | Planned |
+| [0088](0088-a-leaf-splits-inside-a-run.md) | A leaf splits inside a run (a leaf may begin at a run's later page, its first key that page's tail; the tree breaks a tie of two leaves' 512-bit starts by that tail, so a split no longer walks out of a run and every leaf stays within 12 KiB and 255 groups) | Implemented (built 2026-11-28; a leaf is cut inside a run, leaves of one run are named by start and first tail in the headers) |
 
 ### Deprecated / superseded
 | # | Title | Superseded by |
