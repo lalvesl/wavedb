@@ -17,9 +17,9 @@ const A: u64 = 0x0081_0001_5EA1_0001;
 const B: u64 = 0x0081_0001_5EA1_0002;
 const C: u64 = 0x0081_0001_5EA1_0003;
 // Uncompressed: what a page takes is what it holds.
-static PLAIN_A: StructStorage = StructStorage::without_compression(A);
-static PLAIN_B: StructStorage = StructStorage::without_compression(B);
-static PLAIN_C: StructStorage = StructStorage::without_compression(C);
+static PLAIN_A: StructStorage = StructStorage::new(A);
+static PLAIN_B: StructStorage = StructStorage::new(B);
+static PLAIN_C: StructStorage = StructStorage::new(C);
 
 fn open(dir: &Path) -> PageStore {
     PageStore::open(dir, &[&PLAIN_A, &PLAIN_B, &PLAIN_C]).unwrap()

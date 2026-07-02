@@ -83,7 +83,7 @@ impl PageStore {
             keep_holes: self.object.is_some(),
             partial: true,
         };
-        let compression = slot.compression();
+        let compression = Compression::Fast;
         let shaped = shape(
             &mut index,
             records,

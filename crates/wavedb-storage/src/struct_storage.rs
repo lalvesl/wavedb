@@ -3,7 +3,7 @@
 //!
 //! `#[wavedb]` emits one `static StructStorage` per declared type (native
 //! targets only), holding only what is fixed at compile time: the
-//! `STRUCT_HASH` and the compression policy. The [`PageStore`] receives the
+//! `STRUCT_HASH` and its flags. The [`PageStore`] receives the
 //! statics as an explicit registry at open — declared, not discovered,
 //! exactly like the exposure lists — and builds a `TypeSlot` for each: that
 //! type's page directories, each in a cell of its own, owned by that store and
@@ -27,7 +27,7 @@ use crate::pages::{Pages, disk_pages, remote_pages};
 /// type's first page.
 pub(crate) type StructDirectory = RefCell<Option<Pages>>;
 
-/// One struct's storage declaration: its `STRUCT_HASH` and page compression.
+/// One struct's storage declaration: its `STRUCT_HASH`.
 ///
 /// `const`-constructible so the `#[wavedb]` macro can emit it as a `static` on
 /// the declared type. It holds no state: an open store keeps that in a slot of
@@ -35,31 +35,16 @@ pub(crate) type StructDirectory = RefCell<Option<Pages>>;
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct StructStorage {
     struct_hash: u64,
-    compress: bool,
     resident: bool,
     counted: bool,
 }
 
 impl StructStorage {
-    /// A slot for `struct_hash`, pages compressed (the record/Pivot default).
+    /// A slot for `struct_hash`.
     #[must_use]
     pub const fn new(struct_hash: u64) -> Self {
         Self {
             struct_hash,
-            compress: true,
-            resident: false,
-            counted: false,
-        }
-    }
-
-    /// A slot whose pages never run through zstd — for hot, constantly
-    /// rewritten page kinds where the CPU spend doesn't pay, or a
-    /// `#[wavedb(compress = false)]` type.
-    #[must_use]
-    pub const fn without_compression(struct_hash: u64) -> Self {
-        Self {
-            struct_hash,
-            compress: false,
             resident: false,
             counted: false,
         }
@@ -100,12 +85,6 @@ impl StructStorage {
     pub const fn is_resident(&self) -> bool {
         self.resident
     }
-
-    /// Whether this type's pages compress — fixed by the declaration.
-    #[must_use]
-    pub const fn compress(&self) -> bool {
-        self.compress
-    }
 }
 
 /// One type's state inside one open store — its directories.
@@ -116,8 +95,6 @@ pub(crate) struct TypeSlot {
     resident: bool,
     /// Its pages' entries counted ([`StructStorage::counted`]).
     counted: bool,
-    /// Its pages compressed ([`StructStorage::compress`]).
-    compress: bool,
     dir: StructDirectory,
     /// The object store's index for this type (RFC 0070 §2): 128 KiB
     /// pages, ordered by the same keys. `None` until the first upload.
@@ -134,7 +111,6 @@ impl TypeSlot {
             struct_hash: declared.struct_hash,
             resident: declared.resident,
             counted: declared.counted,
-            compress: declared.compress,
             dir: RefCell::new(None),
             remote: RefCell::new(None),
             remote_journal: RefCell::new(Journal::new()),
@@ -174,17 +150,6 @@ impl TypeSlot {
     /// What of the object store's index the disk's headers still owe.
     pub(crate) const fn remote_journal(&self) -> &RefCell<Journal> {
         &self.remote_journal
-    }
-
-    /// Whether this type's pages compress (zstd, each page alone: RFC 0081
-    /// §9).
-    pub(crate) const fn compresses(&self) -> bool {
-        self.compress
-    }
-
-    /// How the write path stores this type's pages.
-    pub(crate) const fn compression(&self) -> crate::page::Compression {
-        crate::page::Compression::of(self.compress)
     }
 }
 
@@ -230,7 +195,6 @@ mod tests {
     fn two_slots_of_one_type_are_independent() {
         let (a, b) = (TypeSlot::new(&DECLARED), TypeSlot::new(&DECLARED));
         assert_eq!(a.struct_hash(), 0xABCD);
-        assert!(a.compresses());
 
         *a.directory().borrow_mut() = Some(disk_pages(false));
         assert!(a.directory().borrow_mut().is_some());

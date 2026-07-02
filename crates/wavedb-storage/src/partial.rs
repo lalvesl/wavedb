@@ -295,7 +295,7 @@ mod tests {
             .map(|(k, put)| (k.to_vec(), put.then(|| value(k))))
             .collect();
         let shaped =
-            shape(&mut ix, records, &rules, SH, load, |p| p.to_bytes(false))
+            shape(&mut ix, records, &rules, SH, load, SlotPage::to_bytes)
                 .unwrap();
         (ix, shaped)
     }
@@ -440,7 +440,7 @@ mod tests {
         let load = |_| -> StorageResult<SlotPage> { Ok(small.clone()) };
         let records = vec![(vec![0, 2, 0], Some(vec![2; 40]))];
         let shaped =
-            shape(&mut ix, records, &rules(), SH, load, |p| p.to_bytes(false))
+            shape(&mut ix, records, &rules(), SH, load, SlotPage::to_bytes)
                 .unwrap();
         assert_eq!(shaped.retired.len(), 1, "rewritten whole");
         assert_eq!(written(&shaped), [vec![[0, 1, 0], [0, 2, 0]]]);

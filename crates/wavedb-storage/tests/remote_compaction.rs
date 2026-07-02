@@ -195,7 +195,7 @@ fn a_file_the_last_cut_names_is_kept() {
 
 /// Uncompressed: the pages take the room their records do.
 static PLAIN: wavedb_storage::StructStorage =
-    wavedb_storage::StructStorage::without_compression(SH);
+    wavedb_storage::StructStorage::new(SH);
 
 /// With a disk, the newest durable batch is what a crash reopens from, and
 /// its remote directories name files the store has since moved past. They

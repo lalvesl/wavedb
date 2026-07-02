@@ -21,8 +21,8 @@ static SLOT_A: StructStorage = StructStorage::new(A);
 static SLOT_B: StructStorage = StructStorage::new(B);
 // Uncompressed: what a page takes is what it holds, so the blocks counted
 // are the records'.
-static PLAIN_A: StructStorage = StructStorage::without_compression(A);
-static PLAIN_B: StructStorage = StructStorage::without_compression(B);
+static PLAIN_A: StructStorage = StructStorage::new(A);
+static PLAIN_B: StructStorage = StructStorage::new(B);
 
 fn open(dir: &Path) -> PageStore {
     PageStore::open(dir, &[&SLOT_A, &SLOT_B]).expect("open")

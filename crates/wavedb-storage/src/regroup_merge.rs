@@ -28,7 +28,7 @@ use crate::cut::collection;
 use crate::error::{StorageError, StorageResult};
 use crate::merge_runs::small_runs;
 use crate::ordered::{Found, Placed, Slot};
-use crate::page::SlotPage;
+use crate::page::{Compression, SlotPage};
 use crate::page_store::PageStore;
 use crate::pages::{EVICTED, Pages, clip, read_page, run_of, take_page};
 use crate::plan::{SlotPlan, image_of};
@@ -186,9 +186,9 @@ impl PageStore {
             partial: false,
         };
         let compression = if thorough {
-            slot.compression().thorough()
+            Compression::Thorough
         } else {
-            slot.compression()
+            Compression::Fast
         };
         let shaped = shape(
             &mut index,

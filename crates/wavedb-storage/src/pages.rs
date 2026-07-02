@@ -280,7 +280,7 @@ mod tests {
         };
         let records = vec![(key(2), Some(vec![2]))];
         let shaped =
-            shape(&mut ix, records, &rules, SH, load, |p| p.to_bytes(false))
+            shape(&mut ix, records, &rules, SH, load, SlotPage::to_bytes)
                 .unwrap();
         let written: Vec<Vec<u8>> = shaped
             .pages

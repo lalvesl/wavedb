@@ -17,7 +17,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use crate::block::Run;
 use crate::error::{StorageError, StorageResult};
 use crate::ordered::{Journal, Placed};
-use crate::page::SlotPage;
+use crate::page::{Compression, SlotPage};
 use crate::page_store::PageStore;
 use futures::stream::{self, StreamExt, TryStreamExt};
 
@@ -232,7 +232,7 @@ impl PageStore {
     ) -> StorageResult<()> {
         let records = work.records();
         let slot = &self.types[work.idx];
-        let compress = slot.compression();
+        let compress = Compression::Fast;
         let rules = Rules {
             target_blocks: REMOTE_TARGET_BLOCKS,
             keep_holes: false,
