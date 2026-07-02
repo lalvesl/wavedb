@@ -37,9 +37,8 @@ small records that would otherwise be incompressible alone.
   ([RFC 0003](0003-wavewire-wire-format.md) `validation`); decode verifies the
   `STRUCT_HASH` head ([RFC 0010](0010-metadata-and-record-envelopes.md)).
 - **Per-type zstd dictionaries**, versioned by prefix length — records of one
-  type compress against a dictionary trained on that type. Compression is
-  per-type opt-out via `#[wavedb(compress = false)]` (a storage config, never
-  folded into `STRUCT_HASH`); hot B+tree node pages disable it by default.
+  type compress against a dictionary trained on that type. There is
+  no per-type choice: every page is compressed (2026-11-24, below).
 - **Block descriptor** = `start u40 · count u20 · occupation u4` — one 64-bit
   format for pages **and** dictionaries ([RFC 0005](0005-composite-ids-and-bit-budgets.md)).
 - **Reads are page-backed** (the cache is a *cache*): `get_of` serves the
@@ -72,3 +71,11 @@ commit).
 - **A cold/history tier (slow-node)** — removed
   ([RFC 0033](0033-cold-history-slow-node-tier-DEPRECATED.md)); history is a
   single tier in `data.bin`, unbounded growth accepted.
+
+## Amendment (2026-11-24) — the compression opt-out is gone
+
+`#[wavedb(compress = false)]` was removed. With RFC 0085 every run is one
+compressed frame, so a type has nothing left to choose: every page is
+compressed (and stored `Raw` only where zstd cannot shrink it). The option
+folded into `STRUCT_HASH`, so types that declared it get a new hash — no
+migration, by policy.

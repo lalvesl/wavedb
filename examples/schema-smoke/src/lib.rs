@@ -251,29 +251,11 @@ pub mod billing {
     }
 }
 
-/// Already-compressed payloads opt their pages out of zstd. Storage policy —
-/// but it reaches stored bytes, so it **folds into the hash** (RFC 0052):
-/// flipping it is a new type, not a live setting.
-#[wavedb(compress = false)]
+/// A payload kept as opaque bytes.
+#[wavedb]
 #[derive(Debug, PartialEq, Eq, Clone, Default)]
 pub struct Attachment {
     pub media: Vec<u8>,
-}
-
-/// A twin of [`Attachment`], differing **only** in the compression declaration.
-///
-/// Same struct name, same field, same shape — it lives in its own module so the
-/// names really do collide, which is what makes the hash comparison in
-/// `compression_folds_into_the_identity` meaningful: anything else about the two
-/// would move the hash on its own.
-pub mod compressed_twin {
-    use wavedb_macros::wavedb;
-
-    #[wavedb]
-    #[derive(Debug, PartialEq, Eq, Clone, Default)]
-    pub struct Attachment {
-        pub media: Vec<u8>,
-    }
 }
 
 #[cfg(test)]
@@ -335,34 +317,6 @@ mod tests {
         assert_ne!(AboutUser::STRUCT_HASH, Note::STRUCT_HASH);
         assert_ne!(AboutUser::STRUCT_HASH, Invoice::STRUCT_HASH);
         assert_ne!(Note::STRUCT_HASH, Invoice::STRUCT_HASH);
-    }
-
-    // Every declaration that reaches stored bytes folds into the identity
-    // (RFC 0052), and `compress` is one: it decides whether a type's pages go
-    // through zstd. WaveDB does no engine-side migration, so the only coherent
-    // answer to "can I flip this on live data?" is that flipping it gives you a
-    // **different type** and the move is application code.
-    #[test]
-    fn compression_folds_into_the_identity() {
-        use crate::Attachment as Uncompressed;
-        use crate::compressed_twin::Attachment as Compressed;
-
-        // The two differ in nothing a hash sees except the declaration: same
-        // struct name, same field name and type, same (default) shape.
-        assert!(!Uncompressed::struct_storage().compress());
-        assert!(Compressed::struct_storage().compress());
-        assert_ne!(
-            Uncompressed::STRUCT_HASH,
-            Compressed::STRUCT_HASH,
-            "flipping `compress` must mint a new type, not reinterpret the old \
-             one's pages"
-        );
-        // And the lanes move with it, since they derive from the type's hash —
-        // so the new type cannot land in the old one's storage.
-        assert_ne!(
-            Uncompressed::storage_entries()[0].struct_hash(),
-            Compressed::storage_entries()[0].struct_hash(),
-        );
     }
 
     // A declared list is a materialised copy of every record, so — like every
@@ -819,7 +773,7 @@ mod tests {
     }
 
     // Native targets get compile-time storage declarations: each type carries
-    // its own `StructStorage` static (hash + compression policy, no state)
+    // its own `StructStorage` static (its hash, no state)
     // plus the `storage_entries()` registry list — no runtime STRUCT_HASH map.
     #[cfg(not(target_arch = "wasm32"))]
     #[test]
@@ -834,11 +788,6 @@ mod tests {
             AboutUser::struct_storage(),
             Note::struct_storage()
         ));
-
-        // Compression is per-type policy: on by default, opted out at the
-        // declaration (`#[wavedb(compress = false)]`).
-        assert!(Note::struct_storage().compress());
-        assert!(!crate::Attachment::struct_storage().compress());
 
         // Unique registers itself; NonUnique bundles its Pivot's slot and the
         // five ordered lanes its collection lives in — declared lists, the
