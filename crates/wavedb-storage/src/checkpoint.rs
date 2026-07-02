@@ -68,47 +68,6 @@ impl PageStore {
             .inspect_err(|_| self.restore_priors(taken))
     }
 
-    /// Write already-serialised images at the end of the active file, and
-    /// repoint them — compaction's move (RFC 0071 §7).
-    ///
-    /// # Errors
-    /// Propagates the window write fault; nothing is repointed if it fails.
-    pub(crate) async fn relocate(
-        &self,
-        plans: Vec<SlotPlan>,
-    ) -> StorageResult<()> {
-        self.place_in(plans, Placement::Move, false)
-            .await
-            .map(|_| ())
-    }
-
-    /// Write already-planned images (a merge's pages) as one ordinary
-    /// window.
-    ///
-    /// # Errors
-    /// Propagates the window write fault.
-    pub(crate) async fn place_plans(
-        &self,
-        plans: Vec<SlotPlan>,
-    ) -> StorageResult<()> {
-        self.place_in(plans, Placement::Settle, false)
-            .await
-            .map(|_| ())
-    }
-
-    /// Write a page restored from the object store.
-    ///
-    /// # Errors
-    /// Propagates the window write fault.
-    pub(crate) async fn place_restored(
-        &self,
-        plan: SlotPlan,
-    ) -> StorageResult<()> {
-        self.place_in(vec![plan], Placement::Restore, false)
-            .await
-            .map(|_| ())
-    }
-
     /// A window of only a header: what is unrecorded, named — ending the
     /// batch if `end` asks and it all fits. Whether it ended it.
     ///
@@ -138,7 +97,7 @@ impl PageStore {
     ///
     /// [RFC 0073]: ../../../rfcs/0073-data-shards-and-storage-shards.md
     /// [RFC 0079]: ../../../rfcs/0079-headers-sized-to-their-change-WIP.md
-    async fn place_in(
+    pub(crate) async fn place_in(
         &self,
         plans: Vec<SlotPlan>,
         placement: Placement,
@@ -156,7 +115,12 @@ impl PageStore {
             }
             Placement::Move | Placement::Restore => targets_of(&plans),
         };
-        if targets.is_empty() && !(logged && (end || self.has_unrecorded())) {
+        // A plan with no page can still change an index — a count put right,
+        // a delta page dropped — and a header must name it.
+        let changes = plans.iter().any(|p| p.index.has_unrecorded());
+        if targets.is_empty()
+            && !(logged && (end || changes || self.has_unrecorded()))
+        {
             return Ok(false);
         }
         let sizes: Vec<u64> =
