@@ -168,7 +168,7 @@ impl PageStore {
     /// A page that fails to read.
     pub(crate) fn consolidation_round(
         &self,
-    ) -> StorageResult<Option<SlotPlan>> {
+    ) -> StorageResult<Option<Vec<SlotPlan>>> {
         if !self.budget.due.replace(false) {
             return Ok(None);
         }
@@ -192,8 +192,9 @@ impl PageStore {
             };
             // Inline, in a batch a write may wait on: the write path's
             // compression.
-            if let Some(plan) = self.plan_merge(batch.0, &batch.1, false)? {
-                return Ok(Some(plan));
+            let plans = self.plan_merge(batch.0, &batch.1, false)?;
+            if !plans.is_empty() {
+                return Ok(Some(plans));
             }
         }
     }

@@ -133,8 +133,8 @@ impl PageStore {
         let through = self.gate.enter().await;
         // Over the index budget, the batch's first round merges what gives
         // back the most entries (`crate::consolidate`).
-        if let Some(plan) = self.consolidation_round()? {
-            self.place_plans(vec![plan]).await?;
+        if let Some(plans) = self.consolidation_round()? {
+            self.place_plans(plans).await?;
             return Ok(Progress::Settled);
         }
         let owes = self.cache.borrow().owes();

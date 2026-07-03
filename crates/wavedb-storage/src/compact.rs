@@ -20,14 +20,18 @@
 //!    victim. The compaction first has every address restated
 //!    (`record_all`): once that batch, and the one after it, have ended,
 //!    no header older than the restatement is live.
-//! 2. **Merging.** Runs of neighbouring pages that removals left small —
+//! 2. **Folding.** Every entry that holds deltas (RFC 0087 §3), the oldest
+//!    delta first, takes them into its page ([`crate::delta_fold`]) — before
+//!    the merges and the moves, so the delta pages it frees are not carried
+//!    forward first.
+//! 3. **Merging.** Runs of neighbouring pages that removals left small —
 //!    of one range and one collection, together at most half a page — are
 //!    rewritten as one, as a settle round would (RFC 0078 §12,
 //!    [`crate::regroup_merge`]) — before the moves, so what they free is
 //!    not carried forward first.
-//! 3. **Moving.** Bounded passes, each a few rounds of one window write —
+//! 4. **Moving.** Bounded passes, each a few rounds of one window write —
 //!    the same write a settle round makes, ending with its header.
-//! 4. **Regrouping.** Runs of scattered ranges in every type's index —
+//! 5. **Regrouping.** Runs of scattered ranges in every type's index —
 //!    neighbours of a few pages each — are moved the same way, a run per
 //!    round, side by side in key order, so each folds into one range
 //!    (RFC 0078 §12, [`crate::regroup`]). No header moves, so a store
@@ -35,15 +39,15 @@
 //!    Where a span over a cold page cut a range, the run takes the ranges
 //!    either side of it, however large, and a page the span left named
 //!    either side moves once, under both names (RFC 0081 §3).
-//! 5. **Consolidating.** What the regroup brought side by side is merged
+//! 6. **Consolidating.** What the regroup brought side by side is merged
 //!    as the merging step merges — a page a span left named either side
 //!    with the spans over it, now in one range — so its page lands beside
 //!    them, where its range reaches.
-//! 6. **Sealing.** The vacated runs are still named by the newest durable
+//! 7. **Sealing.** The vacated runs are still named by the newest durable
 //!    batch — a crash would reopen from it — so they are only deferred
 //!    frees. The next batch to end names the moved state; once it is
 //!    durable they are holes ([RFC 0072] §8).
-//! 7. **Reclaiming.** Every file's free tail is cut off, and a file left
+//! 8. **Reclaiming.** Every file's free tail is cut off, and a file left
 //!    empty is deleted ([`reclaim`](PageStore::reclaim)).
 //!
 //! Safety is the batch's: a moved run is written before any header names
@@ -95,6 +99,9 @@ pub enum Phase {
     #[default]
     Idle,
     Restating {
+        since: u64,
+    },
+    Folding {
         since: u64,
     },
     Moving {
@@ -179,8 +186,19 @@ impl PageStore {
                     if !restated {
                         return Ok(Compacting::Sealing);
                     }
-                    self.plan_merges();
-                    self.compaction.set(Phase::Merging { since });
+                    self.plan_folds();
+                    self.compaction.set(Phase::Folding { since });
+                }
+                Phase::Folding { since } => {
+                    let (images, blocks, finished) =
+                        self.fold_pass(budget_blocks).await?;
+                    if finished {
+                        self.plan_merges();
+                        self.compaction.set(Phase::Merging { since });
+                    }
+                    if images > 0 {
+                        return Ok(Compacting::Moved { images, blocks });
+                    }
                 }
                 Phase::Moving { since } => {
                     let (images, blocks, finished) =
@@ -316,29 +334,5 @@ impl PageStore {
                 }
             }
         }
-    }
-
-    /// Cut the free tail off every data file but the active one, and delete
-    /// the files left empty, returning the blocks reclaimed. Only holes are
-    /// in a tail — a run the newest durable batch names is a deferred free,
-    /// not a hole — so no reopen can need them.
-    ///
-    /// # Errors
-    /// [`StorageError::Io`](crate::StorageError::Io) if a resize or an unlink
-    /// fails; the file is then merely longer than the allocator says, which
-    /// a reopen reads as free tail.
-    pub fn reclaim(&self) -> StorageResult<u64> {
-        // A storage thread reclaims after every durable write.
-        let Some(alloc) = self.own() else {
-            return Ok(0);
-        };
-        let cuts = alloc.borrow_mut().reclaim(false);
-        let mut blocks = 0;
-        for cut in cuts {
-            self.file.cut(cut.file, cut.end)?;
-            blocks += cut.was - cut.end;
-            self.reclaimed.set(self.reclaimed.get() + cut.was - cut.end);
-        }
-        Ok(blocks)
     }
 }
