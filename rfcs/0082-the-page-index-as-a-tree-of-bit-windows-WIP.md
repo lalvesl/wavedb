@@ -416,6 +416,63 @@ took these choices (2026-11-20).
   could join; at ~40 bytes a leaf, they cost little next to a range, and the
   measurements will say whether a fold earns its code.
 
+### 11. Next: a node's word is all prefix
+
+Built 2026-11-24 (`b69e9508`), not yet measured. The benches of 2026-11-22 (`3a395f6`
+against `ee0fedc`, A/B on one host) measured `read_cold` 12–16% slower,
+the time in the leaves' `partition_point`: a probe compares a leaf's
+`prefix`, and on a tie its residue (`starts_by` → `read_residue` →
+`cmp_bits`).
+
+The tree's shape on the micro rows (2026-11-24) says why. A node over
+leaves reads the window its leaves' reach allows (`fit`, the least reach
+less `o`), and that is 0 bits for almost every one: 38 of the record
+lane's 39 such nodes (relaxed, 822 leaves) and all 54 of the pivot
+lane's (durable, 367 leaves). Every sibling's prefix is then 0, 91–98%
+of the leaves tie with a sibling, up to 305 under one node, and their
+residues are 65–128 bits wide, in the block: each probe is a pointer
+chase. A wider window would not help, since the reach caps it, not
+`LEAF_CONS`.
+
+So a leaf's word holds its start's first 64 bits read from its node's
+offset `o`, zero-padded: a key to compare, whatever the window. The
+window value the descent needs is its first `cons` bits.
+
+The rule: a node's word, in its parent's array, holds only what every
+probe of it reads. What is read only once a probe has decided to look
+closer goes into the block that this read reaches anyway.
+
+| Datum | Read when | That read touches the block anyway? |
+|---|---|---|
+| a leaf's residue and its width | its word ties (`starts_by`), and in the leaf a lookup ends in (`quanta`) | yes: a tie reads the residue there, and the last leaf's `search` reads its entries |
+| an inner node's `cons` | descending to its children | yes: the children's prefixes are in their block, beside its `len` |
+
+```text
+leaf  (16 B in its parent):  [ pointer 8 B ][ start's bits o..o+64 ]
+      block:  [len | LeafHead { entries, groups, entry_bytes, bits, width }]
+              [residue][groups][entries][tails]
+inner (16 B in its parent):  [ pointer 8 B ][ prefix 64 ]
+      children's block:      [len | cons][children…]
+```
+
+- `starts_by` compares the word with the key's 64 bits at `o`: only a tie
+  (starts sharing 64 bits past `o`: a run, or keys a burst wrote in one
+  instant) reads the residue. The residue stays whole in the block, from
+  `base`, so the quanta, a leaf's place and its records are unchanged.
+- `LEAF_CONS` and `INNER_CONS` go to 64. `width` (0 to `DEPTH`: ten bits)
+  joins the `LeafHead`, and the residue is always in the block: the inline
+  residue goes. `cons` (0 to 64, a `u8`) is the head (`H`) of the
+  children's `ThinSlice`.
+- With 64 bits a level, a path root → inner → leaf reads 128 bits by
+  windows, a pivot's whole `Id`; the tree is shallower.
+- The same code on every target: no pointer tag (RFC 0084 is where the tag
+  is for). Records name a leaf by its start, so nothing on disk changes.
+
+Measured before it was built: the tree's depths, the residues' widths and
+how many leaves share their prefix with a sibling, per lane (the numbers
+above). To measure now: the same ties on `b69e9508`, `read_cold` A/B
+against `3a395f6` and `ee0fedc`, and the census' `index_bytes`.
+
 ## Phases
 
 1. **`tools`.** `ThinSlice<T, H>` and `resize`, then `ThinEither<A, B>`,
@@ -432,6 +489,7 @@ took these choices (2026-11-20).
    reopening a store whose index has many leaves, groups and runs.
 6. **Measured.** The durable update bench and its probe (leaves, groups,
    runs, the round's clone), against RFC 0081's numbers.
+7. **Words all prefix** (§11): measured before and after.
 
 ## Alternatives
 
