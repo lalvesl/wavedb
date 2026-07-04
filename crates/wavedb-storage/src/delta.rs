@@ -104,6 +104,17 @@ impl PageStore {
         }
     }
 
+    /// The keys the lane `lane` holds a delta for — sets and tombstones —
+    /// whatever pages hold them: what a test asks to see that a fold took
+    /// them (RFC 0087 phase 4).
+    #[doc(hidden)]
+    #[must_use]
+    pub fn delta_key_count(&self, lane: u64) -> usize {
+        self.slot_index(lane)
+            .and_then(|idx| self.deltas_in(idx, &[], None).ok())
+            .map_or(0, |deltas| deltas.len())
+    }
+
     /// The deltas of slot `idx`'s keys in `[lo, hi)`, in key order: none for
     /// a slot with no delta slot.
     ///
@@ -168,18 +179,22 @@ impl PageStore {
             .map_or(0, |didx| self.delta_pages(didx, &[], None))
     }
 
-    /// Whether the entries `keys` find in `index`, slot `idx`'s, have deltas:
-    /// a pass that rebuilds their pages from their records — a merge of small
-    /// runs — would count them without the deltas, so it leaves them to a
-    /// fold (RFC 0087 §3).
-    pub(crate) fn meets_deltas(
+    /// The deltas of slot `idx` meeting the range the entries `keys` find in
+    /// `index` cover — a run of neighbours — for a pass that rebuilds their
+    /// pages from their records, a merge of small runs, to fold in: none for
+    /// a slot without any. `None` when the range cannot be placed: not one
+    /// to merge blind (RFC 0087 §3, phase 4).
+    ///
+    /// # Errors
+    /// A page read or decode fault.
+    pub(crate) fn run_deltas(
         &self,
         idx: usize,
         index: &Pages,
         keys: &[Vec<u8>],
-    ) -> bool {
+    ) -> StorageResult<Option<Vec<Delta>>> {
         let Some(didx) = self.deltas_of(idx) else {
-            return false;
+            return Ok(Some(Vec::new()));
         };
         let edge = |key: Option<&Vec<u8>>| {
             let at = match index.find(key?) {
@@ -190,10 +205,10 @@ impl PageStore {
         };
         let (first, last) = (edge(keys.first()), edge(keys.last()));
         let Some((lo, _)) = first else {
-            return true; // a range it cannot place: not one to merge blind
+            return Ok(None);
         };
         let hi = last.and_then(|(_, hi)| hi);
-        self.delta_pages(didx, &lo, hi.as_deref()) > 0
+        self.delta_range(didx, &lo, hi.as_deref()).map(Some)
     }
 
     /// How many delta pages of `didx` meet `[lo, hi)`: the deltas an entry of

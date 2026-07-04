@@ -10,10 +10,11 @@
 use std::collections::BTreeMap;
 
 use crate::delta::{Stored, set_value, tombstone};
+use crate::delta_fold::untouched_marks;
 use crate::error::StorageResult;
 use crate::ordered::Found;
 use crate::page_store::PageStore;
-use crate::pages::{Pages, coverage};
+use crate::pages::{EVICTED, Pages, coverage};
 use crate::plan::SlotPlan;
 use crate::priors::Prior;
 use crate::record_cache::Records;
@@ -40,6 +41,9 @@ struct Routed {
     counts: BTreeMap<Vec<u8>, i64>,
     /// The round's records for each entry that is folded, by its key.
     folded: BTreeMap<Vec<u8>, Merged>,
+    /// Entries whose count is put right from their page if the fold leaves
+    /// it as it is (the cleaner's).
+    recount: Vec<Vec<u8>>,
 }
 
 impl PageStore {
@@ -97,9 +101,58 @@ impl PageStore {
         else {
             return Ok(vec![self.plan_slot(idx, records)?]);
         };
-        let mut index = self.working_index(idx);
+        let index = self.working_index(idx);
         let mut routed = self.route(idx, didx, &index, records, taken)?;
         self.fold(didx, &index, &mut routed);
+        self.seal_round(idx, didx, index, routed)
+    }
+
+    /// The cleaner's fold ([RFC 0087] phase 4): the entries of slot `idx`
+    /// that `entries` find, each taking its deltas into its page, the deltas
+    /// leaving the delta slot in the same round, and a counted entry's count
+    /// put right from its page — a tombstone that found no key under it
+    /// changes no page, and is dropped with the rest.
+    ///
+    /// [RFC 0087]: ../../../rfcs/0087-one-ordered-structure-writes-as-deltas-PLANNED.md
+    ///
+    /// # Errors
+    /// Page read, corruption or compression faults.
+    pub(crate) fn plan_fold(
+        &self,
+        idx: usize,
+        entries: &[Vec<u8>],
+    ) -> StorageResult<Vec<SlotPlan>> {
+        let Some(didx) = self.deltas_of(idx) else {
+            return Ok(Vec::new());
+        };
+        let index = self.working_index(idx);
+        let mut routed = Routed::default();
+        for entry in entries {
+            let Found::Page { at, page } = index.find(entry) else {
+                continue;
+            };
+            if page.flags & EVICTED != 0 {
+                continue;
+            }
+            if let Some(key) = index.key_of(at) {
+                routed.folded.entry(key).or_default();
+            }
+        }
+        routed.recount = routed.folded.keys().cloned().collect();
+        self.fold(didx, &index, &mut routed);
+        self.seal_round(idx, didx, index, routed)
+    }
+
+    /// The plans of a routed round: its pages shaped into `index`, its counts
+    /// applied, the delta slot's records planned beside.
+    fn seal_round(
+        &self,
+        idx: usize,
+        didx: usize,
+        mut index: Pages,
+        mut routed: Routed,
+    ) -> StorageResult<Vec<SlotPlan>> {
+        let before = untouched_marks(&index, &routed.recount);
         let built = !routed.base.is_empty();
         let shaped = if built {
             let base = std::mem::take(&mut routed.base);
@@ -107,7 +160,8 @@ impl PageStore {
         } else {
             Shaped::default()
         };
-        let moved = apply_counts(&mut index, &routed.counts);
+        let mut moved = apply_counts(&mut index, &routed.counts);
+        moved |= self.heal_counts(idx, &mut index, &before)?;
         let mut plans = Vec::with_capacity(2);
         // A plan of the base even with no page in it: the counts it moved
         // are in its index, which the header names.
