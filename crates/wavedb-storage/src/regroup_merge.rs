@@ -24,6 +24,8 @@
 //!
 //! [RFC 0078]: ../../../rfcs/0078-ordered-lanes-over-a-quantized-page-index-WIP.md
 
+use std::collections::BTreeMap;
+
 use crate::cut::collection;
 use crate::error::{StorageError, StorageResult};
 use crate::merge_runs::small_runs;
@@ -98,16 +100,16 @@ impl PageStore {
             };
             // A compaction's: idle time, so its pages take the cleanup's
             // compression.
-            let Some(plan) = self.plan_merge(batch.0, &batch.1, true)? else {
+            let plans = self.plan_merge(batch.0, &batch.1, true)?;
+            if plans.is_empty() {
                 continue;
-            };
-            images += plan.pages.len();
-            blocks += plan
-                .pages
-                .iter()
+            }
+            let written = plans.iter().flat_map(|p| &p.pages);
+            images += written.clone().count();
+            blocks += written
                 .map(|p| crate::plan::blocks_for(p.image.len()))
                 .sum::<u64>();
-            self.place_plans(vec![plan]).await?;
+            self.place_plans(plans).await?;
             if blocks >= budget {
                 return Ok((images, blocks, false));
             }
@@ -116,7 +118,7 @@ impl PageStore {
 
     /// Slot `idx`'s round merging `runs`, each named by its entries' keys —
     /// the runs whose pages are still small neighbours of one collection;
-    /// `None` when none is. `thorough`: the cleanup's compression, not the
+    /// nothing when none is. `thorough`: the cleanup's compression, not the
     /// write path's. Runs of holes alone change the index only: it is
     /// installed at once (the caller holds the gate), and the next header
     /// names it.
@@ -125,23 +127,27 @@ impl PageStore {
         idx: usize,
         runs: &[Vec<Vec<u8>>],
         thorough: bool,
-    ) -> StorageResult<Option<SlotPlan>> {
+    ) -> StorageResult<Vec<SlotPlan>> {
         let slot = &self.types[idx];
         let Some(mut index) = slot.directory().borrow().clone() else {
-            return Ok(None);
+            return Ok(Vec::new());
         };
         let (mut retired, mut unpended, mut changed) = (Vec::new(), 0, false);
         let mut records: Records = Vec::new();
+        // The deltas the merge folds into its pages: gone from their slot.
+        let mut folded: Records = Vec::new();
         for keys in runs {
-            // A run with deltas is for a fold to empty first.
-            if self.meets_deltas(idx, &index, keys) {
-                continue;
-            }
             let Some(pages) =
                 self.still_small(&index, keys, slot.struct_hash())?
             else {
                 continue;
             };
+            // The deltas over the run are taken into its pages, as a fold
+            // does (RFC 0087 phase 4).
+            let Some(deltas) = self.run_deltas(idx, &index, keys)? else {
+                continue;
+            };
+            let mut run: BTreeMap<Vec<u8>, Vec<u8>> = BTreeMap::new();
             // Every entry of the run goes: the first becomes a hole, the
             // later ones go, their quanta to it, and the records — read
             // through each entry first — are shaped into it afresh. No page
@@ -170,18 +176,26 @@ impl PageStore {
                 };
                 gone.ok_or(StorageError::Corrupt("a merged entry refused"))?;
                 changed = true;
-                records.extend(
+                run.extend(
                     page.iter()
                         .flat_map(SlotPage::iter)
-                        .map(|(k, v)| (k.to_vec(), Some(v.to_vec()))),
+                        .map(|(k, v)| (k.to_vec(), v.to_vec())),
                 );
             }
+            for (key, value) in deltas {
+                match value {
+                    Some(value) => run.insert(key.clone(), value),
+                    None => run.remove(&key),
+                };
+                folded.push((key, None));
+            }
+            records.extend(run.into_iter().map(|(k, v)| (k, Some(v))));
         }
-        if records.is_empty() {
+        if records.is_empty() && retired.is_empty() {
             if changed {
                 *slot.directory().borrow_mut() = Some(index);
             }
-            return Ok(None);
+            return self.drop_deltas(idx, folded);
         }
         records.sort_by(|a, b| a.0.cmp(&b.0));
         let rules = Rules {
@@ -203,7 +217,7 @@ impl PageStore {
             |page| image_of(page, compression),
         )?;
         retired.extend(shaped.retired);
-        Ok(Some(SlotPlan {
+        let mut plans = vec![SlotPlan {
             idx,
             index,
             pages: shaped.pages,
@@ -211,7 +225,24 @@ impl PageStore {
             named: shaped.named,
             unpended: unpended + shaped.unpended,
             punched: shaped.punched,
-        }))
+        }];
+        plans.extend(self.drop_deltas(idx, folded)?);
+        Ok(plans)
+    }
+
+    /// The plan of slot `idx`'s delta slot removing the deltas `gone` — those
+    /// a merge took into its pages — in the merge's own round; none when
+    /// there are none.
+    fn drop_deltas(
+        &self,
+        idx: usize,
+        gone: Records,
+    ) -> StorageResult<Vec<SlotPlan>> {
+        let Some(didx) = self.deltas_of(idx).filter(|_| !gone.is_empty())
+        else {
+            return Ok(Vec::new());
+        };
+        Ok(vec![self.plan_slot(didx, gone)?])
     }
 
     /// What `keys` name, read — a page, or `None` for a hole — if they are
