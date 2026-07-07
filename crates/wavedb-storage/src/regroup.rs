@@ -25,11 +25,15 @@ use crate::pages::{EVICTED, run_of};
 use crate::plan::blocks_for;
 
 impl PageStore {
-    /// Where a compaction with no file to empty starts: the merges (the
-    /// moves after them find nothing), or the regroup when there is
-    /// nothing to merge — `None` when neither has work, so it ends with
-    /// nothing to seal.
+    /// Where a compaction with no file to empty starts: the folds of
+    /// entries with deltas, the merges (the moves after them find nothing),
+    /// or the regroup when there is nothing to merge — `None` when none has
+    /// work, so it ends with nothing to seal.
     pub(crate) fn reorganizing(&self, since: u64) -> Option<Phase> {
+        self.plan_folds();
+        if !self.regroup.borrow().is_empty() {
+            return Some(Phase::Folding { since });
+        }
         self.plan_merges();
         if !self.regroup.borrow().is_empty() {
             return Some(Phase::Merging { since });
