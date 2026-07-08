@@ -193,35 +193,26 @@ const HEAP: bool;
 ```
 
 It is `false` for the numbers, `bool`, `char`, unit and arrays of such
-types; `true` for `String`, `Vec<_>` and `ThinSlice<_>`; `T::HEAP` for an
-`Option<T>` (§4); for a struct or a tuple, whether any field's is; for an
+types; `true` for `String`, `Vec<_>`, `ThinSlice<_>` and every `Option<_>`
+(§4); for a struct or a tuple, whether any field's is; for an
 enum, whether any variant has a field (its payload length is heap).
 
-### 4. An `Option` of a fixed type is fixed
+### 4. An `Option` stays a flag and a heap
 
-Today an `Option<T>` is a flag byte in the stack and, when `Some`, `T`'s
-whole encoding in the heap: an `Option<u64>` has heap bytes, so a
-`Vec<Option<u64>>` would carry ends, and its elements would not sit at a
-fixed stride.
+An `Option<T>` keeps its encoding: a flag byte in the stack and, when
+`Some`, `T`'s whole encoding in the heap. A `None` costs one byte, and
+`HEAP` is `true` whatever `T` is. A list of options carries ends, so it
+is O(1) still, at 4 bytes an element; such lists are rare.
 
-- **`T` without heap:** the option is its flag then `T`'s stack, raw, in
-  the stack: `[flag u8][T's stack]`, zeros after the flag when `None`.
-  Fixed width (`1 + T::STACK_SIZE`), no heap, so `HEAP` is `false`. The
-  zeros of a `None` cost what compression leaves of them.
-- **`T` with a niche:** a type whose all-zero stack is no valid value
-  (`NonZeroU8` … `NonZeroU128`, and a type that declares it, whose
-  zero is reserved) is its own `None`. `Option<T>` is then `T`'s stack
-  alone, zeros for `None`, as `Option<NonZeroU64>` is 8 bytes in RAM. The
-  wire gains the `NonZero` impls and a constant, which the derive does not
-  infer:
-
-  ```rust
-  /// Whether an all-zero stack is no value of this type, so an
-  /// `Option` of it spends no flag byte.
-  const NICHE: bool = false;
-  ```
-- **`T` with heap:** as today, the flag in the stack and `T`'s encoding in
-  the heap, and `HEAP` is `true`.
+A first draft (2026-11-24) put an `Option` of a heap-less `T` in the
+stack, `[flag][T's stack]`, zeros for `None`, so that a list of them kept a
+fixed stride, and let a type whose all-zero stack is no value (`NICHE`,
+`NonZeroU64`) spend no flag. It was built and taken back the same day: an
+option's width is its type's, in a list or not, so every record's metadata
+(`previous: Option<u64>`, `pivot_id: Option<LocalId>`) grew from 27 to 45
+bytes of stack, raw in the record cache, to make cheap a list nothing
+uses. The `NonZero` impls stay, as fixed-width types whose zero is an
+error (`Error::Zero`).
 
 ### 5. A map
 
@@ -318,8 +309,8 @@ Each is its own change after the wire's, measured on its own.
    developer's `#[wavedb]` types keep `Vec` (the same bytes), or are they
    held to `ThinSlice` too?
 
-Settled 2026-11-24: an `Option` of a fixed type is fixed, and one of a
-niche type spends no flag byte (§4); a map's out-of-order keys are an
+Settled 2026-11-24: an `Option` stays a flag and a heap (§4, a fixed one
+was tried and taken back); a map's out-of-order keys are an
 error of their own (§5); no older format is read, since the schema crate
 compiles into client and node alike and nothing stored before is kept.
 
