@@ -277,8 +277,8 @@ settle's fold is the only path that rewrites a base page of a lane with
 deltas and recomputes its count. The others do not: a compaction's move, a
 regroup and a restore carry a page's bytes and its count verbatim; a
 merge of small runs (`regroup_merge.rs`), which rebuilds pages from their
-records, skips a run whose coverage meets the delta slot until a fold has
-emptied it (the cleaner's own folding is phase 4); and an **upload** to the
+records, skipped a run whose coverage meets the delta slot until a fold
+had emptied it (phase 4 folds them in the merge: see "Built: phase 4"); and an **upload** to the
 object store, which rebuilds the remote pages from the disk's, folds every
 entry that has deltas first, as a round of the settle, so a PUT never
 carries a page a delta has superseded (RFC 0087 settled, 3). The delta
@@ -362,7 +362,7 @@ are that record), and the cache as the source of a settle round.
 3. **The cache as a read cache** (§6): writes go to resident deltas and
    through to the cache; `OrderedKeys` and the cache-merge in scans go.
 4. **Folding** (§3): the cleaner and the consolidation fold deltas first,
-   oldest entry first.
+   oldest entry first (built 2026-11-28).
 5. **Measuring**, against the hypotheses below.
 
 ### Built: phase 1 (2026-11-27)
@@ -424,7 +424,7 @@ the tests of `tests/deltas.rs`:
 - an entry meeting `D = 4` delta pages is folded by the next round that
   writes into it, atomically with that round; a cut batch loses its deltas
   and its counts together;
-- a merge of small runs leaves an entry with deltas alone;
+- a merge of small runs leaves an entry with deltas alone (until phase 4);
 - `StoreOptions::deltas` (default on) turns the writing off — a test of
   the page index's own shape needs every key to reach a page — and reads
   merge the deltas a database holds whatever it says.
@@ -434,10 +434,78 @@ or object mode) writes no deltas, so there is nothing to fold before an
 upload; folding an entry before its upload, and keeping the delta slots out
 of the upload and its pending count, is the work that lets it. Anchors (the
 `Id`-keyed slots) keep their path. The cleaner and the consolidation do not
-fold (phase 4). **Found on the way:** the page index mis-names a page when
+fold (built in phase 4, below). **Found on the way:** the page index mis-names a page when
 a lane's pages are cut at one block (an entry left at its stand-in after a
 round); delta pages are cut at the engine's usual size, which a test shows
 clean, and the fault itself is not chased here.
+
+### Built: phase 4, folding by the cleaner (2026-11-28)
+
+Built in `delta_fold.rs` (the fold step and its queue), `delta_plan.rs`
+(`plan_fold`, beside the settle's own fold), `regroup_merge.rs` and
+`delta.rs` (`run_deltas`) and the tests of `tests/deltas_clean.rs`:
+
+- **A compaction step of its own.** `Phase::Folding` runs after the
+  restatement and before the merges and the moves: every entry that holds
+  deltas — found by reading the delta slot's pages, each key to the entry it
+  falls in — is queued by the address of the **oldest delta page** naming it
+  (an address is an age, so what lies in the oldest files, the victims', is
+  folded, and its delta pages freed, before anything is moved). A pass takes
+  rounds of at most 64 entries of one slot, until the compaction's block
+  budget is spent, and the rest waits for the next step. A compaction that
+  has no file to empty starts here when any entry has deltas.
+- **The round is the settle's fold.** `plan_fold` is the settle's fold
+  with no round records: the entry's page and the deltas over its coverage
+  merged, shaped into the base slot, the same keys removed from the delta slot
+  in a second plan of the same window — atomic, as any round is; the delta
+  pages it consumes are superseded pages, holes once the batch is durable,
+  and the delta slot's index drops them.
+- **A tombstone that took out no key is dropped, and the count healed.** A
+  fold that changes no key leaves the page alone — a removal of an absent
+  key changes nothing — so a counted entry's count would keep what a wrong
+  assertion made of it. The cleaner therefore reads the page of any entry
+  its round left untouched and sets the count to the keys its coverage
+  holds (`heal_counts`); a page it did rewrite has its count from the
+  rewrite, as every page has.
+- **The merges fold what they merge.** `plan_merge`, the one merge both the
+  compaction (`regroup_merge`) and the inline consolidation
+  (`consolidate.rs`, a batch's first round past the index budget) use, no
+  longer skips a run that meets deltas: it reads the deltas over the run's
+  range (`run_deltas`), lays them over the pages' records — a set replaces or
+  adds, a tombstone drops — and removes them from the delta slot in a second
+  plan of the same round. It returns the plans of the round, so a merge round
+  is the base's and the delta slot's together.
+- **A round with no page still reaches the header.** `place_in` dropped a
+  round that wrote no page unless the batch ended or something was
+  unrecorded; a fold whose only change is a delta page gone, or a count put
+  right, is such a round, and it would have been lost. The plans' own
+  indexes are asked as well.
+
+**Decided: the cleaner folds entries outside the victim files too, every
+entry with at least one delta, oldest first.** The rule that keeps the
+deltas from growing without bound under a write-only workload is the simplest
+one — fold them all — because the settle's own bound (`D`) does not hold
+that workload: a round's deltas gather into the delta slot's pages, which
+are cut by size, not by entry, so a lane of small writes keeps all of them
+in **one** delta page that meets every entry once, however many keys it
+holds (a test saw 534 tombstones in a single page), and an entry is never at
+`D` to be folded by a write. Unfolded, the delta slot only grows, and every
+read of the lane pays a second page read for it. Bounded per step: a pass
+stops at its block budget (a fold writes a page, so the budget is what the
+cleaner already spends), and the queue is walked once a compaction, so an
+entry that does not fit waits for the next step; nothing else is held. What
+it costs: a compaction rewrites a page for every entry that was written to
+since the last one — the write amplification of the page rewrite the delta
+saved the write path, paid once in the cleaner's idle time, and not per
+write. A cap on the entries a compaction folds (hottest left alone, say) is
+a measurement for phase 5.
+
+**Not built.** The node's compaction triggers do not yet know of deltas:
+a store that grows only deltas folds when something else (the day, the disk,
+the index) starts a compaction; a `wants_fold` signal beside `wants_regroup`
+(deltas past a share of the pages) is the small follow-up. The object store
+is untouched (phase 2: it writes no deltas). The regroup and the moves carry
+pages and counts verbatim as before; only the folds and the merges rebuild.
 
 ### Settled after phase 1 (2026-11-27, with the user)
 
