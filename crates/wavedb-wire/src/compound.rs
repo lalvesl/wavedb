@@ -7,6 +7,7 @@ use crate::{Cursor, Error, ListRef, Result, WaveWire};
 
 impl WaveWire for String {
     const STACK_SIZE: usize = size_of::<u32>(); // byte-length
+    const HEAP: bool = true;
     type Ref<'a> = &'a str;
     type SliceRef<'a> = ListRef<'a, Self>;
     fn heap_size(&self) -> usize {
@@ -139,6 +140,7 @@ impl<T: WaveWire> WaveWire for Option<T> {
 
 impl<T: WaveWire, const N: usize> WaveWire for [T; N] {
     const STACK_SIZE: usize = N * T::STACK_SIZE;
+    const HEAP: bool = T::HEAP && N > 0;
     type Ref<'a> = [T::Ref<'a>; N];
     type SliceRef<'a> = ListRef<'a, Self>;
     fn heap_size(&self) -> usize {
@@ -203,6 +205,7 @@ macro_rules! wire_tuple {
     ($($name:ident $idx:tt),+) => {
         impl<$($name: WaveWire),+> WaveWire for ($($name,)+) {
             const STACK_SIZE: usize = 0 $(+ $name::STACK_SIZE)+;
+            const HEAP: bool = false $(|| $name::HEAP)+;
             type Ref<'a> = ($($name::Ref<'a>,)+);
             type SliceRef<'a> = ListRef<'a, Self>;
             fn heap_size(&self) -> usize { 0 $(+ self.$idx.heap_size())+ }

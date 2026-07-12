@@ -7,8 +7,8 @@
 use crate::{Cursor, Error, ListRef, Result, WaveWire};
 
 /// The view items of a type that is its own view: a value with no heap bytes,
-/// `Copy` and `Debug`, whose view is its decode. A `Vec` of them is a
-/// [`ListRef`].
+/// `Copy` and `Debug`, whose view is its decode. It sets `HEAP` to `false`.
+/// A `Vec` of them is a [`ListRef`].
 ///
 /// ```ignore
 /// impl WaveWire for Instant {
@@ -20,6 +20,7 @@ use crate::{Cursor, Error, ListRef, Result, WaveWire};
 #[macro_export]
 macro_rules! own_view {
     () => {
+        const HEAP: bool = false;
         type Ref<'a> = Self;
         type SliceRef<'a> = $crate::ListRef<'a, Self>;
         fn view<'a>(
@@ -48,6 +49,7 @@ macro_rules! wire_le {
     ($($t:ty),* $(,)?) => {$(
         impl WaveWire for $t {
             const STACK_SIZE: usize = size_of::<$t>();
+            const HEAP: bool = false;
             type Ref<'a> = Self;
             type SliceRef<'a> = ListRef<'a, Self>;
             fn heap_size(&self) -> usize { 0 }
@@ -106,6 +108,7 @@ wire_le! {
 // the bytes themselves.
 impl WaveWire for u8 {
     const STACK_SIZE: usize = 1;
+    const HEAP: bool = false;
     type Ref<'a> = Self;
     type SliceRef<'a> = &'a [Self];
     fn heap_size(&self) -> usize {

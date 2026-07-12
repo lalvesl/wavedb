@@ -176,6 +176,13 @@ pub trait WaveWire: Sized {
     /// Fixed number of bytes this type occupies in the stack section.
     const STACK_SIZE: usize;
 
+    /// Whether a value can have heap bytes: a list of it keeps an ends
+    /// column (RFC 0086). `false` for the numbers, `bool`, `char`, `()`,
+    /// and what is built of them alone; a type that sets it `false` must
+    /// write nothing in [`encode_heap`](WaveWire::encode_heap). `true` is
+    /// always safe, as a column of empty ends still decodes.
+    const HEAP: bool = true;
+
     /// Number of heap bytes this value contributes (so a writer can reserve the
     /// whole buffer in one allocation).
     fn heap_size(&self) -> usize;

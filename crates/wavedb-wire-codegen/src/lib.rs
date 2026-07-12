@@ -72,6 +72,9 @@ pub fn expand_as(
 /// The bodies of one `WaveWire` impl's methods.
 pub(crate) struct Bodies {
     stack_size: TokenStream,
+    /// Whether a value can have heap bytes (`WaveWire::HEAP`): any field's
+    /// does, for a struct; any variant with a field, for an enum.
+    heap: TokenStream,
     heap_size: TokenStream,
     encode_stack: TokenStream,
     encode_heap: TokenStream,
@@ -124,6 +127,7 @@ pub(crate) fn wire_impl(
         input.generics.split_for_impl();
     let Bodies {
         stack_size,
+        heap,
         heap_size,
         encode_stack,
         encode_heap,
@@ -135,6 +139,8 @@ pub(crate) fn wire_impl(
         #[automatically_derived]
         impl #impl_generics #k::WaveWire for #name #ty_generics #where_clause {
             const STACK_SIZE: usize = #stack_size;
+
+            const HEAP: bool = #heap;
 
             type Ref<'a> = #twin_ty;
 
@@ -241,6 +247,7 @@ fn expand_struct(
 
     let bodies = Bodies {
         stack_size: quote!(0 #( + <#tys as #k::WaveWire>::STACK_SIZE )*),
+        heap: quote!(false #( || <#tys as #k::WaveWire>::HEAP )*),
         heap_size: quote!(0 #( + #k::WaveWire::heap_size(&self.#members) )*),
         encode_stack: quote!(#( #k::WaveWire::encode_stack(&self.#members, stack); )*),
         encode_heap: quote!(#( #k::WaveWire::encode_heap(&self.#members, heap); )*),

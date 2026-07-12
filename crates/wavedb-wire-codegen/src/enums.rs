@@ -79,6 +79,8 @@ pub fn expand_enum(
     };
     let bodies = Bodies {
         stack_size: if has_fields { quote!(1 + 4) } else { quote!(1) },
+        // The payload's length is heap.
+        heap: quote!(#has_fields),
         heap_size: if has_fields {
             quote!(match self { #(#heap_size,)* })
         } else {
