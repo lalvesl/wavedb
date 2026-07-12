@@ -6,9 +6,11 @@
 
 use crate::{Cursor, Error, ListRef, Result, WaveWire};
 
-/// The view items of a type that is its own view: a value with no heap bytes,
-/// `Copy` and `Debug`, whose view is its decode. It sets `HEAP` to `false`.
-/// A `Vec` of them is a [`ListRef`].
+/// The view items of a type that is its own view.
+///
+/// A value with no heap bytes, `Copy` and `Debug`, whose view is its decode.
+/// It sets `HEAP` to `false` (so a list of them is at a fixed stride). A
+/// `Vec` of them is a [`ListRef`].
 ///
 /// ```ignore
 /// impl WaveWire for Instant {
@@ -33,9 +35,10 @@ macro_rules! own_view {
             r
         }
         fn view_slice(
+            count: usize,
             region: &[u8],
         ) -> $crate::Result<$crate::ListRef<'_, Self>> {
-            $crate::ListRef::view(region)
+            $crate::ListRef::view(count, region)
         }
         fn from_slice_ref(r: $crate::ListRef<'_, Self>) -> Vec<Self> {
             r.to_vec()
@@ -76,18 +79,18 @@ macro_rules! wire_le {
                     heap.extend_from_slice(&e.to_le_bytes());
                 }
             }
-            fn decode_slice(region: &[u8]) -> Result<Vec<Self>> {
-                let chunks = region.chunks_exact(size_of::<$t>());
-                if !chunks.remainder().is_empty() {
+            fn decode_slice(count: usize, region: &[u8]) -> Result<Vec<Self>> {
+                if count.checked_mul(size_of::<$t>()) != Some(region.len()) {
                     return Err(Error::UnexpectedEof);
                 }
-                Ok(chunks
+                Ok(region
+                    .chunks_exact(size_of::<$t>())
                     .map(|c| <$t>::from_le_bytes(c.try_into().unwrap()))
                     .collect())
             }
             // Any bytes are a valid number: counting is a division.
-            fn view_slice(region: &[u8]) -> Result<ListRef<'_, Self>> {
-                ListRef::fixed(region)
+            fn view_slice(count: usize, region: &[u8]) -> Result<ListRef<'_, Self>> {
+                ListRef::fixed(count, region)
             }
             fn from_slice_ref(r: ListRef<'_, Self>) -> Vec<Self> {
                 r.to_vec()
@@ -139,10 +142,13 @@ impl WaveWire for u8 {
     fn encode_slice(items: &[Self], heap: &mut Vec<u8>) {
         heap.extend_from_slice(items);
     }
-    fn decode_slice(region: &[u8]) -> Result<Vec<Self>> {
-        Ok(region.to_vec())
+    fn decode_slice(count: usize, region: &[u8]) -> Result<Vec<Self>> {
+        Self::view_slice(count, region).map(<[Self]>::to_vec)
     }
-    fn view_slice(region: &[u8]) -> Result<&[Self]> {
+    fn view_slice(count: usize, region: &[u8]) -> Result<&[Self]> {
+        if count != region.len() {
+            return Err(Error::UnexpectedEof);
+        }
         Ok(region)
     }
     fn from_slice_ref(r: &[Self]) -> Vec<Self> {

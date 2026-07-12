@@ -18,7 +18,7 @@
 //!
 //! [RFC 0082]: ../../../../rfcs/0082-the-page-index-as-a-tree-of-bit-windows-WIP.md
 
-use wavedb_core::wire::WaveWire;
+use wavedb_core::wire::{END_BYTES, WaveWire};
 
 mod rebuild;
 
@@ -150,10 +150,11 @@ impl WholeLeaf {
 }
 
 impl LeafRecord {
-    /// Bytes it takes in a header.
+    /// Bytes it takes in a header: its stack, its end in the list of
+    /// records, and its heap (RFC 0086).
     #[must_use]
     pub fn wire_len(&self) -> usize {
-        Self::STACK_SIZE + self.heap_size()
+        Self::STACK_SIZE + END_BYTES + self.heap_size()
     }
 
     /// The start of the leaf it names.

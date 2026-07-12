@@ -168,8 +168,8 @@ pub(crate) fn wire_impl(
 
             fn from_ref(r: Self::Ref<'_>) -> Self { #from_ref }
 
-            fn view_slice(region: &[u8]) -> #k::Result<#k::ListRef<'_, Self>> {
-                #k::ListRef::view(region)
+            fn view_slice(count: usize, region: &[u8]) -> #k::Result<#k::ListRef<'_, Self>> {
+                #k::ListRef::view(count, region)
             }
 
             fn from_slice_ref(r: #k::ListRef<'_, Self>) -> ::std::vec::Vec<Self> {

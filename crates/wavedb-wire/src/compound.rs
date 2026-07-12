@@ -1,5 +1,5 @@
 //! [`WaveWire`] implementations for the compound std types: `String`,
-//! `Vec<T>`, `Option<T>`, `[T; N]`, and tuples up to arity 4. A `String`
+//! `Vec<T>`, `[T; N]`, and tuples up to arity 4 (`Option` is `option.rs`). A `String`
 //! views as `&str`, a `Vec<T>` as `T`'s [`SliceRef`](WaveWire::SliceRef),
 //! the rest as their members' views.
 
@@ -37,24 +37,25 @@ impl WaveWire for String {
     fn from_ref(r: &str) -> Self {
         r.to_owned()
     }
-    fn view_slice(region: &[u8]) -> Result<ListRef<'_, Self>> {
-        ListRef::view(region)
+    fn view_slice(count: usize, region: &[u8]) -> Result<ListRef<'_, Self>> {
+        ListRef::view(count, region)
     }
     fn from_slice_ref(r: ListRef<'_, Self>) -> Vec<Self> {
         r.to_vec()
     }
 }
 
+// A list: its slot in the parent's stack is its element count, and the
+// region in the parent's heap is `list.rs`'s (RFC 0086).
 impl<T: WaveWire> WaveWire for Vec<T> {
-    const STACK_SIZE: usize = size_of::<u32>(); // byte-length
+    const STACK_SIZE: usize = size_of::<u32>(); // element count
     type Ref<'a> = T::SliceRef<'a>;
     type SliceRef<'a> = ListRef<'a, Self>;
     fn heap_size(&self) -> usize {
-        // Each element is a self-contained unit: its stack bytes then its heap.
         T::slice_heap_size(self)
     }
     fn encode_stack(&self, stack: &mut Vec<u8>) {
-        stack.extend_from_slice(&(self.heap_size() as u32).to_le_bytes());
+        stack.extend_from_slice(&(self.len() as u32).to_le_bytes());
     }
     fn encode_heap(&self, heap: &mut Vec<u8>) {
         T::encode_slice(self, heap);
@@ -63,21 +64,23 @@ impl<T: WaveWire> WaveWire for Vec<T> {
         stack: &mut Cursor<'a>,
         heap: &mut Cursor<'a>,
     ) -> Result<Self> {
-        let region_len = stack.u32()? as usize;
-        T::decode_slice(heap.take(region_len)?)
+        let count = stack.u32()? as usize;
+        let len = crate::layout::region_len::<T>(count, heap.rest())?;
+        T::decode_slice(count, heap.take(len)?)
     }
     fn view<'a>(
         stack: &mut Cursor<'a>,
         heap: &mut Cursor<'a>,
     ) -> Result<T::SliceRef<'a>> {
-        let region_len = stack.u32()? as usize;
-        T::view_slice(heap.take(region_len)?)
+        let count = stack.u32()? as usize;
+        let len = crate::layout::region_len::<T>(count, heap.rest())?;
+        T::view_slice(count, heap.take(len)?)
     }
     fn from_ref(r: T::SliceRef<'_>) -> Self {
         T::from_slice_ref(r)
     }
-    fn view_slice(region: &[u8]) -> Result<ListRef<'_, Self>> {
-        ListRef::view(region)
+    fn view_slice(count: usize, region: &[u8]) -> Result<ListRef<'_, Self>> {
+        ListRef::view(count, region)
     }
     fn from_slice_ref(r: ListRef<'_, Self>) -> Vec<Self> {
         r.to_vec()
@@ -126,8 +129,8 @@ impl<T: WaveWire> WaveWire for Option<T> {
     fn from_ref(r: Option<T::Ref<'_>>) -> Self {
         r.map(T::from_ref)
     }
-    fn view_slice(region: &[u8]) -> Result<ListRef<'_, Self>> {
-        ListRef::view(region)
+    fn view_slice(count: usize, region: &[u8]) -> Result<ListRef<'_, Self>> {
+        ListRef::view(count, region)
     }
     fn from_slice_ref(r: ListRef<'_, Self>) -> Vec<Self> {
         r.to_vec()
@@ -193,8 +196,8 @@ impl<T: WaveWire, const N: usize> WaveWire for [T; N] {
     fn from_ref(r: [T::Ref<'_>; N]) -> Self {
         r.map(T::from_ref)
     }
-    fn view_slice(region: &[u8]) -> Result<ListRef<'_, Self>> {
-        ListRef::view(region)
+    fn view_slice(count: usize, region: &[u8]) -> Result<ListRef<'_, Self>> {
+        ListRef::view(count, region)
     }
     fn from_slice_ref(r: ListRef<'_, Self>) -> Vec<Self> {
         r.to_vec()
@@ -223,8 +226,8 @@ macro_rules! wire_tuple {
             fn from_ref(r: Self::Ref<'_>) -> Self {
                 ( $($name::from_ref(r.$idx),)+ )
             }
-            fn view_slice(region: &[u8]) -> Result<ListRef<'_, Self>> {
-                ListRef::view(region)
+            fn view_slice(count: usize, region: &[u8]) -> Result<ListRef<'_, Self>> {
+                ListRef::view(count, region)
             }
             fn from_slice_ref(r: ListRef<'_, Self>) -> Vec<Self> {
                 r.to_vec()

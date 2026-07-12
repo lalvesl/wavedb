@@ -32,7 +32,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::time::Instant;
 
 use wavedb_core::wire::{
-    CRC_PREFIX_LEN, WaveWire, from_wire_checked, to_wire_checked,
+    CRC_PREFIX_LEN, END_BYTES, WaveWire, from_wire_checked, to_wire_checked,
 };
 
 use crate::block::{BLOCK_SIZE, Run};
@@ -146,8 +146,9 @@ pub struct TypeEntry {
     pub changed: Vec<LeafRecord>,
 }
 
-/// Bytes a type's entry takes with no `changed` record.
-pub const ENTRY_BYTES: usize = TypeEntry::STACK_SIZE;
+/// Bytes a type's entry takes with no `changed` record: its stack, and its
+/// end in the list of entries (RFC 0086).
+pub const ENTRY_BYTES: usize = TypeEntry::STACK_SIZE + END_BYTES;
 
 /// A header's encoded length with no type in it.
 pub const BARE_BYTES: usize = 4 + CRC_PREFIX_LEN + Header::STACK_SIZE;
