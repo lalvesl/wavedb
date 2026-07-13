@@ -1306,3 +1306,585 @@ relaxed
 
 Rows: every digest in the tables above (`row`), under
 `benches/results/rows/intel-r-core-tm-i5-8300h-cpu-2-30ghz-4c-2300mhz-500m-kingston-sa400s3-crypt4096-xfs-f947/`.
+
+## `2026-11-28T07-27Z` · intel-r-core-tm-i5-8300h-cpu-2-30ghz-4c-2300mhz-500m-kingston-sa400s3-crypt4096-xfs-e72c · `5da0ceb`
+
+`micro`, `small` tier (200 000 live records / 50.8 MB logical), caged (500 MB, 4
+CPUs), clock pinned at 2.3 GHz, `wavedb` (6 rows).
+
+main5 after RFC 0087 phases 1, 2 and 4 (asserting writes, lane writes as
+deltas, the cleaner folding them), RFC 0088 and the index fixes before it. A
+new lane, `-e72c`: same machine, disk and kernel as `-f947`; likely the reboot
+between them (the fingerprint holds `MemTotal`), not checked. The durable rows match the `d531f6f`
+baseline below on this lane, so their drop against `-f947` is the lane's, not
+the code's. The relaxed rows regressed: `single` insert 10 949 → 3 981/s and
+update 2 922 → 1 108/s, `multi` 41 287 → 21 755 and 9 649 → 2 132. A bisect of
+`single` relaxed alone (diagnostic rows, not recorded) puts it on `b12992b5`,
+the deltas: 11 335 / 3 005 before it, 3 844 / 1 138 with it, and 10 898 /
+2 659 on `5da0ceb` with `StoreOptions::deltas` off. The object rows write no
+deltas and barely move.
+
+### micro
+
+| system | durability | code | row | insert/s | read_hot/s | read_cold/s | read_disk/s | update/s | KiB/insert | KiB/update | disk B/read_hot | disk B/read_cold | disk B/read_disk | disk B/update | peak MB | compacted MB |
+|---|---|---|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|
+| wavedb/multi | durable | `5da0ceb` | 40ff21e1 | 309.6 | 351127.5 | 116049.2 | 1037595.1 | 287.3 | 8.1 | 18.9 | 125 | 192 | 1 | 1192 | 2623 | 80.6 |
+| wavedb/multi | relaxed | `5da0ceb` | 2016b807 | 21755.4 | 1875628.6 | 737041.6 | 1325192.9 | 2132.3 | 0.1 | 3.7 | 0 | 0 | 0 | 185 | 204 | 44.9 |
+| wavedb/object | durable | `5da0ceb` | 5ac08770 | 165.1 | 156114.3 | 37351.7 | 326622.8 | 100 | 7 | 20 | — | — | — | — | 2467 | 85.3 |
+| wavedb/object | relaxed | `5da0ceb` | 797b34a6 | 11170.3 | 526339.4 | 216223.8 | 342428.9 | 1216.2 | 0.1 | 3 | — | — | — | — | 170 | 25.9 |
+| wavedb/single | durable | `5da0ceb` | 64285ad3 | 189.4 | 148046.6 | 38333.9 | 312732.7 | 171.4 | 6 | 17.3 | 105 | 437 | 2 | 1029 | 2122 | 80.1 |
+| wavedb/single | relaxed | `5da0ceb` | 96b5eb4d | 3981 | 541295.3 | 217653.2 | 354751.2 | 1107.9 | 0.1 | 4 | 0 | 0 | 0 | 205 | 227 | 45 |
+
+`disk B/<phase>`: what the block layer served per operation (`read_bytes`
+of `/proc/<pid>/io`, a server's processes included). A dash for
+`wavedb/object`, whose reads go to the object store's own process.
+
+Bars are linear and scaled to the largest value of their durability group,
+so lengths compare within a group only.
+
+#### micro charts
+
+**insert/s** (higher is better)
+
+```text
+durable
+  wavedb/multi   ████████████████████████████████████████       309.6
+  wavedb/single  ████████████████████████▌                      189.4
+  wavedb/object  █████████████████████▍                         165.1
+
+relaxed
+  wavedb/multi   ████████████████████████████████████████    21 755.4
+  wavedb/object  ████████████████████▌                       11 170.3
+  wavedb/single  ███████▍                                       3 981
+```
+
+**read_hot/s** (higher is better)
+
+```text
+durable
+  wavedb/multi   ████████████████████████████████████████   351 127.5
+  wavedb/object  █████████████████▊                         156 114.3
+  wavedb/single  ████████████████▉                          148 046.6
+
+relaxed
+  wavedb/multi   ████████████████████████████████████████ 1 875 628.6
+  wavedb/single  ███████████▌                               541 295.3
+  wavedb/object  ███████████▎                               526 339.4
+```
+
+**read_cold/s** (higher is better)
+
+```text
+durable
+  wavedb/multi   ████████████████████████████████████████   116 049.2
+  wavedb/single  █████████████▎                              38 333.9
+  wavedb/object  ████████████▉                               37 351.7
+
+relaxed
+  wavedb/multi   ████████████████████████████████████████   737 041.6
+  wavedb/single  ███████████▊                               217 653.2
+  wavedb/object  ███████████▊                               216 223.8
+```
+
+**read_disk/s** (higher is better)
+
+```text
+durable
+  wavedb/multi   ████████████████████████████████████████ 1 037 595.1
+  wavedb/object  ████████████▋                              326 622.8
+  wavedb/single  ████████████                               312 732.7
+
+relaxed
+  wavedb/multi   ████████████████████████████████████████ 1 325 192.9
+  wavedb/single  ██████████▊                                354 751.2
+  wavedb/object  ██████████▍                                342 428.9
+```
+
+**update/s** (higher is better)
+
+```text
+durable
+  wavedb/multi   ████████████████████████████████████████       287.3
+  wavedb/single  ███████████████████████▉                       171.4
+  wavedb/object  █████████████▉                                   100
+
+relaxed
+  wavedb/multi   ████████████████████████████████████████     2 132.3
+  wavedb/object  ██████████████████████▉                      1 216.2
+  wavedb/single  ████████████████████▊                        1 107.9
+```
+
+**KiB/insert** (lower is better)
+
+```text
+durable
+  wavedb/single  █████████████████████████████▋                     6
+  wavedb/object  ██████████████████████████████████▋                7
+  wavedb/multi   ████████████████████████████████████████         8.1
+
+relaxed
+  wavedb/multi   ████████████████████████████████████████         0.1
+  wavedb/object  ████████████████████████████████████████         0.1
+  wavedb/single  ████████████████████████████████████████         0.1
+```
+
+**KiB/update** (lower is better)
+
+```text
+durable
+  wavedb/single  ██████████████████████████████████▋             17.3
+  wavedb/multi   █████████████████████████████████████▊          18.9
+  wavedb/object  ████████████████████████████████████████          20
+
+relaxed
+  wavedb/object  ██████████████████████████████                     3
+  wavedb/multi   █████████████████████████████████████            3.7
+  wavedb/single  ████████████████████████████████████████           4
+```
+
+**disk B/read_hot** (lower is better)
+
+```text
+durable
+  wavedb/single  █████████████████████████████████▋               105
+  wavedb/multi   ████████████████████████████████████████         125
+
+relaxed
+  wavedb/multi                                                      0
+  wavedb/single                                                     0
+```
+
+**disk B/read_cold** (lower is better)
+
+```text
+durable
+  wavedb/multi   █████████████████▋                               192
+  wavedb/single  ████████████████████████████████████████         437
+
+relaxed
+  wavedb/multi                                                      0
+  wavedb/single                                                     0
+```
+
+**disk B/read_disk** (lower is better)
+
+```text
+durable
+  wavedb/multi   ████████████████████                               1
+  wavedb/single  ████████████████████████████████████████           2
+
+relaxed
+  wavedb/multi                                                      0
+  wavedb/single                                                     0
+```
+
+**disk B/update** (lower is better)
+
+```text
+durable
+  wavedb/single  ██████████████████████████████████▌            1 029
+  wavedb/multi   ████████████████████████████████████████       1 192
+
+relaxed
+  wavedb/multi   ████████████████████████████████████▏            185
+  wavedb/single  ████████████████████████████████████████         205
+```
+
+**peak MB** (lower is better)
+
+```text
+durable
+  wavedb/single  ████████████████████████████████▍              2 122
+  wavedb/object  █████████████████████████████████████▋         2 467
+  wavedb/multi   ████████████████████████████████████████       2 623
+
+relaxed
+  wavedb/object  ██████████████████████████████                   170
+  wavedb/multi   ████████████████████████████████████             204
+  wavedb/single  ████████████████████████████████████████         227
+```
+
+**compacted MB** (lower is better)
+
+```text
+durable
+  wavedb/single  █████████████████████████████████████▌          80.1
+  wavedb/multi   █████████████████████████████████████▊          80.6
+  wavedb/object  ████████████████████████████████████████        85.3
+
+relaxed
+  wavedb/object  ███████████████████████                         25.9
+  wavedb/multi   ███████████████████████████████████████▉        44.9
+  wavedb/single  ████████████████████████████████████████          45
+```
+
+Rows: every digest in the tables above (`row`), under
+`benches/results/rows/intel-r-core-tm-i5-8300h-cpu-2-30ghz-4c-2300mhz-500m-kingston-sa400s3-crypt4096-xfs-e72c/`.
+
+## `2026-11-28T08-54Z` · intel-r-core-tm-i5-8300h-cpu-2-30ghz-4c-2300mhz-500m-kingston-sa400s3-crypt4096-xfs-e72c · `5da0ceb` **(dirty tree)**
+
+`shop`, `small` tier (200 000 live records / 50.8 MB logical), caged (500 MB, 4
+CPUs), clock pinned at 2.3 GHz, dirty tree, `wavedb` (4 rows).
+
+The same code as the micro run above (dirty only by that run's rows). Against
+`-f947`'s `0b3d284`, on another lane: relaxed checkout about halves (6 063 →
+2 967/s `multi`, 3 120 → 1 420 `single`), as the deltas do to relaxed writes
+in micro; durable `single` checkout rises 133 → 171/s; the store grows
+(compacted 67 → 96 MB).
+
+### shop
+
+| system | durability | code | row | signup/s | checkout/s | profile/s | order_page/s | order_detail/s | KiB/checkout | disk B/profile | disk B/order_page | disk B/order_detail | peak MB | compacted MB |
+|---|---|---|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|
+| wavedb/multi | durable | `5da0ceb` | 2cd68acd | 338.8 | 266.9 | 1483019.2 | 32225.6 | 10969.9 | 14.5 | 0 | 0 | 0 | 89 | 106.5 |
+| wavedb/multi | relaxed | `5da0ceb` | ab06a1c4 | 150413.3 | 2967.2 | 1455084.5 | 28989.4 | 10486.1 | 3.6 | 0 | 0 | 0 | 86 | 102.5 |
+| wavedb/single | durable | `5da0ceb` | 2c5d9b86 | 219.9 | 171.5 | 430633.6 | 10310.4 | 4128.5 | 11.7 | 0 | 0 | 0 | 87 | 95.8 |
+| wavedb/single | relaxed | `5da0ceb` | 00abc28d | 162014.9 | 1420.5 | 417233 | 10222.1 | 3992.2 | 2.9 | 0 | 0 | 0 | 85 | 95.2 |
+
+`disk B/<phase>`: what the block layer served per operation (`read_bytes`
+of `/proc/<pid>/io`, a server's processes included).
+
+Bars are linear and scaled to the largest value of their durability group,
+so lengths compare within a group only.
+
+#### shop charts
+
+**signup/s** (higher is better)
+
+```text
+durable
+  wavedb/multi   ████████████████████████████████████████       338.8
+  wavedb/single  ██████████████████████████                     219.9
+
+relaxed
+  wavedb/single  ████████████████████████████████████████   162 014.9
+  wavedb/multi   █████████████████████████████████████▏     150 413.3
+```
+
+**checkout/s** (higher is better)
+
+```text
+durable
+  wavedb/multi   ████████████████████████████████████████       266.9
+  wavedb/single  █████████████████████████▊                     171.5
+
+relaxed
+  wavedb/multi   ████████████████████████████████████████     2 967.2
+  wavedb/single  ███████████████████▏                         1 420.5
+```
+
+**profile/s** (higher is better)
+
+```text
+durable
+  wavedb/multi   ████████████████████████████████████████ 1 483 019.2
+  wavedb/single  ███████████▋                               430 633.6
+
+relaxed
+  wavedb/multi   ████████████████████████████████████████ 1 455 084.5
+  wavedb/single  ███████████▌                                 417 233
+```
+
+**order_page/s** (higher is better)
+
+```text
+durable
+  wavedb/multi   ████████████████████████████████████████    32 225.6
+  wavedb/single  ████████████▊                               10 310.4
+
+relaxed
+  wavedb/multi   ████████████████████████████████████████    28 989.4
+  wavedb/single  ██████████████▏                             10 222.1
+```
+
+**order_detail/s** (higher is better)
+
+```text
+durable
+  wavedb/multi   ████████████████████████████████████████    10 969.9
+  wavedb/single  ███████████████                              4 128.5
+
+relaxed
+  wavedb/multi   ████████████████████████████████████████    10 486.1
+  wavedb/single  ███████████████▎                             3 992.2
+```
+
+**KiB/checkout** (lower is better)
+
+```text
+durable
+  wavedb/single  ████████████████████████████████▎               11.7
+  wavedb/multi   ████████████████████████████████████████        14.5
+
+relaxed
+  wavedb/single  ████████████████████████████████▎                2.9
+  wavedb/multi   ████████████████████████████████████████         3.6
+```
+
+**disk B/profile** (lower is better)
+
+```text
+durable
+  wavedb/multi                                                      0
+  wavedb/single                                                     0
+
+relaxed
+  wavedb/multi                                                      0
+  wavedb/single                                                     0
+```
+
+**disk B/order_page** (lower is better)
+
+```text
+durable
+  wavedb/multi                                                      0
+  wavedb/single                                                     0
+
+relaxed
+  wavedb/multi                                                      0
+  wavedb/single                                                     0
+```
+
+**disk B/order_detail** (lower is better)
+
+```text
+durable
+  wavedb/multi                                                      0
+  wavedb/single                                                     0
+
+relaxed
+  wavedb/multi                                                      0
+  wavedb/single                                                     0
+```
+
+**peak MB** (lower is better)
+
+```text
+durable
+  wavedb/single  ███████████████████████████████████████▏          87
+  wavedb/multi   ████████████████████████████████████████          89
+
+relaxed
+  wavedb/single  ███████████████████████████████████████▌          85
+  wavedb/multi   ████████████████████████████████████████          86
+```
+
+**compacted MB** (lower is better)
+
+```text
+durable
+  wavedb/single  ████████████████████████████████████            95.8
+  wavedb/multi   ████████████████████████████████████████       106.5
+
+relaxed
+  wavedb/single  █████████████████████████████████████▏          95.2
+  wavedb/multi   ████████████████████████████████████████       102.5
+```
+
+Rows: every digest in the tables above (`row`), under
+`benches/results/rows/intel-r-core-tm-i5-8300h-cpu-2-30ghz-4c-2300mhz-500m-kingston-sa400s3-crypt4096-xfs-e72c/`.
+
+## `2026-11-28T09-12Z` · intel-r-core-tm-i5-8300h-cpu-2-30ghz-4c-2300mhz-500m-kingston-sa400s3-crypt4096-xfs-e72c · `d531f6f`
+
+`micro`, `small` tier (200 000 live records / 50.8 MB logical), caged (500 MB, 4
+CPUs), clock pinned at 2.3 GHz, `wavedb` (6 rows).
+
+The baseline for the `-e72c` lane: `d531f6f`, the last commit before RFC
+0087's code, already with the `read_disk` phase.
+
+### micro
+
+| system | durability | code | row | insert/s | read_hot/s | read_cold/s | read_disk/s | update/s | KiB/insert | KiB/update | disk B/read_hot | disk B/read_cold | disk B/read_disk | disk B/update | peak MB | compacted MB |
+|---|---|---|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|
+| wavedb/multi | durable | `d531f6f` | fc880608 | 312.7 | 385442 | 132681.8 | 1267011 | 299 | 7.7 | 21.6 | 119 | 166 | 0 | 1002 | 2687 | 85.5 |
+| wavedb/multi | relaxed | `d531f6f` | 2f0b5613 | 41286.7 | 1928152.3 | 770541.9 | 1440232.1 | 9648.6 | 0.1 | 1.5 | 0 | 0 | 0 | 125 | 93 | 17.2 |
+| wavedb/object | durable | `d531f6f` | e5fda37f | 164.2 | 136839.4 | 38999.6 | 337594.3 | 99.6 | 6.9 | 19.8 | — | — | — | — | 2430 | 85.9 |
+| wavedb/object | relaxed | `d531f6f` | b54013ab | 12804.5 | 545949.8 | 225587.6 | 368537.9 | 831.8 | 0.1 | 3.5 | — | — | — | — | 204 | 37.5 |
+| wavedb/single | durable | `d531f6f` | ada4eb6e | 179.1 | 135227 | 40311.2 | 262983.5 | 171.7 | 6.7 | 18.9 | 126 | 476 | 24 | 919 | 2330 | 83.8 |
+| wavedb/single | relaxed | `d531f6f` | 03484169 | 10949.2 | 548329.8 | 236088.3 | 395971.8 | 2921.8 | 0.1 | 3.1 | 0 | 0 | 0 | 236 | 179 | 24.2 |
+
+`disk B/<phase>`: what the block layer served per operation (`read_bytes`
+of `/proc/<pid>/io`, a server's processes included). A dash for
+`wavedb/object`, whose reads go to the object store's own process.
+
+Bars are linear and scaled to the largest value of their durability group,
+so lengths compare within a group only.
+
+#### micro charts
+
+**insert/s** (higher is better)
+
+```text
+durable
+  wavedb/multi   ████████████████████████████████████████       312.7
+  wavedb/single  ██████████████████████▉                        179.1
+  wavedb/object  █████████████████████                          164.2
+
+relaxed
+  wavedb/multi   ████████████████████████████████████████    41 286.7
+  wavedb/object  ████████████▍                               12 804.5
+  wavedb/single  ██████████▋                                 10 949.2
+```
+
+**read_hot/s** (higher is better)
+
+```text
+durable
+  wavedb/multi   ████████████████████████████████████████     385 442
+  wavedb/object  ██████████████▎                            136 839.4
+  wavedb/single  ██████████████                               135 227
+
+relaxed
+  wavedb/multi   ████████████████████████████████████████ 1 928 152.3
+  wavedb/single  ███████████▍                               548 329.8
+  wavedb/object  ███████████▍                               545 949.8
+```
+
+**read_cold/s** (higher is better)
+
+```text
+durable
+  wavedb/multi   ████████████████████████████████████████   132 681.8
+  wavedb/single  ████████████▏                               40 311.2
+  wavedb/object  ███████████▊                                38 999.6
+
+relaxed
+  wavedb/multi   ████████████████████████████████████████   770 541.9
+  wavedb/single  ████████████▎                              236 088.3
+  wavedb/object  ███████████▊                               225 587.6
+```
+
+**read_disk/s** (higher is better)
+
+```text
+durable
+  wavedb/multi   ████████████████████████████████████████   1 267 011
+  wavedb/object  ██████████▋                                337 594.3
+  wavedb/single  ████████▎                                  262 983.5
+
+relaxed
+  wavedb/multi   ████████████████████████████████████████ 1 440 232.1
+  wavedb/single  ███████████                                395 971.8
+  wavedb/object  ██████████▎                                368 537.9
+```
+
+**update/s** (higher is better)
+
+```text
+durable
+  wavedb/multi   ████████████████████████████████████████         299
+  wavedb/single  ███████████████████████                        171.7
+  wavedb/object  █████████████▍                                  99.6
+
+relaxed
+  wavedb/multi   ████████████████████████████████████████     9 648.6
+  wavedb/single  ████████████▏                                2 921.8
+  wavedb/object  ███▌                                           831.8
+```
+
+**KiB/insert** (lower is better)
+
+```text
+durable
+  wavedb/single  ██████████████████████████████████▊              6.7
+  wavedb/object  ███████████████████████████████████▉             6.9
+  wavedb/multi   ████████████████████████████████████████         7.7
+
+relaxed
+  wavedb/multi   ████████████████████████████████████████         0.1
+  wavedb/object  ████████████████████████████████████████         0.1
+  wavedb/single  ████████████████████████████████████████         0.1
+```
+
+**KiB/update** (lower is better)
+
+```text
+durable
+  wavedb/single  ███████████████████████████████████             18.9
+  wavedb/object  ████████████████████████████████████▋           19.8
+  wavedb/multi   ████████████████████████████████████████        21.6
+
+relaxed
+  wavedb/multi   █████████████████▏                               1.5
+  wavedb/single  ███████████████████████████████████▍             3.1
+  wavedb/object  ████████████████████████████████████████         3.5
+```
+
+**disk B/read_hot** (lower is better)
+
+```text
+durable
+  wavedb/multi   █████████████████████████████████████▊           119
+  wavedb/single  ████████████████████████████████████████         126
+
+relaxed
+  wavedb/multi                                                      0
+  wavedb/single                                                     0
+```
+
+**disk B/read_cold** (lower is better)
+
+```text
+durable
+  wavedb/multi   ██████████████                                   166
+  wavedb/single  ████████████████████████████████████████         476
+
+relaxed
+  wavedb/multi                                                      0
+  wavedb/single                                                     0
+```
+
+**disk B/read_disk** (lower is better)
+
+```text
+durable
+  wavedb/multi                                                      0
+  wavedb/single  ████████████████████████████████████████          24
+
+relaxed
+  wavedb/multi                                                      0
+  wavedb/single                                                     0
+```
+
+**disk B/update** (lower is better)
+
+```text
+durable
+  wavedb/single  ████████████████████████████████████▋            919
+  wavedb/multi   ████████████████████████████████████████       1 002
+
+relaxed
+  wavedb/multi   █████████████████████▏                           125
+  wavedb/single  ████████████████████████████████████████         236
+```
+
+**peak MB** (lower is better)
+
+```text
+durable
+  wavedb/single  ██████████████████████████████████▋            2 330
+  wavedb/object  ████████████████████████████████████▏          2 430
+  wavedb/multi   ████████████████████████████████████████       2 687
+
+relaxed
+  wavedb/multi   ██████████████████▎                               93
+  wavedb/single  ███████████████████████████████████▏             179
+  wavedb/object  ████████████████████████████████████████         204
+```
+
+**compacted MB** (lower is better)
+
+```text
+durable
+  wavedb/single  ███████████████████████████████████████         83.8
+  wavedb/multi   ███████████████████████████████████████▉        85.5
+  wavedb/object  ████████████████████████████████████████        85.9
+
+relaxed
+  wavedb/multi   ██████████████████▍                             17.2
+  wavedb/single  █████████████████████████▉                      24.2
+  wavedb/object  ████████████████████████████████████████        37.5
+```
+
+Rows: every digest in the tables above (`row`), under
+`benches/results/rows/intel-r-core-tm-i5-8300h-cpu-2-30ghz-4c-2300mhz-500m-kingston-sa400s3-crypt4096-xfs-e72c/`.
