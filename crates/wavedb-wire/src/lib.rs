@@ -14,14 +14,20 @@
 //! A serialised value is two contiguous sections: a fixed-size **stack** section
 //! (`T::STACK_SIZE` bytes, every offset a compile-time constant) followed by a
 //! variable **heap** section. Dynamic fields keep a fixed slot in the stack
-//! section (a `u32` length and/or flag byte) and put their payload in the heap.
+//! section (a `u32` length, element count and/or flag byte) and put their
+//! payload in the heap.
 //!
-//! See `docs/wire_format.md` for the full specification. Two composition modes:
+//! See `docs/wire_format.md` for the full specification. Two composition modes
+//! (an enum payload and an `Option` of a type with heap bytes are
+//! self-contained units in the heap):
 //!
-//! - **Flattened** (struct fields, `Option`'s inner): stack slots are emitted
-//!   inline into the parent stack; heap payloads append to the shared heap.
-//! - **Unit** (each `Vec` element): the value is self-contained
-//!   `[stack][heap]` back-to-back inside the parent's heap region.
+//! - **Flattened** (struct fields, an `Option`'s inner when it has no heap
+//!   bytes): stack slots are emitted inline into the parent stack; heap
+//!   payloads append to the shared heap.
+//! - **List** (`Vec`, `BTreeMap`; RFC 0086): the parent's slot is the element
+//!   count, and the region in its heap is the elements' stacks side by side,
+//!   then (for elements with heap bytes) a column of ends, then their heaps,
+//!   so any element is found in O(1).
 
 // No unsafe code in this crate: `unsafe` lives in `crates/tools` alone
 // (and the storage probe's counting allocator, under its `probe` feature).
@@ -49,11 +55,16 @@ pub use wavedb_wire_derive::WaveWire;
 // Vec, Option, arrays and tuples.
 mod compound;
 mod impls;
-// Borrowed views over the bytes (RFC 0076).
+// A list's layout and its view (RFC 0086), and the buffer views borrow from
+// (RFC 0076).
+mod layout;
+mod list;
 mod view;
 mod wire_codec;
 
-pub use view::{ListIter, ListRef, Wire, view_wire};
+pub use layout::END_BYTES;
+pub use list::{ListIter, ListRef};
+pub use view::{Wire, view_wire};
 
 // The crc32-framed encoding.
 #[cfg(feature = "validation")]
@@ -140,6 +151,11 @@ impl<'a> Cursor<'a> {
         self.pos
     }
 
+    /// The bytes not yet consumed, without consuming them.
+    pub(crate) fn rest(&self) -> &'a [u8] {
+        &self.buf[self.pos..]
+    }
+
     /// Bytes left in the buffer.
     #[must_use]
     pub const fn remaining(&self) -> usize {
@@ -222,60 +238,43 @@ pub trait WaveWire: Sized {
     /// made.
     fn from_ref(r: Self::Ref<'_>) -> Self;
 
-    /// View a `Vec` of these from its whole heap `region`.
+    /// View a `Vec` of `count` of these from its whole region.
     ///
     /// # Errors
     /// As [`decode_slice`](WaveWire::decode_slice) on the same region.
-    fn view_slice(region: &[u8]) -> Result<Self::SliceRef<'_>>;
+    fn view_slice(count: usize, region: &[u8]) -> Result<Self::SliceRef<'_>>;
 
     /// The owned `Vec` back from its view.
     fn from_slice_ref(r: Self::SliceRef<'_>) -> Vec<Self>;
 
-    /// Heap bytes a `Vec` of these takes: each element a self-contained
-    /// unit, its stack then its heap. A fixed-width scalar overrides it with
-    /// a product, so a byte vector's length is not a walk over its bytes.
+    /// Bytes a `Vec` of these takes in its parent's heap (RFC 0086): the
+    /// elements' stacks side by side, and for a `T` with [`HEAP`](Self::HEAP)
+    /// a column of `u32` ends then the heaps. A fixed-width scalar overrides
+    /// it with a product, so a byte vector's length is not a walk over its
+    /// bytes.
     fn slice_heap_size(items: &[Self]) -> usize {
-        items.iter().map(|e| Self::STACK_SIZE + e.heap_size()).sum()
+        crate::layout::heap_size(items)
     }
 
-    /// Append a `Vec` of these to `heap`, element by element as units. A
-    /// fixed-width scalar overrides it, `u8` with one copy.
+    /// Append a `Vec` of these to `heap` as [`slice_heap_size`] counts it,
+    /// every part written where it ends up. A fixed-width scalar overrides
+    /// it, `u8` with one copy.
+    ///
+    /// [`slice_heap_size`]: WaveWire::slice_heap_size
     fn encode_slice(items: &[Self], heap: &mut Vec<u8>) {
-        for e in items {
-            e.encode_stack(heap);
-            e.encode_heap(heap);
-        }
+        crate::layout::encode_slice(items, heap);
     }
 
-    /// Decode a `Vec` of these from its whole heap `region`, element by
-    /// element as units. A fixed-width scalar overrides it with a walk over
-    /// fixed chunks, `u8` with one copy — the same bytes either way.
+    /// Decode a `Vec` of `count` of these from its whole `region`. A
+    /// fixed-width scalar overrides it with a walk over fixed chunks, `u8`
+    /// with one copy — the same bytes either way.
     ///
     /// # Errors
-    /// [`Error::UnexpectedEof`] when an element runs past the region, or an
-    /// element's own decode fault.
-    fn decode_slice(region: &[u8]) -> Result<Vec<Self>> {
-        let mut out = Vec::new();
-        let mut cur = 0;
-        while cur < region.len() {
-            // The element's stack is the next STACK_SIZE bytes; its heap is
-            // the remainder of the region, of which it consumes only what it
-            // needs.
-            let stack_end = cur + Self::STACK_SIZE;
-            let Some(stack) = region.get(cur..stack_end) else {
-                return Err(Error::UnexpectedEof);
-            };
-            let mut es = Cursor::new(stack);
-            let mut eh = Cursor::new(&region[stack_end..]);
-            out.push(Self::decode(&mut es, &mut eh)?);
-            // A unit of no bytes would spin here forever on a region that
-            // is not empty (a `Vec<()>`'s, say), never using it up.
-            if stack_end + eh.pos() == cur {
-                return Err(Error::UnexpectedEof);
-            }
-            cur = stack_end + eh.pos();
-        }
-        Ok(out)
+    /// [`Error::UnexpectedEof`] when the region does not hold `count`
+    /// stacks, its ends decrease or run past it, or an element does not use
+    /// up its own heap; an element's own decode fault.
+    fn decode_slice(count: usize, region: &[u8]) -> Result<Vec<Self>> {
+        crate::layout::decode_slice(count, region)
     }
 }
 
@@ -357,13 +356,13 @@ mod tests {
         roundtrip(&vec![vec![1u8], vec![], vec![2u8, 3]]);
     }
 
-    /// A scalar vector is its length then its elements' LE bytes back to
-    /// back — the bulk paths write exactly the bytes the per-element walk
-    /// did, so the layout is the same with or without them.
+    /// A scalar vector is its element count then its elements' LE bytes back
+    /// to back — the bulk paths write exactly the bytes the per-element walk
+    /// does, so the layout is the same with or without them.
     #[test]
     fn scalar_vectors_keep_the_unit_layout() {
         assert_eq!(to_wire(&vec![7u8, 8, 9]), [3, 0, 0, 0, 7, 8, 9]);
-        assert_eq!(to_wire(&vec![1u16, 0x0302]), [4, 0, 0, 0, 1, 0, 2, 3]);
+        assert_eq!(to_wire(&vec![1u16, 0x0302]), [2, 0, 0, 0, 1, 0, 2, 3]);
         assert_eq!(to_wire(&Vec::<u64>::new()), [0, 0, 0, 0]);
         roundtrip(&vec![0xA5u8; 100_000]);
         roundtrip(&vec![u64::MAX, 0, 42]);
@@ -375,7 +374,7 @@ mod tests {
     #[test]
     fn a_ragged_scalar_region_is_eof() {
         use super::Error;
-        // Region of 3 bytes declared for a Vec<u16>.
+        // 3 elements declared for a Vec<u16>, 3 bytes held.
         let bytes = [3u8, 0, 0, 0, 1, 2, 3];
         assert_eq!(from_wire::<Vec<u16>>(&bytes), Err(Error::UnexpectedEof));
     }
