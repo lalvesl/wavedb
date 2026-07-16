@@ -53,8 +53,8 @@ impl<T: WaveWire> WaveWire for Wire<T> {
         Self::encode(&T::from_ref(r))
     }
 
-    fn view_slice(region: &[u8]) -> Result<ListRef<'_, Self>> {
-        ListRef::view(region)
+    fn view_slice(count: usize, region: &[u8]) -> Result<ListRef<'_, Self>> {
+        ListRef::view(count, region)
     }
 
     fn from_slice_ref(r: ListRef<'_, Self>) -> Vec<Self> {

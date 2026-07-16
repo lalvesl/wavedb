@@ -1,0 +1,160 @@
+//! The fault each corruption of a list raises (RFC 0086 §2): a view and a
+//! decode refuse the same bytes with the same error.
+
+use wavedb_wire::{Error, ListRef, WaveWire, from_wire, to_wire, view_wire};
+
+#[derive(WaveWire, PartialEq, Eq, Debug, Clone)]
+struct Row {
+    id: u64,
+    name: String,
+}
+
+const fn le32(n: u32) -> [u8; 4] {
+    n.to_le_bytes()
+}
+
+fn concat(parts: &[&[u8]]) -> Vec<u8> {
+    parts.concat()
+}
+
+// ---- corruption --------------------------------------------------------------
+
+/// `["a", "bc"]` as a `Vec<String>`: count, stacks (lengths), ends, heaps.
+fn strings() -> Vec<u8> {
+    let bytes = to_wire(&vec!["a".to_string(), "bc".to_string()]);
+    assert_eq!(
+        bytes,
+        concat(&[&le32(2), &le32(1), &le32(2), &le32(1), &le32(3), b"abc"])
+    );
+    bytes
+}
+
+/// The region of `strings()` with its ends replaced.
+fn strings_with_ends(a: u32, b: u32, heaps: &[u8]) -> Vec<u8> {
+    concat(&[&le32(1), &le32(2), &le32(a), &le32(b), heaps])
+}
+
+#[test]
+fn an_end_past_the_region_is_eof() {
+    // The first end names 5 bytes of heaps, there are 3.
+    let region = strings_with_ends(5, 3, b"abc");
+    assert_eq!(
+        ListRef::<String>::view(2, &region).map(|_| ()),
+        Err(Error::UnexpectedEof)
+    );
+    assert_eq!(
+        wavedb_wire::from_wire::<Vec<String>>(&concat(&[&le32(2), &region])),
+        Err(Error::UnexpectedEof)
+    );
+}
+
+#[test]
+fn ends_that_decrease_are_eof() {
+    // Ends 2, 1, 3 over heaps of 3: each within the region and the last at
+    // its end, but the second below the first.
+    let region = concat(&[&[0; 12], &le32(2), &le32(1), &le32(3), b"abc"]);
+    assert_eq!(
+        ListRef::<String>::view(3, &region).map(|_| ()),
+        Err(Error::UnexpectedEof)
+    );
+}
+
+#[test]
+fn a_heap_the_last_end_does_not_reach_is_eof() {
+    // Ends say 3, the heaps are 4: a byte belongs to no element.
+    let region = strings_with_ends(1, 3, b"abcd");
+    assert_eq!(
+        ListRef::<String>::view(2, &region).map(|_| ()),
+        Err(Error::UnexpectedEof)
+    );
+}
+
+#[test]
+fn an_element_that_does_not_use_up_its_heap_is_eof() {
+    // "a" has length 1 in its stack, and its heap is two bytes.
+    let region = strings_with_ends(2, 3, b"abc");
+    assert_eq!(
+        ListRef::<String>::view(2, &region).map(|_| ()),
+        Err(Error::UnexpectedEof)
+    );
+    assert_eq!(
+        from_wire::<Vec<String>>(&concat(&[&le32(2), &region])),
+        Err(Error::UnexpectedEof)
+    );
+}
+
+#[test]
+fn an_element_that_needs_more_than_its_heap_is_eof() {
+    // Both elements say 2 bytes in their stacks; the ends cut the heaps
+    // 2 | 1, so the second finds one byte of the two it needs.
+    let mut region = strings_with_ends(2, 3, b"abc");
+    region[..4].copy_from_slice(&le32(2));
+    assert_eq!(
+        from_wire::<Vec<String>>(&concat(&[&le32(2), &region])),
+        Err(Error::UnexpectedEof)
+    );
+}
+
+#[test]
+fn a_region_that_holds_no_room_for_its_count_is_eof() {
+    // Count 1000, a few bytes.
+    assert_eq!(
+        from_wire::<Vec<String>>(&le32(1000)),
+        Err(Error::UnexpectedEof)
+    );
+    assert_eq!(
+        view_wire::<Vec<u64>>(&concat(&[&le32(1000), &[0; 16]])).map(|_| ()),
+        Err(Error::UnexpectedEof)
+    );
+    assert_eq!(
+        from_wire::<Vec<Row>>(&concat(&[&le32(u32::MAX), &[0; 40]])),
+        Err(Error::UnexpectedEof)
+    );
+    // Whole stacks but no ends.
+    assert_eq!(
+        from_wire::<Vec<String>>(&concat(&[&le32(2), &[0; 8]])),
+        Err(Error::UnexpectedEof)
+    );
+    // A cut-off buffer.
+    let bytes = strings();
+    for cut in 4..bytes.len() {
+        assert_eq!(
+            from_wire::<Vec<String>>(&bytes[..cut]),
+            Err(Error::UnexpectedEof),
+            "cut at {cut}"
+        );
+    }
+}
+
+#[test]
+fn a_bad_element_deep_in_a_list_keeps_its_own_fault() {
+    let mut bytes = strings();
+    let last = bytes.len() - 1;
+    bytes[last] = 0xFF;
+    assert_eq!(from_wire::<Vec<String>>(&bytes), Err(Error::Utf8));
+    assert_eq!(
+        view_wire::<Vec<String>>(&bytes).map(|_| ()),
+        Err(Error::Utf8)
+    );
+    // A bad bool in a list of fixed elements.
+    assert_eq!(
+        from_wire::<Vec<bool>>(&concat(&[&le32(2), &[1, 5]])),
+        Err(Error::InvalidBool(5))
+    );
+    assert_eq!(
+        view_wire::<Vec<bool>>(&concat(&[&le32(2), &[1, 5]])).map(|_| ()),
+        Err(Error::InvalidBool(5))
+    );
+}
+
+#[test]
+fn a_parent_takes_only_the_region_its_count_derives() {
+    // A parent takes exactly the region its slot derives; what follows is its own.
+    let bytes = concat(&[&le32(2), &[1, 2], &[9, 9]]);
+    assert_eq!(from_wire::<Vec<u8>>(&bytes), Ok(vec![1, 2]));
+    // But a list handed a region of another size refuses it.
+    assert_eq!(
+        ListRef::<u16>::view(2, &[1, 2, 3, 4, 5]).map(|_| ()),
+        Err(Error::UnexpectedEof)
+    );
+}
