@@ -215,7 +215,7 @@ fn a_short_buffer_is_eof_for_both() {
     both_fail::<Person>(&[], &Error::UnexpectedEof);
     let bytes = to_wire(&person());
     both_fail::<Person>(&bytes[..bytes.len() - 1], &Error::UnexpectedEof);
-    // A region of 3 bytes declared for a Vec<u16>.
+    // 3 elements declared for a Vec<u16>, 3 bytes held.
     both_fail::<Vec<u16>>(&[3, 0, 0, 0, 1, 2, 3], &Error::UnexpectedEof);
 }
 
@@ -235,11 +235,13 @@ fn bad_bytes_fail_the_view_as_they_fail_the_decode() {
     both_fail::<[bool; 2]>(&[1, 7], &Error::InvalidBool(7));
 }
 
-/// Units of no bytes can never use up a region that has some: both walks
-/// refuse it rather than spin.
+/// Elements of no bytes take no region: their count is the slot alone, and
+/// both walks read it back without spinning over the (absent) bytes.
 #[test]
-fn a_list_of_empty_units_over_a_full_region_is_eof() {
-    both_fail::<Vec<()>>(&[1, 0, 0, 0, 0], &Error::UnexpectedEof);
+fn a_list_of_empty_units_is_its_count() {
+    assert_eq!(to_wire(&vec![(); 3]), [3, 0, 0, 0]);
+    through_view(&vec![(); 3]);
+    assert_eq!(view_wire::<Vec<()>>(&[3, 0, 0, 0]).expect("view").len(), 3);
 }
 
 #[test]
