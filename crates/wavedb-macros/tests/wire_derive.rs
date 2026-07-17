@@ -63,8 +63,8 @@ fn unit_struct_roundtrips() {
 
 #[test]
 fn named_stack_size_is_field_sum() {
-    // u32(4) + String(4) + Vec(4) + Option(1) = 13
-    assert_eq!(<Named as wavedb_core::wire::WaveWire>::STACK_SIZE, 13);
+    // u32(4) + String(4) + Vec(4) + Option<u64>(1 flag + 8) = 21
+    assert_eq!(<Named as wavedb_core::wire::WaveWire>::STACK_SIZE, 21);
 }
 
 /// The twin comes through the `wavedb_core::wire` paths too: a schema crate
