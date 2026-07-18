@@ -52,9 +52,11 @@ use thiserror::Error;
 pub use wavedb_wire_derive::WaveWire;
 
 // `WaveWire` impls for the supported std types: the scalars, then String,
-// Vec, Option, arrays and tuples.
+// Vec, arrays and tuples; `Option` and the `NonZero` numbers.
 mod compound;
 mod impls;
+mod nonzero;
+mod option;
 // A list's layout and its view (RFC 0086), and the buffer views borrow from
 // (RFC 0076).
 mod layout;
@@ -106,6 +108,9 @@ pub enum Error {
     /// A `bool` field held a byte other than `0` or `1`.
     #[error("invalid bool byte {0}")]
     InvalidBool(u8),
+    /// A `NonZero` number held zero.
+    #[error("a non-zero number held zero")]
+    Zero,
     /// A [`from_wire_checked`] buffer's CRC32 prefix did not match its payload —
     /// the bytes were corrupted or truncated in a way that still parses.
     #[cfg(feature = "validation")]
@@ -198,6 +203,11 @@ pub trait WaveWire: Sized {
     /// write nothing in [`encode_heap`](WaveWire::encode_heap). `true` is
     /// always safe, as a column of empty ends still decodes.
     const HEAP: bool = true;
+
+    /// Whether an all-zero stack is no value of this type, so an `Option` of
+    /// it spends no flag byte (RFC 0086 §4). Only for a type without
+    /// [`HEAP`](WaveWire::HEAP) whose decode refuses a zero stack.
+    const NICHE: bool = false;
 
     /// Number of heap bytes this value contributes (so a writer can reserve the
     /// whole buffer in one allocation).
