@@ -12,6 +12,7 @@ use crate::{Cursor, ListRef, Result, WaveWire, Wire};
 impl<T: WaveWire> WaveWire for Wire<T> {
     const STACK_SIZE: usize = T::STACK_SIZE;
     const HEAP: bool = T::HEAP;
+    const NICHE: bool = T::NICHE;
     type Ref<'a> = T::Ref<'a>;
     type SliceRef<'a> = ListRef<'a, Self>;
 
