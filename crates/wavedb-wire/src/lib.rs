@@ -52,9 +52,10 @@ use thiserror::Error;
 pub use wavedb_wire_derive::WaveWire;
 
 // `WaveWire` impls for the supported std types: the scalars, then String,
-// Vec, arrays and tuples; `Option` and the `NonZero` numbers.
+// Vec, arrays and tuples; `Option` and the `NonZero` numbers; `BTreeMap`.
 mod compound;
 mod impls;
+mod map;
 mod nonzero;
 mod option;
 // A list's layout and its view (RFC 0086), and the buffer views borrow from
@@ -66,6 +67,7 @@ mod wire_codec;
 
 pub use layout::END_BYTES;
 pub use list::{ListIter, ListRef};
+pub use map::{MapIter, MapRef};
 pub use view::{Wire, view_wire};
 
 // The crc32-framed encoding.
@@ -111,6 +113,9 @@ pub enum Error {
     /// A `NonZero` number held zero.
     #[error("a non-zero number held zero")]
     Zero,
+    /// A map's keys were not strictly ascending: out of order, or repeated.
+    #[error("map keys not strictly ascending")]
+    Unordered,
     /// A [`from_wire_checked`] buffer's CRC32 prefix did not match its payload —
     /// the bytes were corrupted or truncated in a way that still parses.
     #[cfg(feature = "validation")]

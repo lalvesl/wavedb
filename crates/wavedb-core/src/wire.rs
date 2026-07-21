@@ -13,8 +13,8 @@
 //! [`PermissionRef`](crate::PermissionRef)) live next to those types.
 
 pub use wavedb_wire::{
-    Cursor, END_BYTES, Error, ListIter, ListRef, Result, WaveWire, Wire,
-    from_wire, to_wire, to_wire_pair, view_wire,
+    Cursor, END_BYTES, Error, ListIter, ListRef, MapIter, MapRef, Result,
+    WaveWire, Wire, from_wire, to_wire, to_wire_pair, view_wire,
 };
 
 // The crc32-framed checked encoding, behind the same-named `validation`
