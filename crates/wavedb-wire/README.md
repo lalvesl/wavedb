@@ -7,9 +7,10 @@ let bytes: Vec<u8> = wavedb_wire::to_wire(&value);        // T       -> Vec<u8>
 let value: T       = wavedb_wire::from_wire::<T>(&bytes)?; // Vec<u8> -> T
 ```
 
-That is the whole job. The crate has **one** dependency (`thiserror`) — plus
-`crc32fast` when the optional `validation` feature is on, and `zstd` with the
-`compress` feature (on by default; below).
+That is the whole job. The crate's dependencies are `thiserror` and `tools` (the
+workspace's one `unsafe` crate, which has no dependencies of its own: it gives
+the wire `ThinSlice`) — plus `crc32fast` when the optional `validation` feature
+is on, and `zstd` with the `compress` feature (on by default; below).
 
 ## The trait and the derive
 
@@ -22,8 +23,9 @@ generates it. The trait and the derive share the name (the same pattern as
 struct Point { x: u64, y: u64 }
 ```
 
-Built-in impls cover the common types: integers and floats, `bool`, `char`,
-`String`, `Vec`, `Option`, arrays, and tuples. The derive handles:
+Built-in impls cover the common types: integers and floats, the `NonZero`
+unsigned numbers, `bool`, `char`, `String`, `Vec`, `tools::ThinSlice` (the same
+bytes as a `Vec`), `BTreeMap`, `Option`, arrays, and tuples. The derive handles:
 
 - **structs** — named, tuple, or unit: fields encode in declaration order.
 - **enums** — all variants field-less ⇒ a single `u8` tag; any variant with
@@ -57,14 +59,25 @@ let owned: Person = p.into();       // back to owned, for a write
   encodes as a `Vec<T>` does, so records read from a store can be sent on as
   they were stored, and received as buffers to view. Decoding one views the
   `T` (every check) and keeps exactly its bytes.
-- `ListRef::get(i)` is O(1) when no element has heap bytes, O(i) otherwise.
+- `ListRef::get(i)` and each step of `iter()` are O(1), whatever the elements
+  hold (RFC 0086: the elements' stacks sit side by side, then a column of ends,
+  then the heaps). `binary_search_by` finds an element of a sorted list in
+  O(log n), and `wire(i)` takes one out as a `Wire<T>` of its own: two copies,
+  nothing re-encoded, equal to `to_wire(&element)` at any depth.
+- `BTreeMap<K, V>` is a list of `(K, V)` in key order; its view `MapRef` finds a
+  key by binary search (`get`, `get_by`), reads a `range`, and takes a value
+  out as a `Wire<V>`. Keys out of order or repeated are `Error::Unordered`.
 - A twin is `Copy`. `From<NameRef> for Name` (`.into()`) gives the owned
   value back, and `TryFrom<Wire<Name>> for Name` (`.try_into()?`) the
   owner's. A field alone comes back with std's own `to_owned()` /
   `to_vec()`.
 - A hand-written impl provides `Ref`, `SliceRef`, `view`, `from_ref`,
-  `view_slice` and `from_slice_ref`; a type with no heap bytes that is
-  `Copy + Debug` is its own view, and `wavedb_wire::own_view!()` writes them.
+  `view_slice` and `from_slice_ref`, and sets `HEAP` to `false` when it has no
+  heap bytes (a list of it is then at a fixed stride; the default, `true`, is
+  always safe) and `NICHE` to `true` when its all-zero stack is no value (an
+  `Option` of it then spends no flag byte). A type with no heap bytes that is
+  `Copy + Debug` is its own view, and `wavedb_wire::own_view!()` writes them,
+  `HEAP = false` included.
   A derived one says so with `#[wave_wire(own_view)]`: no twin, the type
   itself is the view (an id, a handle — where a twin would only be a copy
   to convert back).
@@ -78,8 +91,11 @@ A value is two contiguous parts:
 ```
 
 Fixed-width fields pack little-endian into the stack at compile-time offsets;
-dynamic fields (`String`, `Vec`, …) keep a `u32` length slot in the stack and put
-their payload in the heap, so serialisation allocates once. Full spec in
+dynamic fields (`String`, `Vec`, …) keep a `u32` slot in the stack (a string's
+length, a list's element count) and put their payload in the heap, so
+serialisation allocates once. A list of elements with heap bytes is their
+stacks side by side, a column of `u32` ends, then their heaps; an `Option` of a
+type with no heap bytes is fixed width. Full spec in
 [`docs/wire_format.md`](../../docs/wire_format.md).
 
 ## Feature `validation` — crc32-framed encoding
