@@ -52,12 +52,14 @@ use thiserror::Error;
 pub use wavedb_wire_derive::WaveWire;
 
 // `WaveWire` impls for the supported std types: the scalars, then String,
-// Vec, arrays and tuples; `Option` and the `NonZero` numbers; `BTreeMap`.
+// Vec, arrays and tuples; `Option` and the `NonZero` numbers; `BTreeMap`;
+// `tools::ThinSlice`.
 mod compound;
 mod impls;
 mod map;
 mod nonzero;
 mod option;
+mod thin;
 // A list's layout and its view (RFC 0086), and the buffer views borrow from
 // (RFC 0076).
 mod layout;

@@ -16,6 +16,9 @@ thiserror.workspace = true
 # The companion derive, re-exported as `wavedb_wire::WaveWire` (serde/serde_derive
 # pattern). Compile-time only; emits `::wavedb_wire::` paths.
 wavedb-wire-derive.workspace = true
+# `ThinSlice`: an owned list in one word (RFC 0086 section 6); `WaveWire` for
+# it is `thin.rs`. `tools` has no dependencies.
+tools.workspace = true
 # Only with the `validation` feature: the CRC32 behind the checked encoding
 # (`to_wire_checked` / `from_wire_checked`).
 crc32fast = { workspace = true, optional = true }

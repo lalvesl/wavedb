@@ -1943,6 +1943,7 @@ dependencies = [
  "crc32fast",
  "criterion",
  "thiserror",
+ "tools",
  "wavedb-wire-derive",
  "zstd",
 ]
