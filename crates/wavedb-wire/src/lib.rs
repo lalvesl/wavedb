@@ -18,11 +18,10 @@
 //! payload in the heap.
 //!
 //! See `docs/wire_format.md` for the full specification. Two composition modes
-//! (an enum payload and an `Option` of a type with heap bytes are
-//! self-contained units in the heap):
+//! (an enum payload and an `Option`'s value are self-contained units in the
+//! heap):
 //!
-//! - **Flattened** (struct fields, an `Option`'s inner when it has no heap
-//!   bytes): stack slots are emitted inline into the parent stack; heap
+//! - **Flattened** (struct fields, array and tuple members): stack slots are emitted inline into the parent stack; heap
 //!   payloads append to the shared heap.
 //! - **List** (`Vec`, `BTreeMap`; RFC 0086): the parent's slot is the element
 //!   count, and the region in its heap is the elements' stacks side by side,
@@ -210,11 +209,6 @@ pub trait WaveWire: Sized {
     /// write nothing in [`encode_heap`](WaveWire::encode_heap). `true` is
     /// always safe, as a column of empty ends still decodes.
     const HEAP: bool = true;
-
-    /// Whether an all-zero stack is no value of this type, so an `Option` of
-    /// it spends no flag byte (RFC 0086 §4). Only for a type without
-    /// [`HEAP`](WaveWire::HEAP) whose decode refuses a zero stack.
-    const NICHE: bool = false;
 
     /// Number of heap bytes this value contributes (so a writer can reserve the
     /// whole buffer in one allocation).

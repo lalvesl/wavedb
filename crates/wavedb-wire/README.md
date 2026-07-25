@@ -74,8 +74,7 @@ let owned: Person = p.into();       // back to owned, for a write
 - A hand-written impl provides `Ref`, `SliceRef`, `view`, `from_ref`,
   `view_slice` and `from_slice_ref`, and sets `HEAP` to `false` when it has no
   heap bytes (a list of it is then at a fixed stride; the default, `true`, is
-  always safe) and `NICHE` to `true` when its all-zero stack is no value (an
-  `Option` of it then spends no flag byte). A type with no heap bytes that is
+  always safe). A type with no heap bytes that is
   `Copy + Debug` is its own view, and `wavedb_wire::own_view!()` writes them,
   `HEAP = false` included.
   A derived one says so with `#[wave_wire(own_view)]`: no twin, the type
@@ -94,8 +93,8 @@ Fixed-width fields pack little-endian into the stack at compile-time offsets;
 dynamic fields (`String`, `Vec`, …) keep a `u32` slot in the stack (a string's
 length, a list's element count) and put their payload in the heap, so
 serialisation allocates once. A list of elements with heap bytes is their
-stacks side by side, a column of `u32` ends, then their heaps; an `Option` of a
-type with no heap bytes is fixed width. Full spec in
+stacks side by side, a column of `u32` ends, then their heaps; an `Option`
+is a flag in the stack and, when `Some`, the value's encoding in the heap. Full spec in
 [`docs/wire_format.md`](../../docs/wire_format.md).
 
 ## Feature `validation` — crc32-framed encoding

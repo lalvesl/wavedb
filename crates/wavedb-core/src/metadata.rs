@@ -92,9 +92,8 @@ impl WaveWire for Succession {
 /// Per-record metadata. Injected alongside the record body; serialised through
 /// `WaveWire` like everything else.
 ///
-/// `pivot_id` stays an `Option<LocalId>` (`None` = a Unique record; `LocalId`
-/// has no heap bytes, so the option is fixed width: a flag, then the id or
-/// zeros). The chain fields are
+/// `pivot_id` stays an `Option<LocalId>` (`None` = a Unique record; the
+/// payload lands in the heap, so `None` costs 1 byte). The chain fields are
 /// instants — see the module docs.
 #[derive(Debug, Clone, PartialEq, Eq, Default, WaveWire)]
 pub struct Metadata {
@@ -147,12 +146,10 @@ impl Metadata {
     }
 }
 
-// `WaveWire` is derived field-by-field in declaration order: `Option<u64>` (9:
-// a flag and the number, in the stack: `u64` has no heap, RFC 0086 §4) +
-// `Succession` (9) + `bool` (1) + `Option<LocalId>` (11, the same) + `U48` (6) +
-// `u64` (8) + `Option<PermissionRef>` (1: its payload has heap bytes, so it keeps
-// the flag and lands in the heap) = 45-byte stack; heap grows only for a
-// `Some` permission.
+// `WaveWire` is derived field-by-field in declaration order: `Option<u64>` (1
+// stack byte) + `Succession` (9) + `bool` (1) + `Option<LocalId>` (1) +
+// `U48` (6) + `u64` (8) + `Option<PermissionRef>` (1) = 27-byte stack; heap
+// grows only for the `Some` fields.
 
 #[cfg(test)]
 mod tests {
@@ -217,11 +214,11 @@ mod tests {
 
     #[test]
     fn unique_first_version_is_minimal() {
-        // Unique first version: all Option fields None → stack=45, heap=0.
+        // Unique first version: all Option fields None → stack=27, heap=0.
         let m = Metadata::default();
-        assert_eq!(Metadata::STACK_SIZE, 45);
+        assert_eq!(Metadata::STACK_SIZE, 27);
         assert_eq!(m.heap_size(), 0);
-        assert_eq!(to_wire(&m).len(), 45);
+        assert_eq!(to_wire(&m).len(), 27);
     }
 
     #[test]

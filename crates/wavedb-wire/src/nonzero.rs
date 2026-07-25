@@ -1,8 +1,6 @@
-//! [`WaveWire`] for the `NonZero` unsigned numbers (RFC 0086 §4): the
-//! number's own little-endian bytes, and [`NICHE`](WaveWire::NICHE) — an
-//! all-zero stack is no value of them — so an `Option` of one is the same
-//! bytes with zeros for `None`. Zero outside an `Option` is
-//! [`Error::Zero`].
+//! [`WaveWire`] for the `NonZero` unsigned numbers: the
+//! number's own little-endian bytes, fixed width and without heap bytes. A zero
+//! is [`Error::Zero`].
 
 use core::num::{NonZeroU8, NonZeroU16, NonZeroU32, NonZeroU64, NonZeroU128};
 
@@ -13,7 +11,6 @@ macro_rules! wire_nonzero {
         impl WaveWire for $nz {
             const STACK_SIZE: usize = size_of::<$int>();
             const HEAP: bool = false;
-            const NICHE: bool = true;
             type Ref<'a> = Self;
             type SliceRef<'a> = ListRef<'a, Self>;
             fn heap_size(&self) -> usize { 0 }
