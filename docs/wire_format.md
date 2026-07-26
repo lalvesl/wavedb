@@ -38,7 +38,7 @@ value.heap_size())`.
 `false` for the numbers, `bool`, `char`, `()`, arrays of such types, and for a
 struct or tuple none of whose fields has heap bytes; `true` for `String`,
 `Vec<_>`, `BTreeMap<_, _>`, `ThinSlice<_>`; for an enum, `true` when any
-variant has a field (its payload length is heap); for `Option<T>`, `T::HEAP`.
+variant has a field (its payload length is heap); for `Option<T>`, always (the flag is in the stack and `T` in the heap).
 It is a constant of the type, not of the value, because a reader of a list
 cannot ask the bytes which layout they are. The trait's default is `true`
 (always safe: a column of empty heaps still decodes); a hand impl of a type
@@ -114,9 +114,7 @@ allocation at that size.
 | `String`                          | `u32` byte-length              | UTF-8 bytes                                                           |
 | `Vec<T>`, `ThinSlice<T>`          | `u32` element **count**        | the list region ([Lists](#lists)): stacks, then ends when `T::HEAP`, then heaps |
 | `BTreeMap<K, V>`                  | `u32` entry **count**          | a `Vec<(K, V)>`'s region, keys strictly ascending                     |
-| `Option<T>`, `T` has no heap      | `1 + T::STACK_SIZE`: flag, then `T`'s stack (zeros when `None`) | —                                      |
-| `Option<T>`, `T::NICHE`           | `T::STACK_SIZE`: `T`'s stack, all zeros when `None` | —                                                                |
-| `Option<T>`, `T` has heap         | `1` flag                       | `T`'s full encoding (`stack`+`heap`) when `Some`; nothing when `None` |
+| `Option<T>`                       | `1` flag (`0` or `1`)          | `T`'s full encoding (`stack`+`heap`) when `Some`; nothing when `None` |
 | struct                            | sum of field stack sizes       | fields' heap, declaration order                                       |
 | enum, all variants field-less     | 1 (tag)                        | —                                                                     |
 | enum, any variant with fields     | 1 (tag) + `u32` payload length | variant fields as a unit                                             |
@@ -129,26 +127,22 @@ platform.
 
 Three ways a value nests, and they are different on purpose:
 
-1. **Flattened** (struct field inside a struct, tuple member, array element,
-   the `T` inside an `Option<T>` of a type without heap bytes or with a
-   niche): the child's stack slots are emitted inline into the parent's stack
+1. **Flattened** (struct field inside a struct, tuple member, array element):
+   the child's stack slots are emitted inline into the parent's stack
    section; the child's heap payloads are appended to the shared heap section
    in field order. This is what keeps every stack offset a compile-time
    constant.
-2. **Unit** (an enum's variant payload, the `T` inside an `Option<T>` of a
-   type with heap bytes): the value is self-contained — `[child stack][child
-   heap]` back-to-back inside the parent's heap region. The enum's `u32`
+2. **Unit** (an enum's variant payload, the `T` inside an `Option<T>`): the
+   value is self-contained — `[child stack][child heap]` back-to-back inside the parent's heap region. The enum's `u32`
    payload length (or `Option`'s flag) says whether and how much follows.
 3. **List** (`Vec<T>`, `ThinSlice<T>`, `BTreeMap<K, V>`): the elements'
    stacks side by side, a column of ends when `T::HEAP`, then the heaps
    ([Lists](#lists)). The parent's slot is the count; each element's stack
    and heap are in the parent's heap region but not next to each other.
 
-`Option<T>` takes its shape from `T`: with no heap bytes it is fixed width,
-so a `Vec<Option<u64>>` is at a fixed stride and has no ends column; with
-`T::NICHE` (a type whose all-zero stack is no value: the `NonZero` numbers, or
-a hand impl that declares it) it is `T`'s stack alone, zeros for `None`. The
-derive never infers `NICHE`.
+`Option<T>` is always a flag in the stack and `T`'s whole encoding in the heap
+when `Some`, whatever `T` is, so its `HEAP` is `true`: a list of options keeps
+its ends column and is still O(1) by index.
 
 ## Framing: checked and compressed
 
@@ -190,14 +184,14 @@ foreign `Id` can never decode as the wrong type. Three envelope forms follow:
 The per-record header records **who wrote a version, when, and under which
 rule** — state review, not domain data (a domain fact like "member since"
 belongs in the record's own fields). It rides `WaveWire` field-by-field like
-everything else; its stack is a fixed **45 bytes**:
+everything else; its stack is a fixed **27 bytes**:
 
 | Field            | Type                    | Stack | Heap (when `Some`)        |
 | ---------------- | ----------------------- | ----- | ------------------------- |
-| `previous`       | `Option<u64>`           | 9     | — (flag, then the instant) |
+| `previous`       | `Option<u64>`           | 1     | 8 (predecessor's instant) |
 | `succession`     | `Succession`            | 9     | —                         |
 | `removed`        | `bool`                  | 1     | —                         |
-| `pivot_id`       | `Option<LocalId>`       | 11    | — (flag, then the id)     |
+| `pivot_id`       | `Option<LocalId>`       | 1     | 10 (owning Pivot)         |
 | `user`           | `U48`                   | 6     | —                         |
 | `device_created` | `u64`                   | 8     | —                         |
 | `permission`     | `Option<PermissionRef>` | 1     | variable                  |
@@ -206,7 +200,7 @@ everything else; its stack is a fixed **45 bytes**:
 is **hand-encoded** as a fixed 9-byte stack — `tag (1) + instant (8 LE)` —
 rather than the derive's enum form: the payload never varies, so the derive's
 `u32` length prefix would be dead weight on every stored record. A Unique first
-version (every `Option` field `None`) is the minimal case: 45 stack bytes, zero
+version (every `Option` field `None`) is the minimal case: 27 stack bytes, zero
 heap.
 
 Chain links are **authoring instants, not addresses**: `previous` and
@@ -220,12 +214,12 @@ derivation lives in `crates/wavedb-core/src/record.rs`.
 - No varints: integers cost their full width before compression. Downstream
   compression eats the constant zero runs; predictable offsets are worth more
   than pre-compression byte count.
-- `Option<T>` of a type with heap bytes uses **1 stack byte** (the flag) and
-  puts `T`'s full encoding in the heap only when `Some`; `None` costs exactly
-  1 byte. Of a type without, it is fixed width (`1 + T::STACK_SIZE`, zeros for
-  `None`) so a list of them keeps its fixed stride: the zeros cost what
-  compression leaves of them. Of a niche type (`NonZero*`) it costs nothing
-  over the number.
+- `Option<T>` uses **1 stack byte** (the flag) and puts `T`'s full encoding in
+  the heap only when `Some`. `None` costs exactly 1 byte. Postcard uses 1 byte
+  for None too, but its Some also wastes `T::STACK_SIZE` in the stack when `T` is
+  large — this encoding doesn't. (A fixed-width option, the flag and `T`'s
+  stack inline, was tried and dropped: it cost every record's metadata 18 bytes
+  of zeros.)
 - A list of elements with heap bytes spends 4 bytes an element (its end) for
   O(1) access to any element, and for an element to come out as its own
   encoding without a rewrite.
