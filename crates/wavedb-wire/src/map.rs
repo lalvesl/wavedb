@@ -5,6 +5,10 @@
 //! in the slot, then the region. Its keys are strictly ascending, which a
 //! view and a decode both check — out of order or repeated is
 //! [`Error::Unordered`] — so a key is found by binary search, each probe O(1).
+//!
+//! The view check compares the keys' views (`K::Ref`) with `Ord`, as `&str`,
+//! `&[u8]`, the numbers and arrays of them are, so it allocates nothing; a
+//! key type whose view is not `Ord` (a derived twin, a list) is not a map key.
 
 use core::borrow::Borrow;
 use core::cmp::Ordering;
@@ -16,7 +20,12 @@ use crate::{Cursor, Error, ListRef, Result, WaveWire, Wire, layout};
 
 type Pair<K, V> = (K, V);
 
-impl<K: WaveWire + Ord, V: WaveWire> WaveWire for BTreeMap<K, V> {
+impl<K, V> WaveWire for BTreeMap<K, V>
+where
+    K: WaveWire + Ord,
+    for<'k> K::Ref<'k>: Ord,
+    V: WaveWire,
+{
     const STACK_SIZE: usize = size_of::<u32>(); // entry count
     type Ref<'a> = MapRef<'a, K, V>;
     type SliceRef<'a> = ListRef<'a, Self>;
@@ -70,12 +79,12 @@ impl<K: WaveWire + Ord, V: WaveWire> WaveWire for BTreeMap<K, V> {
         let len = layout::region_len::<Pair<K, V>>(count, heap.rest())?;
         let list = ListRef::view(count, heap.take(len)?)?;
         let map = MapRef { list };
-        // Strictly ascending, compared as owned keys: a view has no order of
-        // its own to compare by.
-        let mut before: Option<K> = None;
+        // Strictly ascending, the views compared as they are: no key is
+        // decoded or allocated.
+        let mut before: Option<K::Ref<'a>> = None;
         for i in 0..count {
-            let key = K::from_ref(map.key(i).ok_or(Error::UnexpectedEof)?);
-            if before.as_ref().is_some_and(|b| *b >= key) {
+            let key = map.key(i).ok_or(Error::UnexpectedEof)?;
+            if before.is_some_and(|b| b >= key) {
                 return Err(Error::Unordered);
             }
             before = Some(key);
