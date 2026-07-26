@@ -64,6 +64,9 @@ let owned: Person = p.into();       // back to owned, for a write
   then the heaps). `binary_search_by` finds an element of a sorted list in
   O(log n), and `wire(i)` takes one out as a `Wire<T>` of its own: two copies,
   nothing re-encoded, equal to `to_wire(&element)` at any depth.
+- A list of zero-byte elements (`Vec<()>`) counts at most 65 536, past which a
+  view or a decode is `Error::UnexpectedEof`: its count is the only thing a
+  forged frame could inflate.
 - `BTreeMap<K, V>` is a list of `(K, V)` in key order; its view `MapRef` finds a
   key by binary search (`get`, `get_by`), reads a `range`, and takes a value
   out as a `Wire<V>`. Keys out of order or repeated are `Error::Unordered`.

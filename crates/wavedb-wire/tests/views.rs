@@ -236,7 +236,8 @@ fn bad_bytes_fail_the_view_as_they_fail_the_decode() {
 }
 
 /// Elements of no bytes take no region: their count is the slot alone, and
-/// both walks read it back without spinning over the (absent) bytes.
+/// both walks read it back without spinning over the (absent) bytes, up to
+/// a bound (`corrupt.rs` holds the refusal past it).
 #[test]
 fn a_list_of_empty_units_is_its_count() {
     assert_eq!(to_wire(&vec![(); 3]), [3, 0, 0, 0]);

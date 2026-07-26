@@ -158,3 +158,45 @@ fn a_parent_takes_only_the_region_its_count_derives() {
         Err(Error::UnexpectedEof)
     );
 }
+
+#[derive(WaveWire, PartialEq, Eq, Debug)]
+struct Marker;
+
+/// A list of units takes no bytes, so its count alone could make a walk of
+/// up to `u32::MAX` steps: a count past 65 536 is refused, view and decode.
+#[test]
+fn a_list_of_units_past_its_bound_is_eof() {
+    let past = le32(65_537);
+    assert_eq!(from_wire::<Vec<()>>(&past), Err(Error::UnexpectedEof));
+    assert_eq!(
+        view_wire::<Vec<()>>(&past).map(|_| ()),
+        Err(Error::UnexpectedEof)
+    );
+    assert_eq!(
+        from_wire::<Vec<Marker>>(&le32(u32::MAX)),
+        Err(Error::UnexpectedEof)
+    );
+    assert_eq!(
+        view_wire::<Vec<Marker>>(&le32(u32::MAX)).map(|_| ()),
+        Err(Error::UnexpectedEof)
+    );
+    assert_eq!(
+        ListRef::<()>::view(65_537, &[]).map(|_| ()),
+        Err(Error::UnexpectedEof)
+    );
+}
+
+#[test]
+fn a_list_of_units_at_its_bound_reads() {
+    let at = le32(65_536);
+    assert_eq!(from_wire::<Vec<()>>(&at).map(|v| v.len()), Ok(65_536));
+    assert_eq!(view_wire::<Vec<()>>(&at).map(|v| v.len()), Ok(65_536));
+    assert_eq!(from_wire::<Vec<Marker>>(&le32(0)), Ok(vec![]));
+}
+
+/// The bound is for units alone: a list of numbers is bounded by its bytes.
+#[test]
+fn a_long_list_of_numbers_is_not_bounded_by_the_unit_cap() {
+    let numbers = vec![1u8; 70_000];
+    assert_eq!(from_wire::<Vec<u8>>(&to_wire(&numbers)), Ok(numbers));
+}

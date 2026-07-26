@@ -71,6 +71,10 @@ T with heap bytes:     [stack₀ stack₁ … stackₙ₋₁][end₀ end₁ … 
   not decrease and the last is the heaps' length, each element views over
   exactly its own heap and uses it up. Any of these failing is
   `Error::UnexpectedEof`. Reading the view afterwards cannot fail.
+- **A list of units** (`T::STACK_SIZE == 0` and no heap bytes: `Vec<()>`, a
+  unit struct) takes no region, so its count alone could make a walk of up to
+  `u32::MAX` steps. A count past **65 536** is refused as `Error::UnexpectedEof`,
+  by view and decode alike.
 
 A list of 3 `Row { id: u64, name: String }` inside `Page { hash: u64, rows:
 Vec<Row> }` with `hash = 99`, rows `(10,"a")`, `(20,"bcd")`, `(30,"")`:

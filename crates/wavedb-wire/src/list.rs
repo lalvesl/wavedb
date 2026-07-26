@@ -12,7 +12,7 @@ use core::cmp::Ordering;
 use core::fmt;
 use core::marker::PhantomData;
 
-use crate::layout::{END, is_unit, le32};
+use crate::layout::{END, is_unit, le32, too_many_units};
 use crate::{Cursor, Error, Result, WaveWire, Wire};
 
 /// The view of a `Vec<T>`: its region and its element count, the layout and
@@ -66,6 +66,9 @@ impl<'a, T: WaveWire> ListRef<'a, T> {
     /// The region's structure alone: its size, and ends that never decrease
     /// and end exactly at the region's end. The elements are not looked at.
     pub(crate) fn layout(count: usize, region: &'a [u8]) -> Result<Self> {
+        if too_many_units::<T>(count) {
+            return Err(Error::UnexpectedEof);
+        }
         let list = Self {
             region,
             len: count,

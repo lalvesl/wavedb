@@ -20,10 +20,22 @@ pub const fn is_unit<T: WaveWire>() -> bool {
     T::STACK_SIZE == 0 && !T::HEAP
 }
 
+/// The most elements a list of units may count: they take no bytes, so a
+/// forged count would otherwise be a loop of up to `u32::MAX` steps.
+pub const MAX_UNITS: usize = 65_536;
+
+/// Whether `count` is more units than a list of `T` may hold.
+pub const fn too_many_units<T: WaveWire>(count: usize) -> bool {
+    is_unit::<T>() && count > MAX_UNITS
+}
+
 /// How long the region of `count` elements is, read from `from`, the bytes
 /// that start at it: `count × STACK_SIZE`, and for a `T` with heap bytes
 /// the ends column and the last end more.
 pub fn region_len<T: WaveWire>(count: usize, from: &[u8]) -> Result<usize> {
+    if too_many_units::<T>(count) {
+        return Err(Error::UnexpectedEof);
+    }
     let stacks = count
         .checked_mul(T::STACK_SIZE)
         .ok_or(Error::UnexpectedEof)?;
