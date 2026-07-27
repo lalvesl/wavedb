@@ -77,9 +77,18 @@ stride and no ends.
 O(1): `n × STACK_SIZE`, plus `4n + endₙ₋₁` when `T` has heap. A parent
 walking its heap takes that many bytes, as it takes the byte length now.
 
-**Cost:** 4 bytes an element, for lists of heap-bearing elements only,
-inline. Inside a compressed frame (RFC 0085) they compress as rising
-numbers do.
+**A list of length-only elements** drops its stacks. A `String`, a
+`Vec<u8>`, any `Vec<T>` or `ThinSlice<T>` of a heap-less `T`: its stack
+is only what its heap's length already says (bytes, or `len / STACK_SIZE`
+elements), and the ends say that length. Such a list is
+`[end₀ … endₙ₋₁][heap₀ … heapₙ₋₁]`, the page body's `key_ends` and `ends`
+made general; an element's view rebuilds its stack from its heap's
+length, and `wire(i)` writes that stack before `heapᵢ`.
+
+**Cost:** 4 bytes an element, for lists of heap-bearing elements that are
+not length-only, inline; nothing for a list of strings or byte strings,
+whose ends replace the lengths their stacks held. Inside a compressed
+frame (RFC 0085) the ends compress as rising numbers do.
 
 #### Worked example
 
@@ -197,6 +206,18 @@ types; `true` for `String`, `Vec<_>`, `ThinSlice<_>` and every `Option<_>`
 (§4); for a struct or a tuple, whether any field's is; for an
 enum, whether any variant has a field (its payload length is heap).
 
+A second constant names the length-only types of §1, whose stack is
+what their heap's length says; the derive leaves it `false`:
+
+```rust
+/// Whether this type's stack is only its heap's length: a list of it
+/// keeps its ends and no stacks.
+const LENGTH_ONLY: bool = false;
+```
+
+It is `true` for `String`, and for a `Vec<T>` or `ThinSlice<T>` of a `T`
+without heap.
+
 ### 4. An `Option` stays a flag and a heap
 
 An `Option<T>` keeps its encoding: a flag byte in the stack and, when
@@ -220,12 +241,25 @@ error (`Error::Zero`).
 impl<K: WaveWire + Ord, V: WaveWire> WaveWire for BTreeMap<K, V>
 ```
 
-A map is a list of `(K, V)` in key order, the layout of §1: a tuple's
-stack is `K`'s then `V`'s, its heap `K`'s then `V`'s. Its view,
+A map is two columns, not a list of pairs: its keys in order, then its
+values in the same order, each a list laid out as in §1. Its slot in the
+parent's stack is its count; the keys' region and the values' region
+follow one another in its heap.
+
+```text
+BTreeMap<K, V>:  [keys: a list of K][values: a list of V]
+```
+
+A list of pairs would mix a key and a value in each element: a
+fixed-width key would lose its stride, and every entry would pay a
+length for each and an end. Two columns keep a fixed key at a fixed
+stride and give a byte-string key or value its ends and no more, so a
+page body as a map is its hand-written columns' bytes. Its view,
 `MapRef<'a, K, V>`:
 
 - `get_by(|k: K::Ref<'a>| …) -> Option<V::Ref<'a>>` and, where `K::Ref`
-  orders as `K` does, `get(&key)`: a binary search over the stacks.
+  orders as `K` does, `get(&key)`: a binary search over the keys'
+  column, each probe O(1), then the value at the same index in O(1).
 - `range`, `iter` in key order, `len`.
 - `wire(i)` for an entry's value alone.
 
@@ -299,18 +333,20 @@ Each is its own change after the wire's, measured on its own.
 
 ## Open questions
 
-1. **The list's slot:** the element count, the region's length derived
-   (no byte added), or the byte length kept and the count at the region's
-   start (4 bytes more a list, and a parent need not read into it)?
-2. **A list of strings or bytes:** a `String`'s stack is its length, which
-   the ends column already says. Drop the stacks of an element whose stack
-   is only its heap's length (`[ends][bytes]`, the page body's `key_ends`)?
-3. **Schemas' own lists:** the engine's types hold `ThinSlice` (§6). Do a
+1. **Schemas' own lists:** the engine's types hold `ThinSlice` (§6). Do a
    developer's `#[wavedb]` types keep `Vec` (the same bytes), or are they
    held to `ThinSlice` too?
+2. **A column of keys of one width:** a record slot's page holds 16-byte
+   anchors only, a lane's page keys of any width. As a map of byte
+   strings its keys pay an end each where the page body's `key_width`
+   pays nothing. Keep a page's key type fixed where the slot's keys are
+   (`[u8; 16]`), or let a list of byte strings say its one width instead
+   of its ends?
 
-Settled 2026-11-24: an `Option` stays a flag and a heap (§4, a fixed one
-was tried and taken back); a map's out-of-order keys are an
+Settled 2026-11-24: a list's slot is its element count (§1); a list of
+length-only elements drops its stacks (§1, §3); a map is two columns (§5);
+an `Option` stays a flag and a heap (§4, a fixed one was tried and taken
+back); a map's out-of-order keys are an
 error of their own (§5); no older format is read, since the schema crate
 compiles into client and node alike and nothing stored before is kept.
 
