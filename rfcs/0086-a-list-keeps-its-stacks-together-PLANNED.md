@@ -297,8 +297,12 @@ holds it in 8: its length is at the head of its own block.
 
 ### 7. Where it goes in the store
 
-- **The page body** becomes a map, `Id`/key → record bytes, and its
-  hand-written columns go.
+- **The page body** becomes a map, key → record bytes, and its
+  hand-written columns go. Its key is the slot's: `[u8; 16]` in a record
+  slot (an anchor's `Id`: a fixed stride, no ends, as `key_width` today),
+  a byte string in a lane (its ends, as `key_ends` today). Two page
+  types, each with one layout, rather than one list that says its width
+  or its ends.
 - **The record cache** takes a record from a page view with `wire(i)`: the
   record's bytes, copied once.
 - **A pack** ([RFC 0085]) holds its sections as a map,
@@ -336,14 +340,9 @@ Each is its own change after the wire's, measured on its own.
 1. **Schemas' own lists:** the engine's types hold `ThinSlice` (§6). Do a
    developer's `#[wavedb]` types keep `Vec` (the same bytes), or are they
    held to `ThinSlice` too?
-2. **A column of keys of one width:** a record slot's page holds 16-byte
-   anchors only, a lane's page keys of any width. As a map of byte
-   strings its keys pay an end each where the page body's `key_width`
-   pays nothing. Keep a page's key type fixed where the slot's keys are
-   (`[u8; 16]`), or let a list of byte strings say its one width instead
-   of its ends?
 
-Settled 2026-11-24: a list's slot is its element count (§1); a list of
+Settled 2026-11-24: a list's slot is its element count (§1); a record
+slot's page keys its map by `[u8; 16]`, a lane's by its byte strings (§7); a list of
 length-only elements drops its stacks (§1, §3); a map is two columns (§5);
 an `Option` stays a flag and a heap (§4, a fixed one was tried and taken
 back); a map's out-of-order keys are an
