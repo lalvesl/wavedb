@@ -215,6 +215,84 @@ pub struct EntryRecord {
 | §3 + §4 + §5: the record span, the old recency span, the recency tail (~3.8 KB) and a tracker of ~0.2 KB in one pack | **~4 (1 block)**, 2 when the tail page nears its target |
 | the restating header, unchanged | ~3.9 (see the open questions) |
 
+### 7. What a durable round writes, page by page (under discussion)
+
+Opened 2026-11-25, to be settled before it is built. §6 still writes the
+recency's tail page whole and the unset's span as it is cut today; this
+section is what would make a durable round one block whatever it
+touches.
+
+**What an update touches.** A `save` of a record `R` from instant `t0` to
+`t1` is one batch: the record slot (the new version at the anchor, the
+superseded one at its derived slot) and the recency chain's re-key, an
+**unset** of `[t0][R]` and a **set** of `[t1][R]` (`collection_recency.rs`:
+the chain holds exactly one entry per living record, at its live
+version's instant). Measured at 200 000 rows (`3a395f6`, probe):
+
+| Page | Slot | Bytes | Why |
+|---|---|---|---|
+| the new version and the archive | record | ~395 (2 records) | the data |
+| the unset of `[t0][R]` | recency | ~389 (45 records) | a span cut on quantum boundaries around the key |
+| the set of `[t1][R]` | recency | ~3 014 (259 records) | the lane's tail page is one block, and a page of one block is written whole |
+
+The rules this section proposes:
+
+1. **An update in the middle is a span,** as today (RFC 0081 §2–§3,
+   `partial`): the new version under an entry of its own, the old page's
+   entry parted either side of it, the old copy shadowed by the index
+   (`clip`), not rewritten.
+2. **A removal is a hole.** An unset in the recency, or a `remove` at an
+   anchor, writes no page: the entry covering the key is parted around a
+   **hole** over the removed key's range (`Found::Hole`). A read of the key
+   finds the hole and reads absent; the counts stay exact (the left part's,
+   0, the right part's), so a skip by counts stays O(1). Computing the
+   parts' counts reads the old page's keys at write time (a read, likely
+   from the cache), never a write. A hole covers whole quanta: where live
+   keys share the removed key's quantum, they are written as a span of
+   that quantum's survivors, a few records.
+3. **An append to a lane's tail is a span too.** A page of one block was
+   written whole because a span of its own took a block anyway; in a pack
+   a span shares the round's block, so an append writes only its entries
+   (~30 bytes) under an entry of its own.
+4. **What these entries cost** is an entry a removal or an append (~5
+   bytes in RAM, ~14 in the tracker). The consolidation (RFC 0081 §6,
+   past `index_budget_bytes`) and the cleaner (§7 there) merge them off
+   the write path.
+
+The round they would make:
+
+| Section of the pack | Bytes |
+|---|---|
+| record: the new version and the archive | ~300–400 |
+| recency: the unset, a hole or a quantum's survivors | 0–50 |
+| recency: the append, a span | ~30 |
+| tracker: 3 entries' records, 3 types, the fixed fields | ~200 |
+| **one zstd frame** | **< 1 KiB: one block, with room** |
+
+**N types.** Every type a round touches is one more section and a few
+more records. A pivot's chain entry is a key without a value (tens of
+bytes); a `#[wavedb::list]` holds the record whole, so a type with `K`
+lists writes `K + 1` copies of a record: one block up to `K ≈ 8–10` for
+a record of ~300 bytes, then two, which is the duplication a list asks
+for (RFC 0054).
+
+**Rejected: a lazy unset.** Leaving `[t0][R]` in the recency and
+validating each entry at its anchor on read (live at `t0`, or skipped)
+saves the unset's write, and keeps every event once: a live version is
+emitted by its own instant's entry, a removal by the removal log
+(`[removal instant][anchor]`), which an id alone cannot search. But a
+skip by counts (`scan_skip`, `_at_page`) would land in the wrong place,
+or, with the count kept exact in the index, find its page and not its
+place in it without validating every entry; and a reader holding an old
+position could not tell what left a page without walking forward. The
+unset stays eager; rule 2 makes it cheap.
+
+**To measure first:** why the unset's span holds 45 records, where a
+quantum at today's resolution (6 bits of spread, ~64 quanta a page of
+~260 entries) should hold ~4. The cut's choice of boundary, or the
+quantum's width, or something else: a diagnostic build counting the
+span's records and the leaf's resolution at the cut.
+
 ## Measurement
 
 The durable micro row under the probe, as in the motivation: KiB a round
@@ -250,11 +328,15 @@ batch is torn, which must open on the batch before.
    its ~3.9 KiB a durable round shrink? Here or in its own RFC?
 2. **The object store's pages:** they take the one run format. Does
    anything there read a page's own crc today?
-3. **A type's `compress` choice** (folded into its `STRUCT_HASH`) has
-   nothing left to choose once every run is compressed: drop it from the
-   macro, which changes the hash of the types that declared it.
-4. **16 blocks:** the read an open makes first. Is a smaller first read
+3. **16 blocks:** the read an open makes first. Is a smaller first read
    (4 blocks) enough for a store of small rounds?
+4. **§7's rules** (a removal a hole, an append a span): accepted as they
+   stand, and after the 45-record diagnostic?
+5. **Entries a durable round adds** (§7 rule 4): what bound on them before
+   the consolidation merges them, and does the cleaner take them first?
+
+Settled 2026-11-24: a type's `compress` choice is gone (`f1890cd7`);
+every run is compressed.
 
 [RFC 0072]: 0072-the-settle-is-the-durability-point.md
 [RFC 0079]: 0079-headers-sized-to-their-change-WIP.md
