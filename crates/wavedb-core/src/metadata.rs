@@ -70,9 +70,9 @@ impl WaveWire for Succession {
         stack.extend_from_slice(&instant.to_le_bytes());
     }
     fn encode_heap(&self, _heap: &mut Vec<u8>) {}
-    fn decode<'a>(
-        stack: &mut Cursor<'a>,
-        _heap: &mut Cursor<'a>,
+    fn decode(
+        stack: &mut Cursor<'_>,
+        _heap: &mut Cursor<'_>,
     ) -> wavedb_wire::Result<Self> {
         let tag = stack.take(1)?[0];
         let bytes: [u8; 8] = stack

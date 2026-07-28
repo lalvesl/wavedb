@@ -152,15 +152,15 @@ pub(crate) fn wire_impl(
 
             fn encode_heap(&self, heap: &mut ::std::vec::Vec<u8>) { #encode_heap }
 
-            fn decode<'a>(
-        stack: &mut #k::Cursor<'a>,
-        heap: &mut #k::Cursor<'a>,
+            fn decode(
+        stack: &mut #k::Cursor<'_>,
+        heap: &mut #k::Cursor<'_>,
     ) -> #k::Result<Self> {
                 #decode
             }
 
             fn view<'a>(
-                stack: &mut #k::Cursor<'a>,
+                stack: &mut #k::Cursor<'_>,
                 heap: &mut #k::Cursor<'a>,
             ) -> #k::Result<Self::Ref<'a>> {
                 #view

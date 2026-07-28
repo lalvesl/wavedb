@@ -8,6 +8,7 @@ use crate::{Cursor, Error, ListRef, Result, WaveWire};
 impl WaveWire for String {
     const STACK_SIZE: usize = size_of::<u32>(); // byte-length
     const HEAP: bool = true;
+    const LENGTH_ONLY: bool = true;
     type Ref<'a> = &'a str;
     type SliceRef<'a> = ListRef<'a, Self>;
     fn heap_size(&self) -> usize {
@@ -19,16 +20,13 @@ impl WaveWire for String {
     fn encode_heap(&self, heap: &mut Vec<u8>) {
         heap.extend_from_slice(self.as_bytes());
     }
-    fn decode<'a>(
-        stack: &mut Cursor<'a>,
-        heap: &mut Cursor<'a>,
-    ) -> Result<Self> {
+    fn decode(stack: &mut Cursor<'_>, heap: &mut Cursor<'_>) -> Result<Self> {
         let len = stack.u32()? as usize;
         let bytes = heap.take(len)?;
         Self::from_utf8(bytes.to_vec()).map_err(|_| Error::Utf8)
     }
     fn view<'a>(
-        stack: &mut Cursor<'a>,
+        stack: &mut Cursor<'_>,
         heap: &mut Cursor<'a>,
     ) -> Result<&'a str> {
         let len = stack.u32()? as usize;
@@ -49,6 +47,9 @@ impl WaveWire for String {
 // region in the parent's heap is `list.rs`'s (RFC 0086).
 impl<T: WaveWire> WaveWire for Vec<T> {
     const STACK_SIZE: usize = size_of::<u32>(); // element count
+    const LENGTH_ONLY: bool = !T::HEAP && T::STACK_SIZE > 0;
+    const LENGTH_UNIT: usize =
+        if T::STACK_SIZE > 0 { T::STACK_SIZE } else { 1 };
     type Ref<'a> = T::SliceRef<'a>;
     type SliceRef<'a> = ListRef<'a, Self>;
     fn heap_size(&self) -> usize {
@@ -60,16 +61,13 @@ impl<T: WaveWire> WaveWire for Vec<T> {
     fn encode_heap(&self, heap: &mut Vec<u8>) {
         T::encode_slice(self, heap);
     }
-    fn decode<'a>(
-        stack: &mut Cursor<'a>,
-        heap: &mut Cursor<'a>,
-    ) -> Result<Self> {
+    fn decode(stack: &mut Cursor<'_>, heap: &mut Cursor<'_>) -> Result<Self> {
         let count = stack.u32()? as usize;
         let len = crate::layout::region_len::<T>(count, heap.rest())?;
         T::decode_slice(count, heap.take(len)?)
     }
     fn view<'a>(
-        stack: &mut Cursor<'a>,
+        stack: &mut Cursor<'_>,
         heap: &mut Cursor<'a>,
     ) -> Result<T::SliceRef<'a>> {
         let count = stack.u32()? as usize;
@@ -109,10 +107,7 @@ impl<T: WaveWire, const N: usize> WaveWire for [T; N] {
             e.encode_heap(heap);
         }
     }
-    fn decode<'a>(
-        stack: &mut Cursor<'a>,
-        heap: &mut Cursor<'a>,
-    ) -> Result<Self> {
+    fn decode(stack: &mut Cursor<'_>, heap: &mut Cursor<'_>) -> Result<Self> {
         let mut v = Vec::with_capacity(N);
         for _ in 0..N {
             v.push(T::decode(stack, heap)?);
@@ -121,7 +116,7 @@ impl<T: WaveWire, const N: usize> WaveWire for [T; N] {
         v.try_into().map_err(|_| Error::UnexpectedEof)
     }
     fn view<'a>(
-        stack: &mut Cursor<'a>,
+        stack: &mut Cursor<'_>,
         heap: &mut Cursor<'a>,
     ) -> Result<[T::Ref<'a>; N]> {
         // An empty `Vec` converts to `[_; 0]` without allocating.
@@ -164,13 +159,13 @@ macro_rules! wire_tuple {
             fn heap_size(&self) -> usize { 0 $(+ self.$idx.heap_size())+ }
             fn encode_stack(&self, stack: &mut Vec<u8>) { $(self.$idx.encode_stack(stack);)+ }
             fn encode_heap(&self, heap: &mut Vec<u8>) { $(self.$idx.encode_heap(heap);)+ }
-            fn decode<'a>(
-        stack: &mut Cursor<'a>,
-        heap: &mut Cursor<'a>,
+            fn decode(
+        stack: &mut Cursor<'_>,
+        heap: &mut Cursor<'_>,
     ) -> Result<Self> {
                 Ok(( $($name::decode(stack, heap)?,)+ ))
             }
-            fn view<'a>(stack: &mut Cursor<'a>, heap: &mut Cursor<'a>) -> Result<Self::Ref<'a>> {
+            fn view<'a>(stack: &mut Cursor<'_>, heap: &mut Cursor<'a>) -> Result<Self::Ref<'a>> {
                 Ok(( $($name::view(stack, heap)?,)+ ))
             }
             fn from_ref(r: Self::Ref<'_>) -> Self {

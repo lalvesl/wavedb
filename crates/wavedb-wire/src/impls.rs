@@ -25,9 +25,9 @@ macro_rules! own_view {
         const HEAP: bool = false;
         type Ref<'a> = Self;
         type SliceRef<'a> = $crate::ListRef<'a, Self>;
-        fn view<'a>(
-            stack: &mut $crate::Cursor<'a>,
-            heap: &mut $crate::Cursor<'a>,
+        fn view(
+            stack: &mut $crate::Cursor<'_>,
+            heap: &mut $crate::Cursor<'_>,
         ) -> $crate::Result<Self> {
             <Self as $crate::WaveWire>::decode(stack, heap)
         }
@@ -60,13 +60,13 @@ macro_rules! wire_le {
                 stack.extend_from_slice(&self.to_le_bytes());
             }
             fn encode_heap(&self, _heap: &mut Vec<u8>) {}
-            fn decode<'a>(
-        stack: &mut Cursor<'a>,
-        _heap: &mut Cursor<'a>,
+            fn decode(
+        stack: &mut Cursor<'_>,
+        _heap: &mut Cursor<'_>,
     ) -> Result<Self> {
                 Ok(<$t>::from_le_bytes(stack.take(size_of::<$t>())?.try_into().unwrap()))
             }
-            fn view<'a>(stack: &mut Cursor<'a>, heap: &mut Cursor<'a>) -> Result<Self> {
+            fn view(stack: &mut Cursor<'_>, heap: &mut Cursor<'_>) -> Result<Self> {
                 Self::decode(stack, heap)
             }
             fn from_ref(r: Self) -> Self { r }
@@ -121,16 +121,10 @@ impl WaveWire for u8 {
         stack.push(*self);
     }
     fn encode_heap(&self, _heap: &mut Vec<u8>) {}
-    fn decode<'a>(
-        stack: &mut Cursor<'a>,
-        _heap: &mut Cursor<'a>,
-    ) -> Result<Self> {
+    fn decode(stack: &mut Cursor<'_>, _heap: &mut Cursor<'_>) -> Result<Self> {
         stack.u8()
     }
-    fn view<'a>(
-        stack: &mut Cursor<'a>,
-        _heap: &mut Cursor<'a>,
-    ) -> Result<Self> {
+    fn view(stack: &mut Cursor<'_>, _heap: &mut Cursor<'_>) -> Result<Self> {
         stack.u8()
     }
     fn from_ref(r: Self) -> Self {
@@ -165,10 +159,7 @@ impl WaveWire for bool {
         stack.push(u8::from(*self));
     }
     fn encode_heap(&self, _heap: &mut Vec<u8>) {}
-    fn decode<'a>(
-        stack: &mut Cursor<'a>,
-        _heap: &mut Cursor<'a>,
-    ) -> Result<Self> {
+    fn decode(stack: &mut Cursor<'_>, _heap: &mut Cursor<'_>) -> Result<Self> {
         match stack.u8()? {
             0 => Ok(false),
             1 => Ok(true),
@@ -187,10 +178,7 @@ impl WaveWire for char {
         stack.extend_from_slice(&(*self as u32).to_le_bytes());
     }
     fn encode_heap(&self, _heap: &mut Vec<u8>) {}
-    fn decode<'a>(
-        stack: &mut Cursor<'a>,
-        _heap: &mut Cursor<'a>,
-    ) -> Result<Self> {
+    fn decode(stack: &mut Cursor<'_>, _heap: &mut Cursor<'_>) -> Result<Self> {
         let scalar = stack.u32()?;
         Self::from_u32(scalar).ok_or(Error::InvalidChar(scalar))
     }
@@ -206,10 +194,7 @@ impl WaveWire for () {
     }
     fn encode_stack(&self, _stack: &mut Vec<u8>) {}
     fn encode_heap(&self, _heap: &mut Vec<u8>) {}
-    fn decode<'a>(
-        _stack: &mut Cursor<'a>,
-        _heap: &mut Cursor<'a>,
-    ) -> Result<Self> {
+    fn decode(_stack: &mut Cursor<'_>, _heap: &mut Cursor<'_>) -> Result<Self> {
         Ok(())
     }
     own_view!();
