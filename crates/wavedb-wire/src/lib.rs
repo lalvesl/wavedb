@@ -210,6 +210,19 @@ pub trait WaveWire: Sized {
     /// always safe, as a column of empty ends still decodes.
     const HEAP: bool = true;
 
+    /// Whether this type's stack is only the length of its heap (RFC 0086 §1):
+    /// a `String`, and a `Vec` or `ThinSlice` of a type without heap bytes. A
+    /// list of such a type keeps its ends and no stacks, and an element's
+    /// stack is rebuilt from its heap's length. It requires `HEAP`, a stack
+    /// of one `u32`, and [`LENGTH_UNIT`](WaveWire::LENGTH_UNIT). The derive
+    /// leaves it `false`.
+    const LENGTH_ONLY: bool = false;
+
+    /// For a [`LENGTH_ONLY`](WaveWire::LENGTH_ONLY) type, how many heap bytes
+    /// one unit of its stack counts: `1` for a string's bytes, the element
+    /// width for a `Vec` of fixed elements.
+    const LENGTH_UNIT: usize = 1;
+
     /// Number of heap bytes this value contributes (so a writer can reserve the
     /// whole buffer in one allocation).
     fn heap_size(&self) -> usize;
@@ -222,10 +235,7 @@ pub trait WaveWire: Sized {
 
     /// Reconstruct a value, reading `STACK_SIZE` bytes from `stack` and any
     /// payload from `heap`.
-    fn decode<'a>(
-        stack: &mut Cursor<'a>,
-        heap: &mut Cursor<'a>,
-    ) -> Result<Self>;
+    fn decode(stack: &mut Cursor<'_>, heap: &mut Cursor<'_>) -> Result<Self>;
 
     /// The borrowed twin (RFC 0076): what [`view`](WaveWire::view) builds
     /// over a value's bytes — `&'a str` for a `String`, `&'a [u8]` for a
@@ -241,7 +251,7 @@ pub trait WaveWire: Sized {
     /// payload in `heap` — the walk [`decode`](WaveWire::decode) makes,
     /// borrowing what it would copy. Every check `decode` makes happens here.
     fn view<'a>(
-        stack: &mut Cursor<'a>,
+        stack: &mut Cursor<'_>,
         heap: &mut Cursor<'a>,
     ) -> Result<Self::Ref<'a>>;
 
