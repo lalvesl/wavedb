@@ -12,7 +12,9 @@ use core::cmp::Ordering;
 use core::fmt;
 use core::marker::PhantomData;
 
-use crate::layout::{END, is_unit, le32, too_many_units};
+use crate::layout::{
+    END, Stack, is_unit, le32, length_only, stack_width, too_many_units,
+};
 use crate::{Cursor, Error, Result, WaveWire, Wire};
 
 /// The view of a `Vec<T>`: its region and its element count, the layout and
@@ -42,7 +44,7 @@ impl<'a, T: WaveWire> ListRef<'a, T> {
         for i in 0..walk {
             let (stack, heap) = list.parts(i).ok_or(Error::UnexpectedEof)?;
             let mut heap = Cursor::new(heap);
-            T::view(&mut Cursor::new(stack), &mut heap)?;
+            T::view(&mut Cursor::new(stack.bytes()), &mut heap)?;
             if heap.remaining() != 0 {
                 return Err(Error::UnexpectedEof);
             }
@@ -74,7 +76,8 @@ impl<'a, T: WaveWire> ListRef<'a, T> {
             len: count,
             _type: PhantomData,
         };
-        let stacks = count.checked_mul(T::STACK_SIZE);
+        let width = stack_width::<T>();
+        let stacks = count.checked_mul(width);
         if !T::HEAP {
             return if stacks == Some(region.len()) {
                 Ok(list)
@@ -82,7 +85,7 @@ impl<'a, T: WaveWire> ListRef<'a, T> {
                 Err(Error::UnexpectedEof)
             };
         }
-        let columns = count.checked_mul(T::STACK_SIZE + END);
+        let columns = count.checked_mul(width + END);
         let (Some(stacks), Some(columns)) = (stacks, columns) else {
             return Err(Error::UnexpectedEof);
         };
@@ -109,14 +112,14 @@ impl<'a, T: WaveWire> ListRef<'a, T> {
     }
 
     /// Element `i`'s stack and heap, as bytes.
-    pub(crate) fn parts(&self, i: usize) -> Option<(&'a [u8], &'a [u8])> {
+    pub(crate) fn parts(&self, i: usize) -> Option<(Stack<'a>, &'a [u8])> {
         if i >= self.len {
             return None;
         }
-        let width = T::STACK_SIZE;
-        let stack = self.region.get(i * width..(i + 1) * width)?;
+        let width = stack_width::<T>();
         if !T::HEAP {
-            return Some((stack, &[]));
+            let stack = self.region.get(i * width..(i + 1) * width)?;
+            return Some((Stack::Region(stack), &[]));
         }
         let end = |j: usize| {
             let at = self.len * width + j * END;
@@ -125,7 +128,17 @@ impl<'a, T: WaveWire> ListRef<'a, T> {
         let start = if i == 0 { 0 } else { end(i - 1)? };
         let heaps = self.len * (width + END);
         let heap = self.region.get(heaps + start..heaps + end(i)?)?;
-        Some((stack, heap))
+        if length_only::<T>() {
+            // The stack is the heap's length, in the unit it counts.
+            let units = heap.len().checked_div(T::LENGTH_UNIT)?;
+            if units * T::LENGTH_UNIT != heap.len() {
+                return None;
+            }
+            let units = u32::try_from(units).ok()?;
+            return Some((Stack::Length(units.to_le_bytes()), heap));
+        }
+        let stack = self.region.get(i * width..(i + 1) * width)?;
+        Some((Stack::Region(stack), heap))
     }
 
     /// How many elements the list holds.
@@ -151,7 +164,7 @@ impl<'a, T: WaveWire> ListRef<'a, T> {
     #[must_use]
     pub fn get(&self, i: usize) -> Option<T::Ref<'a>> {
         let (stack, heap) = self.parts(i)?;
-        T::view(&mut Cursor::new(stack), &mut Cursor::new(heap)).ok()
+        T::view(&mut Cursor::new(stack.bytes()), &mut Cursor::new(heap)).ok()
     }
 
     /// The elements in order, each step O(1).
@@ -192,8 +205,8 @@ impl<'a, T: WaveWire> ListRef<'a, T> {
     #[must_use]
     pub fn wire(&self, i: usize) -> Option<Wire<T>> {
         let (stack, heap) = self.parts(i)?;
-        let mut bytes = Vec::with_capacity(stack.len() + heap.len());
-        bytes.extend_from_slice(stack);
+        let mut bytes = Vec::with_capacity(T::STACK_SIZE + heap.len());
+        bytes.extend_from_slice(stack.bytes());
         bytes.extend_from_slice(heap);
         Some(Wire::new(bytes.into_boxed_slice(), 0))
     }

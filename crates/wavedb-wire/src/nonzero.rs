@@ -18,16 +18,16 @@ macro_rules! wire_nonzero {
                 stack.extend_from_slice(&self.get().to_le_bytes());
             }
             fn encode_heap(&self, _heap: &mut Vec<u8>) {}
-            fn decode<'a>(
-                stack: &mut Cursor<'a>,
-                heap: &mut Cursor<'a>,
+            fn decode(
+                stack: &mut Cursor<'_>,
+                heap: &mut Cursor<'_>,
             ) -> Result<Self> {
                 let number = <$int as WaveWire>::decode(stack, heap)?;
                 Self::new(number).ok_or(Error::Zero)
             }
-            fn view<'a>(
-                stack: &mut Cursor<'a>,
-                heap: &mut Cursor<'a>,
+            fn view(
+                stack: &mut Cursor<'_>,
+                heap: &mut Cursor<'_>,
             ) -> Result<Self> {
                 Self::decode(stack, heap)
             }

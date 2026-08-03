@@ -32,10 +32,7 @@ impl<T: WaveWire> WaveWire for Option<T> {
             v.encode_heap(heap);
         }
     }
-    fn decode<'a>(
-        stack: &mut Cursor<'a>,
-        heap: &mut Cursor<'a>,
-    ) -> Result<Self> {
+    fn decode(stack: &mut Cursor<'_>, heap: &mut Cursor<'_>) -> Result<Self> {
         if !flag(stack)? {
             return Ok(None);
         }
@@ -43,7 +40,7 @@ impl<T: WaveWire> WaveWire for Option<T> {
         Ok(Some(T::decode(&mut inner, heap)?))
     }
     fn view<'a>(
-        stack: &mut Cursor<'a>,
+        stack: &mut Cursor<'_>,
         heap: &mut Cursor<'a>,
     ) -> Result<Option<T::Ref<'a>>> {
         if !flag(stack)? {

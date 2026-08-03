@@ -16,7 +16,8 @@ use core::fmt;
 use core::ops::{Bound, RangeBounds};
 use std::collections::BTreeMap;
 
-use crate::{Cursor, Error, ListRef, Result, WaveWire, Wire, layout};
+use crate::layout::{self as layout, Stack};
+use crate::{Cursor, Error, ListRef, Result, WaveWire, Wire};
 
 type Pair<K, V> = (K, V);
 
@@ -48,6 +49,7 @@ where
             self.iter(),
             self.len(),
             <Pair<K, V>>::HEAP,
+            true,
             |(k, v), out| {
                 k.encode_stack(out);
                 v.encode_stack(out);
@@ -59,10 +61,7 @@ where
             heap,
         );
     }
-    fn decode<'a>(
-        stack: &mut Cursor<'a>,
-        heap: &mut Cursor<'a>,
-    ) -> Result<Self> {
+    fn decode(stack: &mut Cursor<'_>, heap: &mut Cursor<'_>) -> Result<Self> {
         let count = stack.u32()? as usize;
         let len = layout::region_len::<Pair<K, V>>(count, heap.rest())?;
         let pairs = <Pair<K, V>>::decode_slice(count, heap.take(len)?)?;
@@ -72,7 +71,7 @@ where
         Ok(pairs.into_iter().collect())
     }
     fn view<'a>(
-        stack: &mut Cursor<'a>,
+        stack: &mut Cursor<'_>,
         heap: &mut Cursor<'a>,
     ) -> Result<MapRef<'a, K, V>> {
         let count = stack.u32()? as usize;
@@ -130,7 +129,9 @@ impl<'a, K: WaveWire, V: WaveWire> MapRef<'a, K, V> {
         &self,
         i: usize,
     ) -> Option<(K::Ref<'a>, &'a [u8], Cursor<'a>)> {
-        let (stack, heap) = self.list.parts(i)?;
+        let (Stack::Region(stack), heap) = self.list.parts(i)? else {
+            return None;
+        };
         let (key, value) = stack.split_at_checked(K::STACK_SIZE)?;
         let mut heap = Cursor::new(heap);
         let key = K::view(&mut Cursor::new(key), &mut heap).ok()?;
