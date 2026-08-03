@@ -9,6 +9,11 @@ struct Row {
     name: String,
 }
 
+/// A string in a struct: not length-only (a derived type never is), so a
+/// list of it keeps its stacks beside its ends.
+#[derive(WaveWire, PartialEq, Eq, Debug)]
+struct Text(String);
+
 const fn le32(n: u32) -> [u8; 4] {
     n.to_le_bytes()
 }
@@ -19,9 +24,9 @@ fn concat(parts: &[&[u8]]) -> Vec<u8> {
 
 // ---- corruption --------------------------------------------------------------
 
-/// `["a", "bc"]` as a `Vec<String>`: count, stacks (lengths), ends, heaps.
+/// `["a", "bc"]` as a `Vec<Text>`: count, stacks (lengths), ends, heaps.
 fn strings() -> Vec<u8> {
-    let bytes = to_wire(&vec!["a".to_string(), "bc".to_string()]);
+    let bytes = to_wire(&vec![Text("a".into()), Text("bc".into())]);
     assert_eq!(
         bytes,
         concat(&[&le32(2), &le32(1), &le32(2), &le32(1), &le32(3), b"abc"])
@@ -39,11 +44,11 @@ fn an_end_past_the_region_is_eof() {
     // The first end names 5 bytes of heaps, there are 3.
     let region = strings_with_ends(5, 3, b"abc");
     assert_eq!(
-        ListRef::<String>::view(2, &region).map(|_| ()),
+        ListRef::<Text>::view(2, &region).map(|_| ()),
         Err(Error::UnexpectedEof)
     );
     assert_eq!(
-        wavedb_wire::from_wire::<Vec<String>>(&concat(&[&le32(2), &region])),
+        wavedb_wire::from_wire::<Vec<Text>>(&concat(&[&le32(2), &region])),
         Err(Error::UnexpectedEof)
     );
 }
@@ -54,7 +59,7 @@ fn ends_that_decrease_are_eof() {
     // its end, but the second below the first.
     let region = concat(&[&[0; 12], &le32(2), &le32(1), &le32(3), b"abc"]);
     assert_eq!(
-        ListRef::<String>::view(3, &region).map(|_| ()),
+        ListRef::<Text>::view(3, &region).map(|_| ()),
         Err(Error::UnexpectedEof)
     );
 }
@@ -64,7 +69,7 @@ fn a_heap_the_last_end_does_not_reach_is_eof() {
     // Ends say 3, the heaps are 4: a byte belongs to no element.
     let region = strings_with_ends(1, 3, b"abcd");
     assert_eq!(
-        ListRef::<String>::view(2, &region).map(|_| ()),
+        ListRef::<Text>::view(2, &region).map(|_| ()),
         Err(Error::UnexpectedEof)
     );
 }
@@ -74,11 +79,11 @@ fn an_element_that_does_not_use_up_its_heap_is_eof() {
     // "a" has length 1 in its stack, and its heap is two bytes.
     let region = strings_with_ends(2, 3, b"abc");
     assert_eq!(
-        ListRef::<String>::view(2, &region).map(|_| ()),
+        ListRef::<Text>::view(2, &region).map(|_| ()),
         Err(Error::UnexpectedEof)
     );
     assert_eq!(
-        from_wire::<Vec<String>>(&concat(&[&le32(2), &region])),
+        from_wire::<Vec<Text>>(&concat(&[&le32(2), &region])),
         Err(Error::UnexpectedEof)
     );
 }
@@ -90,7 +95,7 @@ fn an_element_that_needs_more_than_its_heap_is_eof() {
     let mut region = strings_with_ends(2, 3, b"abc");
     region[..4].copy_from_slice(&le32(2));
     assert_eq!(
-        from_wire::<Vec<String>>(&concat(&[&le32(2), &region])),
+        from_wire::<Vec<Text>>(&concat(&[&le32(2), &region])),
         Err(Error::UnexpectedEof)
     );
 }
@@ -99,7 +104,7 @@ fn an_element_that_needs_more_than_its_heap_is_eof() {
 fn a_region_that_holds_no_room_for_its_count_is_eof() {
     // Count 1000, a few bytes.
     assert_eq!(
-        from_wire::<Vec<String>>(&le32(1000)),
+        from_wire::<Vec<Text>>(&le32(1000)),
         Err(Error::UnexpectedEof)
     );
     assert_eq!(
@@ -112,14 +117,14 @@ fn a_region_that_holds_no_room_for_its_count_is_eof() {
     );
     // Whole stacks but no ends.
     assert_eq!(
-        from_wire::<Vec<String>>(&concat(&[&le32(2), &[0; 8]])),
+        from_wire::<Vec<Text>>(&concat(&[&le32(2), &[0; 8]])),
         Err(Error::UnexpectedEof)
     );
     // A cut-off buffer.
     let bytes = strings();
     for cut in 4..bytes.len() {
         assert_eq!(
-            from_wire::<Vec<String>>(&bytes[..cut]),
+            from_wire::<Vec<Text>>(&bytes[..cut]),
             Err(Error::UnexpectedEof),
             "cut at {cut}"
         );
@@ -131,11 +136,8 @@ fn a_bad_element_deep_in_a_list_keeps_its_own_fault() {
     let mut bytes = strings();
     let last = bytes.len() - 1;
     bytes[last] = 0xFF;
-    assert_eq!(from_wire::<Vec<String>>(&bytes), Err(Error::Utf8));
-    assert_eq!(
-        view_wire::<Vec<String>>(&bytes).map(|_| ()),
-        Err(Error::Utf8)
-    );
+    assert_eq!(from_wire::<Vec<Text>>(&bytes), Err(Error::Utf8));
+    assert_eq!(view_wire::<Vec<Text>>(&bytes).map(|_| ()), Err(Error::Utf8));
     // A bad bool in a list of fixed elements.
     assert_eq!(
         from_wire::<Vec<bool>>(&concat(&[&le32(2), &[1, 5]])),

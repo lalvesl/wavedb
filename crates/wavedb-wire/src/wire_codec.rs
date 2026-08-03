@@ -12,6 +12,8 @@ use crate::{Cursor, ListRef, Result, WaveWire, Wire};
 impl<T: WaveWire> WaveWire for Wire<T> {
     const STACK_SIZE: usize = T::STACK_SIZE;
     const HEAP: bool = T::HEAP;
+    const LENGTH_ONLY: bool = T::LENGTH_ONLY;
+    const LENGTH_UNIT: usize = T::LENGTH_UNIT;
     type Ref<'a> = T::Ref<'a>;
     type SliceRef<'a> = ListRef<'a, Self>;
 
@@ -33,17 +35,14 @@ impl<T: WaveWire> WaveWire for Wire<T> {
         heap.extend_from_slice(self.body().get(T::STACK_SIZE..).unwrap_or(&[]));
     }
 
-    fn decode<'a>(
-        stack: &mut Cursor<'a>,
-        heap: &mut Cursor<'a>,
-    ) -> Result<Self> {
+    fn decode(stack: &mut Cursor<'_>, heap: &mut Cursor<'_>) -> Result<Self> {
         let (stack_at, heap_at) = (stack.clone(), heap.clone());
         T::view(stack, heap)?;
         Ok(Self::new(own::<T>(stack_at, heap_at, heap.pos())?, 0))
     }
 
     fn view<'a>(
-        stack: &mut Cursor<'a>,
+        stack: &mut Cursor<'_>,
         heap: &mut Cursor<'a>,
     ) -> Result<T::Ref<'a>> {
         T::view(stack, heap)

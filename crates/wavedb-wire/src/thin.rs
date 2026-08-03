@@ -9,6 +9,9 @@ use crate::{Cursor, ListRef, Result, WaveWire};
 
 impl<T: WaveWire> WaveWire for ThinSlice<T> {
     const STACK_SIZE: usize = size_of::<u32>(); // element count
+    const LENGTH_ONLY: bool = !T::HEAP && T::STACK_SIZE > 0;
+    const LENGTH_UNIT: usize =
+        if T::STACK_SIZE > 0 { T::STACK_SIZE } else { 1 };
     type Ref<'a> = T::SliceRef<'a>;
     type SliceRef<'a> = ListRef<'a, Self>;
     fn heap_size(&self) -> usize {
@@ -20,16 +23,13 @@ impl<T: WaveWire> WaveWire for ThinSlice<T> {
     fn encode_heap(&self, heap: &mut Vec<u8>) {
         T::encode_slice(self, heap);
     }
-    fn decode<'a>(
-        stack: &mut Cursor<'a>,
-        heap: &mut Cursor<'a>,
-    ) -> Result<Self> {
+    fn decode(stack: &mut Cursor<'_>, heap: &mut Cursor<'_>) -> Result<Self> {
         let count = stack.u32()? as usize;
         let len = crate::layout::region_len::<T>(count, heap.rest())?;
         T::decode_slice(count, heap.take(len)?).map(Self::from_vec)
     }
     fn view<'a>(
-        stack: &mut Cursor<'a>,
+        stack: &mut Cursor<'_>,
         heap: &mut Cursor<'a>,
     ) -> Result<T::SliceRef<'a>> {
         let count = stack.u32()? as usize;
