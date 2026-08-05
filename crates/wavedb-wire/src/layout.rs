@@ -80,12 +80,20 @@ pub fn region_len<T: WaveWire>(count: usize, from: &[u8]) -> Result<usize> {
 
 /// Bytes a slice takes in a heap: see [`WaveWire::slice_heap_size`].
 pub fn heap_size<T: WaveWire>(items: &[T]) -> usize {
-    let stacks = items.len() * stack_width::<T>();
+    heap_size_of(items.iter(), items.len())
+}
+
+/// [`heap_size`] over `count` items an iterator yields (a map's keys, say).
+pub fn heap_size_of<'a, T: WaveWire + 'a>(
+    items: impl Iterator<Item = &'a T>,
+    count: usize,
+) -> usize {
+    let stacks = count * stack_width::<T>();
     if !T::HEAP {
         return stacks;
     }
-    let heaps: usize = items.iter().map(WaveWire::heap_size).sum();
-    stacks + items.len() * END + heaps
+    let heaps: usize = items.map(WaveWire::heap_size).sum();
+    stacks + count * END + heaps
 }
 
 /// Append a list's region: every element's stack (`has_stacks`; a length-only

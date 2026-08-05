@@ -1,10 +1,13 @@
 //! [`WaveWire`] for `BTreeMap<K, V>` and its view [`MapRef`] (RFC 0086 §5).
 //!
-//! A map is a list of `(K, V)` in key order, laid out as any list is (a
-//! tuple's stack is `K`'s then `V`'s, its heap `K`'s then `V`'s): the count
-//! in the slot, then the region. Its keys are strictly ascending, which a
-//! view and a decode both check — out of order or repeated is
-//! [`Error::Unordered`] — so a key is found by binary search, each probe O(1).
+//! A map is two columns, not a list of pairs: its slot is the entry count,
+//! and its heap is the keys' list region, in key order, then the values'
+//! list region, each laid out as any list is for its type (a fixed key at a
+//! fixed stride, a string or byte-string key or value as ends and bytes).
+//! Its keys are strictly ascending, which a view and a decode both check —
+//! out of order or repeated is [`Error::Unordered`] — so a key is found by
+//! binary search over the keys' column, each probe O(1), and its value is at
+//! the same index of the values' column.
 //!
 //! The view check compares the keys' views (`K::Ref`) with `Ord`, as `&str`,
 //! `&[u8]`, the numbers and arrays of them are, so it allocates nothing; a
@@ -16,10 +19,8 @@ use core::fmt;
 use core::ops::{Bound, RangeBounds};
 use std::collections::BTreeMap;
 
-use crate::layout::{self as layout, Stack};
+use crate::layout;
 use crate::{Cursor, Error, ListRef, Result, WaveWire, Wire};
-
-type Pair<K, V> = (K, V);
 
 impl<K, V> WaveWire for BTreeMap<K, V>
 where
@@ -31,64 +32,62 @@ where
     type Ref<'a> = MapRef<'a, K, V>;
     type SliceRef<'a> = ListRef<'a, Self>;
     fn heap_size(&self) -> usize {
-        let stacks = self.len() * <Pair<K, V>>::STACK_SIZE;
-        if !<Pair<K, V>>::HEAP {
-            return stacks;
-        }
-        let heaps: usize = self
-            .iter()
-            .map(|(k, v)| k.heap_size() + v.heap_size())
-            .sum();
-        stacks + self.len() * size_of::<u32>() + heaps
+        layout::heap_size_of(self.keys(), self.len())
+            + layout::heap_size_of(self.values(), self.len())
     }
     fn encode_stack(&self, stack: &mut Vec<u8>) {
         stack.extend_from_slice(&(self.len() as u32).to_le_bytes());
     }
     fn encode_heap(&self, heap: &mut Vec<u8>) {
         layout::encode(
-            self.iter(),
+            self.keys(),
             self.len(),
-            <Pair<K, V>>::HEAP,
-            true,
-            |(k, v), out| {
-                k.encode_stack(out);
-                v.encode_stack(out);
-            },
-            |(k, v), out| {
-                k.encode_heap(out);
-                v.encode_heap(out);
-            },
+            K::HEAP,
+            !layout::length_only::<K>(),
+            K::encode_stack,
+            K::encode_heap,
+            heap,
+        );
+        layout::encode(
+            self.values(),
+            self.len(),
+            V::HEAP,
+            !layout::length_only::<V>(),
+            V::encode_stack,
+            V::encode_heap,
             heap,
         );
     }
     fn decode(stack: &mut Cursor<'_>, heap: &mut Cursor<'_>) -> Result<Self> {
         let count = stack.u32()? as usize;
-        let len = layout::region_len::<Pair<K, V>>(count, heap.rest())?;
-        let pairs = <Pair<K, V>>::decode_slice(count, heap.take(len)?)?;
-        if pairs.windows(2).any(|w| w[0].0 >= w[1].0) {
+        let keys_len = layout::region_len::<K>(count, heap.rest())?;
+        let keys = K::decode_slice(count, heap.take(keys_len)?)?;
+        let values_len = layout::region_len::<V>(count, heap.rest())?;
+        let values = V::decode_slice(count, heap.take(values_len)?)?;
+        if keys.windows(2).any(|w| w[0] >= w[1]) {
             return Err(Error::Unordered);
         }
-        Ok(pairs.into_iter().collect())
+        Ok(keys.into_iter().zip(values).collect())
     }
     fn view<'a>(
         stack: &mut Cursor<'_>,
         heap: &mut Cursor<'a>,
     ) -> Result<MapRef<'a, K, V>> {
         let count = stack.u32()? as usize;
-        let len = layout::region_len::<Pair<K, V>>(count, heap.rest())?;
-        let list = ListRef::view(count, heap.take(len)?)?;
-        let map = MapRef { list };
+        let keys_len = layout::region_len::<K>(count, heap.rest())?;
+        let keys = ListRef::<K>::view(count, heap.take(keys_len)?)?;
+        let values_len = layout::region_len::<V>(count, heap.rest())?;
+        let values = ListRef::<V>::view(count, heap.take(values_len)?)?;
         // Strictly ascending, the views compared as they are: no key is
         // decoded or allocated.
         let mut before: Option<K::Ref<'a>> = None;
-        for i in 0..count {
-            let key = map.key(i).ok_or(Error::UnexpectedEof)?;
+        for key in &keys {
             if before.is_some_and(|b| b >= key) {
                 return Err(Error::Unordered);
             }
             before = Some(key);
         }
-        Ok(map)
+        Ok(MapRef { keys, values })
     }
     fn from_ref(r: MapRef<'_, K, V>) -> Self {
         r.iter()
@@ -103,69 +102,49 @@ where
     }
 }
 
-/// The view of a `BTreeMap<K, V>`: its entries as a list, the keys checked
-/// strictly ascending.
+/// The view of a `BTreeMap<K, V>`: its keys' column and its values' column,
+/// the keys checked strictly ascending.
 pub struct MapRef<'a, K, V> {
-    list: ListRef<'a, Pair<K, V>>,
+    keys: ListRef<'a, K>,
+    values: ListRef<'a, V>,
 }
 
 impl<'a, K: WaveWire, V: WaveWire> MapRef<'a, K, V> {
     /// How many entries the map holds.
     #[must_use]
     pub const fn len(&self) -> usize {
-        self.list.len()
+        self.keys.len()
     }
 
     /// Whether the map holds none.
     #[must_use]
     pub const fn is_empty(&self) -> bool {
-        self.list.is_empty()
-    }
-
-    /// Entry `i`'s key stack, its value stack, and a cursor on its heap,
-    /// the key's view already taken off the front — what is left is the
-    /// value's.
-    fn entry_parts(
-        &self,
-        i: usize,
-    ) -> Option<(K::Ref<'a>, &'a [u8], Cursor<'a>)> {
-        let (Stack::Region(stack), heap) = self.list.parts(i)? else {
-            return None;
-        };
-        let (key, value) = stack.split_at_checked(K::STACK_SIZE)?;
-        let mut heap = Cursor::new(heap);
-        let key = K::view(&mut Cursor::new(key), &mut heap).ok()?;
-        Some((key, value, heap))
+        self.keys.is_empty()
     }
 
     /// Entry `i`'s key alone, O(1).
     #[must_use]
     pub fn key(&self, i: usize) -> Option<K::Ref<'a>> {
-        self.entry_parts(i).map(|(key, ..)| key)
+        self.keys.get(i)
     }
 
     /// Entry `i`'s value alone, O(1).
     #[must_use]
     pub fn value(&self, i: usize) -> Option<V::Ref<'a>> {
-        let (_, stack, mut heap) = self.entry_parts(i)?;
-        V::view(&mut Cursor::new(stack), &mut heap).ok()
+        self.values.get(i)
     }
 
     /// Entry `i`, O(1).
     #[must_use]
     pub fn entry(&self, i: usize) -> Option<(K::Ref<'a>, V::Ref<'a>)> {
-        self.list.get(i)
+        Some((self.keys.get(i)?, self.values.get(i)?))
     }
 
     /// Entry `i`'s value alone, as a buffer of its own: its stack then its
     /// heap, one allocation — what `to_wire(&value)` gives.
     #[must_use]
     pub fn wire(&self, i: usize) -> Option<Wire<V>> {
-        let (_, stack, heap) = self.entry_parts(i)?;
-        let mut bytes = Vec::with_capacity(stack.len() + heap.remaining());
-        bytes.extend_from_slice(stack);
-        bytes.extend_from_slice(heap.rest());
-        Some(Wire::new(bytes.into_boxed_slice(), 0))
+        self.values.wire(i)
     }
 
     /// Search the keys, which `probe` orders against the target as a
