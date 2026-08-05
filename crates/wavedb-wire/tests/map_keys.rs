@@ -31,14 +31,11 @@ impl WaveWire for Name {
     fn encode_heap(&self, heap: &mut Vec<u8>) {
         self.0.encode_heap(heap);
     }
-    fn decode<'a>(
-        stack: &mut Cursor<'a>,
-        heap: &mut Cursor<'a>,
-    ) -> Result<Self> {
+    fn decode(stack: &mut Cursor<'_>, heap: &mut Cursor<'_>) -> Result<Self> {
         String::decode(stack, heap).map(Self)
     }
     fn view<'a>(
-        stack: &mut Cursor<'a>,
+        stack: &mut Cursor<'_>,
         heap: &mut Cursor<'a>,
     ) -> Result<&'a str> {
         String::view(stack, heap)
