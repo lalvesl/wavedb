@@ -4,6 +4,16 @@ use std::collections::BTreeMap;
 
 use wavedb_wire::{Error, MapRef, WaveWire, from_wire, to_wire, view_wire};
 
+/// A map's bytes built by hand from entries in the order given (sorted or
+/// not): the count, the keys' list region, then the values'.
+fn columns<K: WaveWire + Clone, V: WaveWire + Clone>(
+    pairs: &[(K, V)],
+) -> Vec<u8> {
+    let keys: Vec<K> = pairs.iter().map(|(k, _)| k.clone()).collect();
+    let values: Vec<V> = pairs.iter().map(|(_, v)| v.clone()).collect();
+    [to_wire(&keys), to_wire(&values)[4..].to_vec()].concat()
+}
+
 const fn le32(n: u32) -> [u8; 4] {
     n.to_le_bytes()
 }
@@ -39,13 +49,29 @@ fn a_map_has_heap_bytes_whatever_it_holds() {
 }
 
 #[test]
-fn a_map_is_a_list_of_pairs_in_key_order() {
+fn a_map_is_its_keys_then_its_values() {
     let m = map();
-    let pairs: Vec<(u64, String)> = m.clone().into_iter().collect();
     let bytes = to_wire(&m);
-    assert_eq!(bytes, to_wire(&pairs), "the layout of a list of pairs");
+    assert_eq!(
+        bytes,
+        [
+            &le32(4)[..], // the count
+            // the keys: a fixed stride
+            &10u64.to_le_bytes(),
+            &20u64.to_le_bytes(),
+            &30u64.to_le_bytes(),
+            &40u64.to_le_bytes(),
+            // the values: strings, their ends then their bytes
+            &le32(3),
+            &le32(3),
+            &le32(9),
+            &le32(14),
+            b"tenthirtyforty",
+        ]
+        .concat()
+    );
     assert_eq!(from_wire::<BTreeMap<u64, String>>(&bytes), Ok(m.clone()));
-    assert_eq!(m.heap_size(), pairs.heap_size());
+    assert_eq!(m.heap_size(), bytes.len() - 4);
 }
 
 #[test]
@@ -130,7 +156,7 @@ fn keys_out_of_order_or_repeated_are_unordered() {
             (2, "b".to_string()),
         ],
     ] {
-        let bytes = to_wire(&pairs);
+        let bytes = columns(&pairs);
         assert_eq!(
             from_wire::<BTreeMap<u64, String>>(&bytes),
             Err(Error::Unordered)

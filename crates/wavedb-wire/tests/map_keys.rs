@@ -52,6 +52,16 @@ impl WaveWire for Name {
     }
 }
 
+/// A map's bytes built by hand from entries in the order given (sorted or
+/// not): the count, the keys' list region, then the values'.
+fn columns<K: WaveWire + Clone, V: WaveWire + Clone>(
+    pairs: &[(K, V)],
+) -> Vec<u8> {
+    let keys: Vec<K> = pairs.iter().map(|(k, _)| k.clone()).collect();
+    let values: Vec<V> = pairs.iter().map(|(_, v)| v.clone()).collect();
+    [to_wire(&keys), to_wire(&values)[4..].to_vec()].concat()
+}
+
 fn owned() -> usize {
     OWNED.with(Cell::get)
 }
@@ -77,7 +87,7 @@ fn keys_out_of_order_are_found_on_the_views_alone() {
     let pairs = vec![(Name("b".into()), 1u64), (Name("a".into()), 2)];
     let before = owned();
     assert_eq!(
-        view_wire::<BTreeMap<Name, u64>>(&to_wire(&pairs)).map(|_| ()),
+        view_wire::<BTreeMap<Name, u64>>(&columns(&pairs)).map(|_| ()),
         Err(Error::Unordered)
     );
     assert_eq!(owned(), before);
@@ -162,7 +172,7 @@ fn byte_keys_are_viewed_found_and_checked() {
     assert_eq!(view.get(&[1u8][..]), None);
     let out_of_order = vec![(vec![2u8], 1u32), (vec![1u8], 2)];
     assert_eq!(
-        view_wire::<BTreeMap<Vec<u8>, u32>>(&to_wire(&out_of_order))
+        view_wire::<BTreeMap<Vec<u8>, u32>>(&columns(&out_of_order))
             .map(|_| ()),
         Err(Error::Unordered)
     );
