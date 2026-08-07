@@ -67,13 +67,19 @@ let owned: Person = p.into();       // back to owned, for a write
 - A list of zero-byte elements (`Vec<()>`) counts at most 65 536, past which a
   view or a decode is `Error::UnexpectedEof`: its count is the only thing a
   forged frame could inflate.
-- `BTreeMap<K, V>` is a list of `(K, V)` in key order; its view `MapRef` finds a
+- `BTreeMap<K, V>` is two columns, its keys' list region then its values' (a
+  fixed key at a fixed stride, a byte-string key or value as ends and bytes);
+  its view `MapRef` finds a
   key by binary search (`get`, `get_by`), reads a `range`, and takes a value
   out as a `Wire<V>`. Keys out of order or repeated are `Error::Unordered`.
 - A twin is `Copy`. `From<NameRef> for Name` (`.into()`) gives the owned
   value back, and `TryFrom<Wire<Name>> for Name` (`.try_into()?`) the
   owner's. A field alone comes back with std's own `to_owned()` /
   `to_vec()`.
+- A list of length-only elements (`String`, `Vec<u8>`, `Vec<u32>`: a stack
+  that is only the heap's length, `LENGTH_ONLY`) is its ends and its bytes,
+  with no stack per element; an element's view rebuilds its stack from its
+  heap's length.
 - A hand-written impl provides `Ref`, `SliceRef`, `view`, `from_ref`,
   `view_slice` and `from_slice_ref`, and sets `HEAP` to `false` when it has no
   heap bytes (a list of it is then at a fixed stride; the default, `true`, is

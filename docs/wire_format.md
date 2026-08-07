@@ -44,6 +44,13 @@ cannot ask the bytes which layout they are. The trait's default is `true`
 (always safe: a column of empty heaps still decodes); a hand impl of a type
 with no heap bytes sets it `false` (`own_view!()` does).
 
+A second constant, `LENGTH_ONLY`, names the types whose stack is only the
+length of their heap: `String`, and a `Vec<T>` or `ThinSlice<T>` of a `T`
+without heap bytes (and with a stack: a `Vec<()>`'s count is not its length).
+Its companion `LENGTH_UNIT` says how many heap bytes one unit of that stack
+counts: 1 for a string, `T::STACK_SIZE` for a list. A derive leaves both at
+their defaults (`false`, 1). A list of such elements has no stacks (below).
+
 ## Lists
 
 A `Vec<T>` (and `ThinSlice<T>`) keeps its elements' **stacks side by side**:
@@ -51,11 +58,12 @@ A `Vec<T>` (and `ThinSlice<T>`) keeps its elements' **stacks side by side**:
 ```
 T without heap bytes:  [stack₀ stack₁ … stackₙ₋₁]
 T with heap bytes:     [stack₀ stack₁ … stackₙ₋₁][end₀ end₁ … endₙ₋₁: u32 LE][heap₀ heap₁ … heapₙ₋₁]
+T length-only:         [end₀ end₁ … endₙ₋₁: u32 LE][heap₀ heap₁ … heapₙ₋₁]
 ```
 
 - **The list's slot** in its parent's stack is the element count `n`. The
-  region's byte length follows in O(1): `n × STACK_SIZE`, plus `4n + endₙ₋₁`
-  when `T::HEAP`. A parent walking its heap takes that many bytes.
+  region's byte length follows in O(1): `n × STACK_SIZE` (no stacks when `T`
+  is length-only), plus `4n + endₙ₋₁` when `T::HEAP`. A parent walking its heap takes that many bytes.
 - **The ends** are cumulative and relative to the start of the heaps: heap `i`
   is `end(i−1) .. end(i)` (the first from 0). They never decrease and the last
   is the length of the heaps. Every length, count and end in an element is
@@ -75,6 +83,15 @@ T with heap bytes:     [stack₀ stack₁ … stackₙ₋₁][end₀ end₁ … 
   unit struct) takes no region, so its count alone could make a walk of up to
   `u32::MAX` steps. A count past **65 536** is refused as `Error::UnexpectedEof`,
   by view and decode alike.
+- **A list of length-only elements** drops its stacks: a `String`, a `Vec<u8>`,
+  a `Vec<u32>` has a stack that is only its heap's length (bytes, or bytes
+  divided by the element width), which the ends already say. Such a list is
+  `[ends][bytes]` and costs what it cost before the RFC, with O(1) access. An
+  element's view rebuilds its stack from its heap's length (a length that
+  does not divide by the element width is `Error::UnexpectedEof`), and
+  `wire(i)` writes that stack before the heap, so it still equals
+  `to_wire(&element)`. A `Vec<Vec<String>>` is not length-only: its inner
+  list has ends of its own, so the outer keeps its counts as stacks.
 
 A list of 3 `Row { id: u64, name: String }` inside `Page { hash: u64, rows:
 Vec<Row> }` with `hash = 99`, rows `(10,"a")`, `(20,"bcd")`, `(30,"")`:
@@ -93,12 +110,23 @@ Vec<Row> }` with `hash = 99`, rows `(10,"a")`, `(20,"bcd")`, `(30,"")`:
 
 ### Maps
 
-`BTreeMap<K, V>` is a list of `(K, V)` in key order: the same count slot and
-region, a tuple's stack being `K`'s then `V`'s and its heap `K`'s then `V`'s.
-The keys are strictly ascending; a decode or a view that finds them out of
-order or repeated fails as `Error::Unordered`. Its view `MapRef` finds a key by
-binary search (each probe O(1)), reads a range of keys, and takes a value out as
-a `Wire<V>`.
+`BTreeMap<K, V>` is two columns, not a list of pairs: its slot is the entry
+count, and its heap is the keys' list region (in key order) then the values'
+list region, each laid out as above for its own type.
+
+```
+BTreeMap<K, V>:  [count]   heap: [keys: a list of K][values: a list of V]
+```
+
+A `BTreeMap<[u8; 16], Vec<u8>>` of `n` entries is the count, `16 × n` key
+bytes at a fixed stride, the values' `n` ends, and the values' bytes (a page
+body's columns); a `BTreeMap<Vec<u8>, Vec<u8>>` is the count, the key ends,
+the key bytes, the value ends, the value bytes. The keys are strictly
+ascending; a decode or a view that finds them out of order or repeated fails
+as `Error::Unordered`, a view comparing the keys' views (`K::Ref: Ord`) with
+no allocation. Its view `MapRef` finds a key by binary search over the keys'
+column (each probe O(1)), reads its value at the same index of the values'
+column, reads a range of keys, and takes a value out as a `Wire<V>`.
 
 ### `ThinSlice`
 
@@ -115,9 +143,9 @@ allocation at that size.
 | `char`                            | 4 (`u32` scalar)               | —                                                                     |
 | `NonZeroU8..NonZeroU128`          | width, LE (zero is `Error::Zero`) | —                                                                  |
 | `[T; N]`                          | `N * T::STACK_SIZE`            | elements' heap, in order                                              |
-| `String`                          | `u32` byte-length              | UTF-8 bytes                                                           |
-| `Vec<T>`, `ThinSlice<T>`          | `u32` element **count**        | the list region ([Lists](#lists)): stacks, then ends when `T::HEAP`, then heaps |
-| `BTreeMap<K, V>`                  | `u32` entry **count**          | a `Vec<(K, V)>`'s region, keys strictly ascending                     |
+| `String`                          | `u32` byte-length (rebuilt from the ends in a list) | UTF-8 bytes                                         |
+| `Vec<T>`, `ThinSlice<T>`          | `u32` element **count**        | the list region ([Lists](#lists)): stacks (none when `T` is length-only), then ends when `T::HEAP`, then heaps |
+| `BTreeMap<K, V>`                  | `u32` entry **count**          | the keys' list region, then the values', keys strictly ascending     |
 | `Option<T>`                       | `1` flag (`0` or `1`)          | `T`'s full encoding (`stack`+`heap`) when `Some`; nothing when `None` |
 | struct                            | sum of field stack sizes       | fields' heap, declaration order                                       |
 | enum, all variants field-less     | 1 (tag)                        | —                                                                     |
