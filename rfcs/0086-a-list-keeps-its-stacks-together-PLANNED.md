@@ -1,6 +1,6 @@
 # RFC 0086 — A list keeps its stacks together
 
-- **Status:** Planned (draft, opened 2026-11-24; open questions at the end)
+- **Status:** Planned (opened 2026-11-24). The wire is built (§1–§6, 2026-11-25); §7, the store on it, is not. Open questions at the end
 - **Builds on:** [RFC 0003] (the wire format), [RFC 0076] (views)
 - **Feeds:** [RFC 0085] (a pack's sections and its tracker, on this
   layout)
@@ -83,7 +83,7 @@ is only what its heap's length already says (bytes, or `len / STACK_SIZE`
 elements), and the ends say that length. Such a list is
 `[end₀ … endₙ₋₁][heap₀ … heapₙ₋₁]`, the page body's `key_ends` and `ends`
 made general; an element's view rebuilds its stack from its heap's
-length, and `wire(i)` writes that stack before `heapᵢ`.
+length, and `wire(i)` writes that stack before `heapᵢ`. A length-only type's stack is one `u32` (a string's bytes, a list's count). A list of units (`Vec<()>`, stack and heap both empty) is not length-only: its heap's length says nothing of its count.
 
 **Cost:** 4 bytes an element, for lists of heap-bearing elements that are
 not length-only, inline; nothing for a list of strings or byte strings,
@@ -173,6 +173,8 @@ unchanged elements copied as they are (§2).
   `stackᵢ` then `heapᵢ` copied in. It is a valid encoding of the element
   alone, whatever lists nest inside it.
 
+Since a length-only element's stack is rebuilt for the call, `decode` and `view` take the stack cursor with a lifetime of its own (`stack: &mut Cursor<'_>`); a view borrows only from the heap.
+
 A view is still checked once, when it is made, by the walk `decode`
 would make: each element's view over exactly its own heap. A heap that
 the element does not use up, ends that decrease, or an end past the
@@ -216,7 +218,15 @@ const LENGTH_ONLY: bool = false;
 ```
 
 It is `true` for `String`, and for a `Vec<T>` or `ThinSlice<T>` of a `T`
-without heap.
+without heap and with a stack (`Wire<T>` follows `T`). A third says what
+one unit of the stack counts, so an element's stack is its heap's length
+divided by it, and an end that does not divide is an error:
+
+```rust
+/// For a length-only type, how many heap bytes one unit of its stack
+/// counts: 1 for a string, `T::STACK_SIZE` for a list of `T`.
+const LENGTH_UNIT: usize = 1;
+```
 
 ### 4. An `Option` stays a flag and a heap
 
