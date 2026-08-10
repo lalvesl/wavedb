@@ -466,3 +466,28 @@ indicative, not a trend.
 
 Rows: every digest in the tables above (`row`), under
 `benches/results/rows/intel-r-core-tm-i5-8300h-cpu-2-30ghz-4c-2300mhz-500m-kingston-sa400s3-crypt4096-xfs-9485/`.
+
+## `2026-11-25T16-39Z` · intel-r-core-tm-i5-8300h-cpu-2-30ghz-4c-2300mhz-500m-kingston-sa400s3-crypt4096-xfs-a818 · `a5aeb8d`
+
+`micro`, `small` tier (200 000 records), caged, WaveDB only (`--only wavedb`). Code: the leaf word
+as the start key's first 64 bits (RFC 0082 §11), pipelines, no per-type compress, RFC 0086's
+wire (length-only lists, a map in two columns). Disk: the SATA lane (the host key changed from
+`-66e8` to `-a818`, so `cmp` ran across lanes; the disk is the same).
+
+| system | durability | insert/s | read_hot/s | read_cold/s | update/s | hot MB | compacted MB | row |
+|---|---|---:|---:|---:|---:|---:|---:|---|
+| wavedb/single | durable | 286.7 | 160 695 | 50 854 | 250.2 | 2 229 | 86.0 | d30a5063 |
+| wavedb/single | relaxed | 10 967.7 | 552 797 | 231 129 | 2 850.9 | 164 | 29.8 | 298b582c |
+| wavedb/multi | durable | 617.3 | 468 611 | 174 230 | 333.7 | 2 653 | 85.4 | 383e7d75 |
+| wavedb/multi | relaxed | 43 466.0 | 1 947 913 | 765 136 | 10 245.9 | 74 | 17.2 | 69d10f08 |
+| wavedb/object | durable | 252.9 | 159 615 | 49 882 | 101.2 | 2 392 | 85.3 | 040d5e84 |
+| wavedb/object | relaxed | 12 859.0 | 535 173 | 220 407 | 1 221.5 | 166 | 26.8 | b52999ec |
+
+Against `3a395f6` (RFC 0082 before §11), same disk: `read_cold` +11% (multi durable), +7% (single relaxed),
++5% (object relaxed), +3% elsewhere; `read_hot` within ±3% except single durable (0.90, one pass);
+`update` single durable 224 → 250 /s (+12%), multi relaxed +15%, object durable −11%; KiB written
+equal within 8%. Against `ee0fedc` (flat index): `read_cold` +15% (multi durable), +12% (multi relaxed),
+`update` multi durable +51%, single durable 41.8 → 250 /s; `read_cold` single relaxed −6%, object
+relaxed −5%; `read_hot` −2 to −7%. One pass per row: indicative, not a trend.
+
+Rows: `benches/results/rows/intel-r-core-tm-i5-8300h-cpu-2-30ghz-4c-2300mhz-500m-kingston-sa400s3-crypt4096-xfs-a818/`.
