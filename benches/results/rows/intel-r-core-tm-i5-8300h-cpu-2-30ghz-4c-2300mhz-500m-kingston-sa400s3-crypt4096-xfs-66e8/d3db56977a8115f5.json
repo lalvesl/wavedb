@@ -1,0 +1,239 @@
+
+{
+  "schema": "wavedb-bench/2",
+  "digest": "d3db56977a8115f5",
+  "timestamp": "2026-11-20T09-39Z",
+  "key": {
+    "system": "wavedb",
+    "system_version": "0.1.0",
+    "variant": "single",
+    "durability": "durable",
+    "workload": "micro",
+    "tier": "small",
+    "dataset_revision": 1,
+    "generator_seed": 42,
+    "consumers": 1,
+    "host_key": "intel-r-core-tm-i5-8300h-cpu-2-30ghz-4c-2300mhz-500m-kingston-sa400s3-crypt4096-xfs-66e8",
+    "cage_revision": 1,
+    "wavedb_git_sha": "a4fa4f2",
+    "seeded": false
+  },
+  "provenance": {
+    "dirty": false,
+    "caged": true,
+    "forced": false
+  },
+  "bracket": "embedded",
+  "compression": "zstd (per page)",
+  "retains_history": true,
+  "live_records": 200000,
+  "logical_bytes": 50800000,
+  "materialise_ms": 0,
+  "seed_path": "",
+  "settings": {
+    "mode": "PageStore (in-process, one thread)",
+    "consumers": "1",
+    "threads": "1 consumer (everything there)",
+    "barrier": "`_durable` writes: a settle and its fsync each (RFC 0072)",
+    "block_size": "4096"
+  },
+  "phases": [
+    {
+      "name": "insert",
+      "count": 200000,
+      "wall_ns": 1571476355820,
+      "total_ns": 1569228169611,
+      "p50_ns": 6968889,
+      "p95_ns": 11512070,
+      "p99_ns": 26300176,
+      "max_ns": 91022130,
+      "bytes_written": 1629708288,
+      "read_bytes": 32768,
+      "rchar": 2093164,
+      "ops_per_sec": 127.269
+    },
+    {
+      "name": "read_hot",
+      "count": 50000,
+      "wall_ns": 206303931,
+      "total_ns": 165111826,
+      "p50_ns": 961,
+      "p95_ns": 4478,
+      "p99_ns": 41251,
+      "max_ns": 628195,
+      "bytes_written": 0,
+      "read_bytes": 2183168,
+      "rchar": 6103166,
+      "ops_per_sec": 242360.869
+    },
+    {
+      "name": "read_cold",
+      "count": 50000,
+      "wall_ns": 1225280285,
+      "total_ns": 1154238137,
+      "p50_ns": 4691,
+      "p95_ns": 220522,
+      "p99_ns": 337338,
+      "max_ns": 5118611,
+      "bytes_written": 0,
+      "read_bytes": 26226688,
+      "rchar": 27418752,
+      "ops_per_sec": 40806.990
+    },
+    {
+      "name": "update",
+      "count": 50000,
+      "wall_ns": 2343098443918,
+      "total_ns": 2342589798656,
+      "p50_ns": 34897810,
+      "p95_ns": 114777209,
+      "p99_ns": 130419254,
+      "max_ns": 544161049,
+      "bytes_written": 637325312,
+      "read_bytes": 37793792,
+      "rchar": 152100994,
+      "ops_per_sec": 21.339
+    }
+  ],
+  "footprints": [
+    {
+      "point": "hot",
+      "apparent_bytes": 2267033657,
+      "allocated_bytes": 2267037696,
+      "log_bytes": 0,
+      "files": 2
+    },
+    {
+      "point": "settled",
+      "apparent_bytes": 2267033657,
+      "allocated_bytes": 2267037696,
+      "log_bytes": 0,
+      "files": 2
+    },
+    {
+      "point": "compacted",
+      "apparent_bytes": 164352057,
+      "allocated_bytes": 164356096,
+      "log_bytes": 0,
+      "files": 2
+    }
+  ],
+  "opens": [
+    {
+      "point": "written",
+      "cache": "cold",
+      "from": "disk",
+      "wall_ns": 392655661,
+      "read_bytes": 11218944,
+      "rchar": 11559101,
+      "read_calls": 24,
+      "gets": 0,
+      "puts": 0,
+      "lists": 0,
+      "deletes": 0
+    },
+    {
+      "point": "written",
+      "cache": "warm",
+      "from": "disk",
+      "wall_ns": 279522867,
+      "read_bytes": 0,
+      "rchar": 11559101,
+      "read_calls": 24,
+      "gets": 0,
+      "puts": 0,
+      "lists": 0,
+      "deletes": 0
+    },
+    {
+      "point": "compacted",
+      "cache": "cold",
+      "from": "disk",
+      "wall_ns": 1415541081,
+      "read_bytes": 163831808,
+      "rchar": 388796607,
+      "read_calls": 55815,
+      "gets": 0,
+      "puts": 0,
+      "lists": 0,
+      "deletes": 0
+    },
+    {
+      "point": "compacted",
+      "cache": "warm",
+      "from": "disk",
+      "wall_ns": 455040972,
+      "read_bytes": 0,
+      "rchar": 388796607,
+      "read_calls": 55815,
+      "gets": 0,
+      "puts": 0,
+      "lists": 0,
+      "deletes": 0
+    }
+  ],
+  "census": [
+    {
+      "slot": "230639205664c829",
+      "leaves": 34244,
+      "groups": 34266,
+      "pages": 34462,
+      "holes": 1,
+      "evicted": 0,
+      "runs": 30619,
+      "shared_runs": 2120,
+      "blocks": 30929,
+      "records": 250000,
+      "record_bytes": 80680945,
+      "index_bytes": 1610194
+    },
+    {
+      "slot": "a58d5b04e284db59",
+      "leaves": 6364,
+      "groups": 6364,
+      "pages": 3950,
+      "holes": 2415,
+      "evicted": 0,
+      "runs": 3900,
+      "shared_runs": 33,
+      "blocks": 3900,
+      "records": 200000,
+      "record_bytes": 7000000,
+      "index_bytes": 414574
+    },
+    {
+      "slot": "d3f6ee47a3419214",
+      "leaves": 1,
+      "groups": 1,
+      "pages": 1,
+      "holes": 0,
+      "evicted": 0,
+      "runs": 1,
+      "shared_runs": 0,
+      "blocks": 1,
+      "records": 1,
+      "record_bytes": 25,
+      "index_bytes": 67
+    },
+    {
+      "slot": "dcb8fc987e468bf8",
+      "leaves": 2563,
+      "groups": 2563,
+      "pages": 1388,
+      "holes": 1175,
+      "evicted": 0,
+      "runs": 1386,
+      "shared_runs": 2,
+      "blocks": 1386,
+      "records": 200000,
+      "record_bytes": 7200000,
+      "index_bytes": 179390
+    }
+  ],
+  "notes": [
+    "Every collection op is one apply batch. The durable row writes through the `_durable` operations, one fsync per batch; the relaxed row through the standard ones, one fsync per elapsed window (RFC 0072), the counterpart of the others' relaxed knobs.",
+    "Retains every superseded version; the other systems retain none. Read the update row beside the footprint, never alone.",
+    "Barrier count is not recorded: PageStore exposes no public IoCounts accessor and RFC 0060 forbids changing a shipped crate.",
+    "Measured on the RFC 0065 producer/consumer harness: `wall_ns` is the phase's wall clock, `total_ns` is the sum of the timed windows, and the percentiles are pooled across every consumer. Read counters are absent (phase 4)."
+  ]
+}
