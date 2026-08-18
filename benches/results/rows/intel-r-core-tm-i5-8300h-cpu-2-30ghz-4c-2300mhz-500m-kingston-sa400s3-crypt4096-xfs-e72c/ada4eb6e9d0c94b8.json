@@ -1,0 +1,253 @@
+
+{
+  "schema": "wavedb-bench/2",
+  "digest": "ada4eb6e9d0c94b8",
+  "timestamp": "2026-11-28T09-12Z",
+  "key": {
+    "system": "wavedb",
+    "system_version": "0.1.0",
+    "variant": "single",
+    "durability": "durable",
+    "workload": "micro",
+    "tier": "small",
+    "dataset_revision": 1,
+    "generator_seed": 42,
+    "consumers": 1,
+    "host_key": "intel-r-core-tm-i5-8300h-cpu-2-30ghz-4c-2300mhz-500m-kingston-sa400s3-crypt4096-xfs-e72c",
+    "cage_revision": 1,
+    "wavedb_git_sha": "d531f6f",
+    "seeded": false
+  },
+  "provenance": {
+    "dirty": false,
+    "caged": true,
+    "forced": false
+  },
+  "bracket": "embedded",
+  "compression": "zstd (per page)",
+  "retains_history": true,
+  "live_records": 200000,
+  "logical_bytes": 50800000,
+  "materialise_ms": 0,
+  "seed_path": "",
+  "settings": {
+    "mode": "PageStore (in-process, one thread)",
+    "consumers": "1",
+    "threads": "1 consumer (everything there)",
+    "barrier": "`_durable` writes: a settle and its fsync each (RFC 0072)",
+    "block_size": "4096"
+  },
+  "phases": [
+    {
+      "name": "insert",
+      "count": 200000,
+      "wall_ns": 1116390110251,
+      "total_ns": 1114112341311,
+      "p50_ns": 5260941,
+      "p95_ns": 7421813,
+      "p99_ns": 12397458,
+      "max_ns": 424866436,
+      "bytes_written": 1363881984,
+      "read_bytes": 16384,
+      "rchar": 2617446,
+      "ops_per_sec": 179.149
+    },
+    {
+      "name": "read_hot",
+      "count": 50000,
+      "wall_ns": 369748719,
+      "total_ns": 336485706,
+      "p50_ns": 973,
+      "p95_ns": 2152,
+      "p99_ns": 327583,
+      "max_ns": 650418,
+      "bytes_written": 0,
+      "read_bytes": 6291456,
+      "rchar": 6291581,
+      "ops_per_sec": 135226.973
+    },
+    {
+      "name": "read_cold",
+      "count": 50000,
+      "wall_ns": 1240350562,
+      "total_ns": 1201643182,
+      "p50_ns": 1852,
+      "p95_ns": 296345,
+      "p99_ns": 461057,
+      "max_ns": 4582932,
+      "bytes_written": 0,
+      "read_bytes": 23822336,
+      "rchar": 28270720,
+      "ops_per_sec": 40311.184
+    },
+    {
+      "name": "read_disk",
+      "count": 50000,
+      "wall_ns": 190125983,
+      "total_ns": 143184877,
+      "p50_ns": 1705,
+      "p95_ns": 2162,
+      "p99_ns": 3505,
+      "max_ns": 3926045,
+      "bytes_written": 0,
+      "read_bytes": 1187840,
+      "rchar": 1187970,
+      "ops_per_sec": 262983.519
+    },
+    {
+      "name": "update",
+      "count": 50000,
+      "wall_ns": 291164952766,
+      "total_ns": 290676492762,
+      "p50_ns": 5555831,
+      "p95_ns": 7430187,
+      "p99_ns": 14303739,
+      "max_ns": 284341271,
+      "bytes_written": 965996544,
+      "read_bytes": 45948928,
+      "rchar": 152395906,
+      "ops_per_sec": 171.724
+    }
+  ],
+  "footprints": [
+    {
+      "point": "hot",
+      "apparent_bytes": 2329878585,
+      "allocated_bytes": 2329882624,
+      "log_bytes": 0,
+      "files": 2
+    },
+    {
+      "point": "settled",
+      "apparent_bytes": 2329878585,
+      "allocated_bytes": 2329882624,
+      "log_bytes": 0,
+      "files": 2
+    },
+    {
+      "point": "compacted",
+      "apparent_bytes": 83804217,
+      "allocated_bytes": 83808256,
+      "log_bytes": 0,
+      "files": 2
+    }
+  ],
+  "opens": [
+    {
+      "point": "written",
+      "cache": "cold",
+      "from": "disk",
+      "wall_ns": 153098122,
+      "read_bytes": 10371072,
+      "rchar": 10526909,
+      "read_calls": 24,
+      "gets": 0,
+      "puts": 0,
+      "lists": 0,
+      "deletes": 0
+    },
+    {
+      "point": "written",
+      "cache": "warm",
+      "from": "disk",
+      "wall_ns": 87032941,
+      "read_bytes": 0,
+      "rchar": 10526909,
+      "read_calls": 24,
+      "gets": 0,
+      "puts": 0,
+      "lists": 0,
+      "deletes": 0
+    },
+    {
+      "point": "compacted",
+      "cache": "cold",
+      "from": "disk",
+      "wall_ns": 741253027,
+      "read_bytes": 83357696,
+      "rchar": 592019646,
+      "read_calls": 120698,
+      "gets": 0,
+      "puts": 0,
+      "lists": 0,
+      "deletes": 0
+    },
+    {
+      "point": "compacted",
+      "cache": "warm",
+      "from": "disk",
+      "wall_ns": 298878946,
+      "read_bytes": 0,
+      "rchar": 592019648,
+      "read_calls": 120698,
+      "gets": 0,
+      "puts": 0,
+      "lists": 0,
+      "deletes": 0
+    }
+  ],
+  "census": [
+    {
+      "slot": "230639205664c829",
+      "leaves": 312,
+      "groups": 470,
+      "pages": 2251,
+      "holes": 0,
+      "evicted": 0,
+      "runs": 2250,
+      "shared_runs": 1,
+      "blocks": 4488,
+      "records": 250000,
+      "record_bytes": 80680945,
+      "index_bytes": 30389
+    },
+    {
+      "slot": "a58d5b04e284db59",
+      "leaves": 85,
+      "groups": 169,
+      "pages": 408,
+      "holes": 17,
+      "evicted": 0,
+      "runs": 408,
+      "shared_runs": 0,
+      "blocks": 479,
+      "records": 200000,
+      "record_bytes": 7000000,
+      "index_bytes": 9003
+    },
+    {
+      "slot": "d3f6ee47a3419214",
+      "leaves": 1,
+      "groups": 1,
+      "pages": 1,
+      "holes": 0,
+      "evicted": 0,
+      "runs": 1,
+      "shared_runs": 0,
+      "blocks": 1,
+      "records": 1,
+      "record_bytes": 25,
+      "index_bytes": 79
+    },
+    {
+      "slot": "dcb8fc987e468bf8",
+      "leaves": 1091,
+      "groups": 1091,
+      "pages": 1091,
+      "holes": 0,
+      "evicted": 0,
+      "runs": 1091,
+      "shared_runs": 0,
+      "blocks": 1091,
+      "records": 200000,
+      "record_bytes": 7200000,
+      "index_bytes": 62953
+    }
+  ],
+  "notes": [
+    "Every collection op is one apply batch. The durable row writes through the `_durable` operations, one fsync per batch; the relaxed row through the standard ones, one fsync per elapsed window (RFC 0072), the counterpart of the others' relaxed knobs.",
+    "Retains every superseded version; the other systems retain none. Read the update row beside the footprint, never alone.",
+    "Barrier count is not recorded: PageStore exposes no public IoCounts accessor and RFC 0060 forbids changing a shipped crate.",
+    "Measured on the RFC 0065 producer/consumer harness: `wall_ns` is the phase's wall clock, `total_ns` is the sum of the timed windows, and the percentiles are pooled across every consumer. Read counters are absent (phase 4)."
+  ]
+}
