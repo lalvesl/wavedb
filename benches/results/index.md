@@ -491,3 +491,107 @@ equal within 8%. Against `ee0fedc` (flat index): `read_cold` +15% (multi durable
 relaxed −5%; `read_hot` −2 to −7%. One pass per row: indicative, not a trend.
 
 Rows: `benches/results/rows/intel-r-core-tm-i5-8300h-cpu-2-30ghz-4c-2300mhz-500m-kingston-sa400s3-crypt4096-xfs-a818/`.
+
+## `2026-11-26T04-38Z` · intel-r-core-tm-i5-8300h-cpu-2-30ghz-4c-2300mhz-500m-adata-legend-850-lite-crypt512-btrfs-3b94 · `0b3d284`
+
+`micro` and `shop`, tagged `smoke` tier via `--tier smoke` on `nix run .#bench`
+(which kept `--rows 200000`, so `micro` still measured 200 000 records / 50.8 MB
+logical, and `shop` 20 000 preloaded users), caged (500 MB, 4 CPUs), clock
+pinned at 2.3 GHz, `forced` (`--force`), clean tree, every system (30 rows).
+Executed under `/home/lalvesl/bench` on the NVMe system disk (`ADATA LEGEND 850 LITE`,
+LUKS2 512, btrfs — the `-3b94` lane, not comparable with the `-9485`/`-a818` SATA lanes).
+Peer versions: SQLite `3.53.3`, PostgreSQL `18.6`, MySQL `8.4.11`, MongoDB `8.2.12`, Valkey `9.1.2`.
+
+### micro
+
+| system | durability | code | row | insert/s | read_hot/s | read_cold/s | update/s | KiB/insert | KiB/update | peak MB | compacted MB |
+|---|---|---|---|---:|---:|---:|---:|---:|---:|---:|---:|
+| mongodb/- | durable | — | ff5f447b | 330.9 | 5510 | 5504.4 | 226.9 | 78 | 224 | 263 | 239.9 |
+| mongodb/- | relaxed | — | 619dc9d1 | 5367.7 | 5543.7 | 5520.5 | 2591.6 | 0.7 | 6.2 | 258 | 257.9 |
+| mysql/- | durable | — | bdbe00fd | 317.1 | 14031.5 | 11236.3 | 295.2 | 87.2 | 128.7 | 290 | 280.8 |
+| mysql/- | relaxed | — | 62aa32e3 | 7512.5 | 14037.6 | 11644.5 | 4221.3 | 2.3 | 9.4 | 290 | 280.8 |
+| postgres/- | durable | — | 9993539e | 362.2 | 22911.2 | 21579.7 | 402 | 329.9 | 332.5 | 228 | 223.9 |
+| postgres/- | relaxed | — | 15d05c05 | 14715.4 | 21428.3 | 20020.8 | 15160 | 1.8 | 0.7 | 211 | 240.6 |
+| sqlite/- | durable | — | d087527c | 351 | 109832.6 | 110403.5 | 351.8 | 92.4 | 98.1 | 68 | 56.8 |
+| sqlite/- | relaxed | — | 71cb82f9 | 12180.1 | 110621.1 | 111736.7 | 6663.9 | 12.5 | 20.1 | 68 | 56.8 |
+| valkey/- | durable | — | 3e1445da | 363.2 | 44096.1 | 43685.3 | 403.9 | 79.5 | 80 | 113 | 45.4 |
+| valkey/- | relaxed | — | 55caf8c2 | 19693.6 | 43384 | 43169.2 | 13230.7 | 0.4 | 0.5 | 113 | 45.4 |
+| wavedb/multi | durable | `0b3d284` | f5c3068d | 472.9 | 436080 | 171170.2 | 421 | 59.5 | 73.6 | 2610 | 87.2 |
+| wavedb/multi | relaxed | `0b3d284` | 1deb9737 | 41021 | 1990788.5 | 784783.8 | 10563.4 | 0.1 | 1.6 | 95 | 17.1 |
+| wavedb/object | durable | `0b3d284` | 4a9e84cd | 232.8 | 163464.3 | 47998.5 | 110 | 83.7 | 96.6 | 2389 | 83.8 |
+| wavedb/object | relaxed | `0b3d284` | ec180844 | 12875.7 | 556620.4 | 224482.9 | 1200.5 | 0.1 | 3.1 | 180 | 30.9 |
+| wavedb/single | durable | `0b3d284` | 80d35667 | 275.7 | 176963.4 | 49400.4 | 273 | 83.6 | 96.3 | 2232 | 85 |
+| wavedb/single | relaxed | `0b3d284` | 010e8b45 | 10126.9 | 512481.8 | 235056.6 | 3096.8 | 0.1 | 2.9 | 168 | 21.3 |
+
+### shop
+
+| system | durability | code | row | signup/s | checkout/s | profile/s | order_page/s | order_detail/s | KiB/checkout | peak MB | compacted MB |
+|---|---|---|---|---:|---:|---:|---:|---:|---:|---:|---:|
+| mongodb/- | durable | — | bf197a1c | 218.9 | 262.7 | 4420.4 | 1221.6 | 649.8 | 88.3 | 337 | 337.2 |
+| mongodb/- | relaxed | — | e0f60a32 | 2389.9 | 497.3 | 4498.8 | 1275.2 | 628.8 | 2.5 | 337 | 337.3 |
+| mysql/- | durable | — | 4e492eec | 256.4 | 188.2 | 13674.8 | 3447.9 | 1906.6 | 111.9 | 359 | 345.8 |
+| mysql/- | relaxed | — | 6e9812d5 | 9733.5 | 2547 | 13399.3 | 3542.6 | 1910.8 | 1.1 | 359 | 345.8 |
+| postgres/- | durable | — | 23705ba5 | 478.5 | 425 | 22983.7 | 5408.4 | 4296.1 | 338.1 | 373 | 355.1 |
+| postgres/- | relaxed | — | 8a5ebfbd | 8601.1 | 4120.1 | 22984.2 | 5477.6 | 4273.7 | 0.4 | 373 | 355.1 |
+| sqlite/- | durable | — | fe589c64 | 43.5 | 316.9 | 144214.7 | 24036.9 | 21600.1 | 95.9 | 47 | 44.1 |
+| sqlite/- | relaxed | — | 73f2ebca | 3145.3 | 9804.4 | 141681.2 | 24001.4 | 21751.6 | 24.7 | 47 | 44.1 |
+| valkey/- | durable | — | 6ccd59cb | 555.6 | 531.6 | 37247.3 | 13361.8 | 10767.1 | 84.8 | 178 | 97.8 |
+| valkey/- | relaxed | — | 279d28cb | 24495 | 12064.6 | 37710.2 | 13442 | 11144.5 | 0.8 | 178 | 97.8 |
+| wavedb/multi | durable | `0b3d284` | e4cca44f | 814.8 | 474.2 | 1539709.7 | 48102.7 | 10688.4 | 78.4 | 63 | 69.9 |
+| wavedb/multi | relaxed | `0b3d284` | ce146e26 | 161645.7 | 6098.2 | 1558278.5 | 30475.6 | 10691.2 | 9.9 | 62 | 68 |
+| wavedb/single | durable | `0b3d284` | 641d848f | 272 | 140.4 | 465885.1 | 16107.8 | 3898.8 | 85.5 | 62 | 67.1 |
+| wavedb/single | relaxed | `0b3d284` | cf5df96b | 176215.8 | 3191.2 | 465008.7 | 18253.4 | 3877.9 | 9.3 | 61 | 66.7 |
+
+Rows: every digest in the tables above (`row`), under
+`benches/results/rows/intel-r-core-tm-i5-8300h-cpu-2-30ghz-4c-2300mhz-500m-adata-legend-850-lite-crypt512-btrfs-3b94/`.
+
+## `2026-11-26T07-01Z` · intel-r-core-tm-i5-8300h-cpu-2-30ghz-4c-2300mhz-500m-adata-legend-850-lite-crypt512-btrfs-3b94 · `0b3d284` **(dirty tree)**
+
+`micro` and `shop`, `small` tier (200 000 records / 50.8 MB logical in `micro`,
+20 000 preloaded users in `shop`), caged (500 MB, 4 CPUs), clock pinned at
+2.3 GHz, `forced` (`--force`), every system (30 rows). The tree was dirty only
+by the untracked JSON rows written by the `2026-11-26T04-38Z` pass just before
+it; the code is `0b3d284`. Same `-3b94` NVMe lane and peer versions as above.
+
+### micro
+
+| system | durability | code | row | insert/s | read_hot/s | read_cold/s | update/s | KiB/insert | KiB/update | peak MB | compacted MB |
+|---|---|---|---|---:|---:|---:|---:|---:|---:|---:|---:|
+| mongodb/- | durable | — | 9cc14e7b | 310.8 | 5544.3 | 5530.9 | 250.9 | 78 | 222.7 | 263 | 239.9 |
+| mongodb/- | relaxed | — | 2967e316 | 5368.5 | 5618.8 | 5491.7 | 2319.8 | 0.7 | 4.2 | 258 | 258.2 |
+| mysql/- | durable | — | 1a2b7ff9 | 362.7 | 14005.2 | 11247.3 | 332.9 | 86.8 | 127.4 | 290 | 280.8 |
+| mysql/- | relaxed | — | 2d61250b | 7025.6 | 14004.5 | 11701 | 3753 | 2.3 | 9.9 | 290 | 280.8 |
+| postgres/- | durable | — | e1f04552 | 353.8 | 22882.8 | 21488.5 | 355.6 | 330.3 | 331.4 | 212 | 240.7 |
+| postgres/- | relaxed | — | bd1495ed | 12503.4 | 21214.6 | 20288.2 | 15349.5 | 1.8 | 0.7 | 211 | 240.6 |
+| sqlite/- | durable | — | ae33cce3 | 361 | 110268.9 | 110254.5 | 372 | 92.2 | 98.1 | 68 | 56.8 |
+| sqlite/- | relaxed | — | 42bd8600 | 7668.3 | 110094.5 | 109281.5 | 6146 | 12.4 | 19.9 | 68 | 56.8 |
+| valkey/- | durable | — | ef918c2a | 377.9 | 43412 | 43814.6 | 384.9 | 79.5 | 80.6 | 113 | 45.4 |
+| valkey/- | relaxed | — | 99a9af57 | 19494.9 | 43573.1 | 43171 | 13296.9 | 0.4 | 0.5 | 113 | 45.4 |
+| wavedb/multi | durable | `0b3d284` | 94736859 | 489.3 | 461545.5 | 179609.1 | 427.9 | 59.6 | 76.8 | 2758 | 84.9 |
+| wavedb/multi | relaxed | `0b3d284` | 34f38de5 | 41325.3 | 1946588.1 | 781812.7 | 9695.9 | 0.1 | 1.7 | 99 | 17.3 |
+| wavedb/object | durable | `0b3d284` | 1af7f462 | 242 | 170519.8 | 48015.5 | 112.4 | 84 | 96.3 | 2420 | 83.9 |
+| wavedb/object | relaxed | `0b3d284` | 34212ad2 | 10590.6 | 547085.4 | 232027.7 | 932.1 | 0.1 | 3.3 | 183 | 36 |
+| wavedb/single | durable | `0b3d284` | dc73fb77 | 286.6 | 168771.9 | 49978 | 251.5 | 83.2 | 97.6 | 2297 | 84.9 |
+| wavedb/single | relaxed | `0b3d284` | 03d2c75c | 9742.6 | 553161.9 | 242027.9 | 3067.1 | 0.1 | 3 | 172 | 22.1 |
+
+### shop
+
+| system | durability | code | row | signup/s | checkout/s | profile/s | order_page/s | order_detail/s | KiB/checkout | peak MB | compacted MB |
+|---|---|---|---|---:|---:|---:|---:|---:|---:|---:|---:|
+| mongodb/- | durable | — | 8af0d0ac | 184.5 | 91.6 | 4499.6 | 1377 | 634 | 88.7 | 337 | 337.3 |
+| mongodb/- | relaxed | — | 0e933b09 | 2824.1 | 483.8 | 4293.6 | 1388.8 | 637.3 | 14 | 337 | 337.1 |
+| mysql/- | durable | — | a4307eff | 236 | 205 | 13791 | 3253.2 | 1963.2 | 117.2 | 359 | 345.8 |
+| mysql/- | relaxed | — | aa2182c6 | 8773.5 | 2557.9 | 13434.6 | 3350.9 | 1956.6 | 1.1 | 359 | 345.8 |
+| postgres/- | durable | — | 9c7499b1 | 487.6 | 431.5 | 22049.1 | 5211.7 | 4087.4 | 337.8 | 373 | 355.1 |
+| postgres/- | relaxed | — | 6d9b8033 | 9600.3 | 4089.6 | 23142.9 | 5381.5 | 4312.5 | 0.4 | 373 | 355.1 |
+| sqlite/- | durable | — | 16d8bc83 | 474.3 | 480.2 | 149248.2 | 24167.8 | 22000.4 | 101.2 | 47 | 44.1 |
+| sqlite/- | relaxed | — | 1b3725b2 | 2982.4 | 9634.3 | 144699 | 23771 | 21474.4 | 24.6 | 47 | 44.1 |
+| valkey/- | durable | — | d89e5499 | 547.4 | 509.8 | 37675 | 13315.3 | 11103.1 | 68.8 | 178 | 97.8 |
+| valkey/- | relaxed | — | c739cf04 | 24374.8 | 11071.3 | 37443.3 | 13480.7 | 10806.1 | 0.8 | 178 | 97.8 |
+| wavedb/multi | durable | `0b3d284` | 207fc756 | 842.7 | 501.3 | 1570986.5 | 46851.1 | 10615.6 | 73 | 63 | 68.9 |
+| wavedb/multi | relaxed | `0b3d284` | 8fd6629b | 161333 | 5640.3 | 1559198.6 | 30688.5 | 10660.2 | 10.4 | 62 | 67.9 |
+| wavedb/single | durable | `0b3d284` | 7e5b3d98 | 491.4 | 204.4 | 465845 | 16098.2 | 3865.6 | 92.2 | 62 | 67.1 |
+| wavedb/single | relaxed | `0b3d284` | f7c6da3a | 171707.7 | 3145.3 | 435277.8 | 18318.1 | 3861.9 | 9.6 | 61 | 73.7 |
+
+Rows: every digest in the tables above (`row`), under
+`benches/results/rows/intel-r-core-tm-i5-8300h-cpu-2-30ghz-4c-2300mhz-500m-adata-legend-850-lite-crypt512-btrfs-3b94/`.
