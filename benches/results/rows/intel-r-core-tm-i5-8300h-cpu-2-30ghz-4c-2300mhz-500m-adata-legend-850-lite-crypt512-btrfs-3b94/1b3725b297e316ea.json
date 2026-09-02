@@ -1,0 +1,140 @@
+
+{
+  "schema": "wavedb-bench/2",
+  "digest": "1b3725b297e316ea",
+  "timestamp": "2026-11-26T07-01Z",
+  "key": {
+    "system": "sqlite",
+    "system_version": "3.53.3",
+    "variant": "-",
+    "durability": "relaxed",
+    "workload": "shop",
+    "tier": "small",
+    "dataset_revision": 1,
+    "generator_seed": 42,
+    "consumers": 1,
+    "host_key": "intel-r-core-tm-i5-8300h-cpu-2-30ghz-4c-2300mhz-500m-adata-legend-850-lite-crypt512-btrfs-3b94",
+    "cage_revision": 1,
+    "wavedb_git_sha": "",
+    "seeded": false
+  },
+  "provenance": {
+    "dirty": true,
+    "caged": true,
+    "forced": true
+  },
+  "bracket": "embedded",
+  "compression": "none",
+  "retains_history": false,
+  "live_records": 200000,
+  "logical_bytes": 50800000,
+  "materialise_ms": 0,
+  "seed_path": "",
+  "settings": {
+    "journal_mode": "WAL",
+    "synchronous": "NORMAL",
+    "tenancy": "user_id column + index",
+    "transaction": "one per checkout"
+  },
+  "phases": [
+    {
+      "name": "signup",
+      "count": 100,
+      "wall_ns": 33529651,
+      "total_ns": 6264405,
+      "p50_ns": 27640,
+      "p95_ns": 32858,
+      "p99_ns": 67924,
+      "max_ns": 3415968,
+      "bytes_written": 1282048,
+      "read_bytes": 0,
+      "rchar": 16631,
+      "ops_per_sec": 2982.435
+    },
+    {
+      "name": "checkout",
+      "count": 200,
+      "wall_ns": 20759064,
+      "total_ns": 20625606,
+      "p50_ns": 94960,
+      "p95_ns": 164629,
+      "p99_ns": 205329,
+      "max_ns": 254690,
+      "bytes_written": 5046272,
+      "read_bytes": 0,
+      "rchar": 807027,
+      "ops_per_sec": 9634.346
+    },
+    {
+      "name": "profile",
+      "count": 10000,
+      "wall_ns": 69108993,
+      "total_ns": 52167533,
+      "p50_ns": 4927,
+      "p95_ns": 6037,
+      "p99_ns": 13586,
+      "max_ns": 41314,
+      "bytes_written": 0,
+      "read_bytes": 0,
+      "rchar": 1720436,
+      "ops_per_sec": 144698.968
+    },
+    {
+      "name": "order_page",
+      "count": 1000,
+      "wall_ns": 42067982,
+      "total_ns": 40219328,
+      "p50_ns": 40343,
+      "p95_ns": 47390,
+      "p99_ns": 59537,
+      "max_ns": 110194,
+      "bytes_written": 0,
+      "read_bytes": 0,
+      "rchar": 9027701,
+      "ops_per_sec": 23771.048
+    },
+    {
+      "name": "order_detail",
+      "count": 1000,
+      "wall_ns": 46567010,
+      "total_ns": 44756089,
+      "p50_ns": 44394,
+      "p95_ns": 49877,
+      "p99_ns": 56309,
+      "max_ns": 120736,
+      "bytes_written": 0,
+      "read_bytes": 0,
+      "rchar": 15302774,
+      "ops_per_sec": 21474.430
+    }
+  ],
+  "footprints": [
+    {
+      "point": "hot",
+      "apparent_bytes": 46678016,
+      "allocated_bytes": 46678016,
+      "log_bytes": 32768,
+      "files": 3
+    },
+    {
+      "point": "settled",
+      "apparent_bytes": 46645248,
+      "allocated_bytes": 46645248,
+      "log_bytes": 0,
+      "files": 1
+    },
+    {
+      "point": "compacted",
+      "apparent_bytes": 44064768,
+      "allocated_bytes": 44064768,
+      "log_bytes": 0,
+      "files": 1
+    }
+  ],
+  "opens": [],
+  "census": [],
+  "notes": [
+    "The order page is ORDER BY … LIMIT 10 OFFSET n over an index, not a materialised list.",
+    "Measured on the RFC 0065 producer/consumer harness: `wall_ns` is the phase's wall clock, `total_ns` is the sum of the timed windows, and the percentiles are pooled across every consumer. Read counters are absent (phase 4)."
+  ]
+}
