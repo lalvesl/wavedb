@@ -45,6 +45,62 @@ pub fn overlay<'a>(
     out
 }
 
+/// A page's entries with the deltas over them, both in the walk's order,
+/// lazily — one entry a step, so a walk wanting a few reads a few: the
+/// same merge as [`overlay`], either way.
+pub struct Overlay<'a, P, D>
+where
+    P: Iterator<Item = (&'a [u8], &'a [u8])>,
+    D: Iterator<Item = &'a Delta>,
+{
+    page: std::iter::Peekable<P>,
+    deltas: std::iter::Peekable<D>,
+    /// How a key ahead of another compares to it: `Less` ascending.
+    ahead: Ordering,
+}
+
+impl<'a, P, D> Overlay<'a, P, D>
+where
+    P: Iterator<Item = (&'a [u8], &'a [u8])>,
+    D: Iterator<Item = &'a Delta>,
+{
+    pub fn new(page: P, deltas: D, ahead: Ordering) -> Self {
+        Self {
+            page: page.peekable(),
+            deltas: deltas.peekable(),
+            ahead,
+        }
+    }
+}
+
+impl<'a, P, D> Iterator for Overlay<'a, P, D>
+where
+    P: Iterator<Item = (&'a [u8], &'a [u8])>,
+    D: Iterator<Item = &'a Delta>,
+{
+    type Item = (&'a [u8], &'a [u8]);
+
+    fn next(&mut self) -> Option<Self::Item> {
+        loop {
+            let order = match (self.page.peek(), self.deltas.peek()) {
+                (Some(&(p, _)), Some(&(d, _))) => p.cmp(d.as_slice()),
+                (Some(_), None) => self.ahead,
+                (None, Some(_)) => self.ahead.reverse(),
+                (None, None) => return None,
+            };
+            if order == self.ahead {
+                return self.page.next();
+            }
+            if order == Ordering::Equal {
+                self.page.next();
+            }
+            if let Some((key, Some(value))) = self.deltas.next() {
+                return Some((key.as_slice(), value.as_slice()));
+            }
+        }
+    }
+}
+
 impl Walk<'_> {
     /// An entry read whole — its page and deltas merged into `entries`, the
     /// range `[lo, hi)` its coverage: count its keys, and note the entry for

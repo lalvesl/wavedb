@@ -164,6 +164,8 @@ impl PageStore {
                 }
             })?;
         }
+        self.delta_copies
+            .set(self.delta_copies.get() + out.len() as u64);
         out.into_iter()
             .map(|(key, value)| Ok((key, decode(&value)?.map(<[u8]>::to_vec))))
             .collect()
