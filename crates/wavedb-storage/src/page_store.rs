@@ -54,7 +54,7 @@ pub use crate::store_options::{
 };
 use std::path::Path;
 
-use std::cell::RefCell;
+use std::cell::{Cell, RefCell};
 
 use crate::block_file::BlockFile;
 use crate::error::StorageResult;
@@ -92,6 +92,8 @@ pub struct PageStore {
     /// The registered types' state, sorted by `STRUCT_HASH` (deduped) — a
     /// lock-free, read-only route table after open.
     pub(crate) types: Vec<TypeSlot>,
+    /// Deltas reads copied (`deltas_copied`).
+    pub(crate) delta_copies: Cell<u64>,
     pub(crate) target_blocks_per_bucket: u64,
     /// Committed records, per type, in commit order — what reads serve from
     /// and a cycle settles ([`crate::record_cache`]).
@@ -271,6 +273,7 @@ impl PageStore {
             gate: crate::wait::Gate::default(),
             cycle: RefCell::default(),
             types,
+            delta_copies: Cell::new(0),
             target_blocks_per_bucket: DEFAULT_TARGET_BLOCKS_PER_BUCKET,
             cache: RefCell::new(crate::record_cache::RecordCache::new(
                 type_count,

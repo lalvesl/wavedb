@@ -15,6 +15,7 @@ use crate::ordered::key::cmp_padded;
 use crate::ordered::{Found, Slot};
 use crate::page_store::PageStore;
 use crate::pages::{EVICTED, Pages, coverage, run_of, with_page};
+use crate::record_cache::RecordCache;
 
 /// The bounds `[lo, hi)`, `None` being past every key.
 pub fn bounds<'a>(
@@ -215,17 +216,42 @@ impl Walk<'_> {
                 let store = self.store;
                 let run = run_of(placed);
                 store.touch(self.idx, run.start);
-                let slot = &store.types[self.idx];
-                let deltas = store.deltas_in(self.idx, lo, hi)?;
-                with_page(&store.file, run, slot.struct_hash(), |p| {
-                    let entries = overlay(p.iter().collect(), &deltas);
-                    if whole {
+                // A count a whole read can put right wants the whole entry.
+                if whole
+                    && self.index.is_some_and(|ix| ix.count_at(at).is_some())
+                {
+                    let slot = &store.types[self.idx];
+                    let cache = store.cache.borrow();
+                    let deltas = store.deltas_in(self.idx, lo, hi)?;
+                    with_page(&store.file, run, slot.struct_hash(), |p| {
+                        let entries = overlay(p.iter().collect(), &deltas);
                         self.recount(at, (lo, hi), &entries);
-                    }
-                    self.take(entries, lo, hi, rev, need);
-                })?;
+                        if rev {
+                            self.take(
+                                &cache,
+                                entries.into_iter().rev(),
+                                (lo, hi),
+                                rev,
+                                need,
+                            );
+                        } else {
+                            self.take(
+                                &cache,
+                                entries.into_iter(),
+                                (lo, hi),
+                                rev,
+                                need,
+                            );
+                        }
+                    })?;
+                } else {
+                    self.edges(run, (lo, hi), rev, need)?;
+                }
             }
-            None => self.take(Vec::new(), lo, hi, rev, need),
+            None => {
+                let cache = self.store.cache.borrow();
+                self.take(&cache, std::iter::empty(), (lo, hi), rev, need);
+            }
         }
         Ok(None)
     }
@@ -234,26 +260,21 @@ impl Walk<'_> {
     /// walk's order, passing what is still to skip and holding until `need`
     /// are: nothing past that is looked up or copied — a walk for the
     /// lane's last entry meets one, not the whole unsettled range.
-    fn take(
+    pub(crate) fn take<'e>(
         &mut self,
-        page: Vec<(&[u8], &[u8])>,
-        lo: &[u8],
-        hi: Option<&[u8]>,
+        cache: &'e RecordCache,
+        page: impl Iterator<Item = (&'e [u8], &'e [u8])>,
+        (lo, hi): (&'e [u8], Option<&'e [u8]>),
         rev: bool,
         need: usize,
     ) {
         let inside = |key: &[u8]| !below(key, Some(lo)) && below(key, hi);
-        let store = self.store;
-        let cache = store.cache.borrow();
         let over = cache
             .ordered(self.idx, bounds(lo, hi))
             .filter(|(k, _)| inside(k));
-        let page = page.into_iter().filter(|(k, _)| inside(k));
+        let page = page.filter(|(k, _)| inside(k));
         if rev {
-            self.hold(
-                Merge::new(page.rev(), over.rev(), Ordering::Greater),
-                need,
-            );
+            self.hold(Merge::new(page, over.rev(), Ordering::Greater), need);
         } else {
             self.hold(Merge::new(page, over, Ordering::Less), need);
         }

@@ -43,6 +43,7 @@ use crate::error::StorageResult;
 
 mod body;
 mod codec;
+mod window;
 
 use body::{Columns, Cuts};
 
