@@ -1,0 +1,126 @@
+
+{
+  "schema": "wavedb-bench/2",
+  "digest": "71cb82f98d7d6166",
+  "timestamp": "2026-11-26T04-38Z",
+  "key": {
+    "system": "sqlite",
+    "system_version": "3.53.3",
+    "variant": "-",
+    "durability": "relaxed",
+    "workload": "micro",
+    "tier": "smoke",
+    "dataset_revision": 1,
+    "generator_seed": 42,
+    "consumers": 1,
+    "host_key": "intel-r-core-tm-i5-8300h-cpu-2-30ghz-4c-2300mhz-500m-adata-legend-850-lite-crypt512-btrfs-3b94",
+    "cage_revision": 1,
+    "wavedb_git_sha": "",
+    "seeded": false
+  },
+  "provenance": {
+    "dirty": false,
+    "caged": true,
+    "forced": true
+  },
+  "bracket": "embedded",
+  "compression": "none",
+  "retains_history": false,
+  "live_records": 200000,
+  "logical_bytes": 50800000,
+  "materialise_ms": 0,
+  "seed_path": "",
+  "settings": {
+    "journal_mode": "WAL",
+    "synchronous": "NORMAL",
+    "transaction": "one per operation (autocommit)",
+    "statements": "prepare_cached"
+  },
+  "phases": [
+    {
+      "name": "insert",
+      "count": 200000,
+      "wall_ns": 16420172203,
+      "total_ns": 16014793863,
+      "p50_ns": 35355,
+      "p95_ns": 72434,
+      "p99_ns": 105060,
+      "max_ns": 110816683,
+      "bytes_written": 2567593984,
+      "read_bytes": 0,
+      "rchar": 706588830,
+      "ops_per_sec": 12180.140
+    },
+    {
+      "name": "read_hot",
+      "count": 50000,
+      "wall_ns": 451993231,
+      "total_ns": 363577471,
+      "p50_ns": 7240,
+      "p95_ns": 7640,
+      "p99_ns": 10247,
+      "max_ns": 153936,
+      "bytes_written": 0,
+      "read_bytes": 0,
+      "rchar": 197709951,
+      "ops_per_sec": 110621.126
+    },
+    {
+      "name": "read_cold",
+      "count": 50000,
+      "wall_ns": 447480664,
+      "total_ns": 360686596,
+      "p50_ns": 7175,
+      "p95_ns": 7580,
+      "p99_ns": 10030,
+      "max_ns": 55326,
+      "bytes_written": 0,
+      "read_bytes": 0,
+      "rchar": 197963903,
+      "ops_per_sec": 111736.672
+    },
+    {
+      "name": "update",
+      "count": 50000,
+      "wall_ns": 7503089637,
+      "total_ns": 7398083267,
+      "p50_ns": 41792,
+      "p95_ns": 84200,
+      "p99_ns": 125419,
+      "max_ns": 97544882,
+      "bytes_written": 1027858432,
+      "read_bytes": 0,
+      "rchar": 779088000,
+      "ops_per_sec": 6663.921
+    }
+  ],
+  "footprints": [
+    {
+      "point": "hot",
+      "apparent_bytes": 68243056,
+      "allocated_bytes": 68243456,
+      "log_bytes": 4177920,
+      "files": 3
+    },
+    {
+      "point": "settled",
+      "apparent_bytes": 64090112,
+      "allocated_bytes": 64090112,
+      "log_bytes": 0,
+      "files": 1
+    },
+    {
+      "point": "compacted",
+      "apparent_bytes": 56774656,
+      "allocated_bytes": 56774656,
+      "log_bytes": 0,
+      "files": 1
+    }
+  ],
+  "opens": [],
+  "census": [],
+  "notes": [
+    "Retains no superseded versions: an update overwrites in place and the previous row is unrecoverable.",
+    "Measured on the RFC 0065 producer/consumer harness: `wall_ns` is the phase's wall clock, `total_ns` is the sum of the timed windows, and the percentiles are pooled across every consumer. Read counters are absent (phase 4)."
+  ]
+}
