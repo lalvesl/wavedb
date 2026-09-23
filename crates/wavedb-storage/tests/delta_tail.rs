@@ -37,10 +37,24 @@ fn row(at: usize, count: u64) -> Row {
     }
 }
 
+/// A line in the probe's log, when there is one: where a phase starts.
+fn mark(line: &str) {
+    use std::io::Write as _;
+    if let Some(path) = std::env::var_os("WAVEDB_PROBE")
+        && let Ok(mut file) = std::fs::OpenOptions::new()
+            .append(true)
+            .create(true)
+            .open(path)
+    {
+        let _ = writeln!(file, "{line}");
+    }
+}
+
 /// What a phase cost.
 struct Phase {
     ops: usize,
     time: Duration,
+    settling: Duration,
     reads: u64,
     delta_pages: usize,
 }
@@ -53,17 +67,24 @@ async fn phase(
     mut write: impl AsyncFnMut(usize),
 ) -> Phase {
     let reads = store.page_reads();
+    mark(&format!("phase ops={ops} batch={batch}"));
     let start = Instant::now();
+    let mut settling = Duration::ZERO;
     for at in 0..ops {
         write(at).await;
         if (at + 1) % batch == 0 {
+            let from = Instant::now();
             store.drain().unwrap();
+            settling += from.elapsed();
         }
     }
+    let from = Instant::now();
     store.drain().unwrap();
+    settling += from.elapsed();
     Phase {
         ops,
         time: start.elapsed(),
+        settling,
         reads: store.page_reads() - reads,
         delta_pages: store
             .delta_page_count(Row::recency_lane_storage().struct_hash()),
@@ -105,8 +126,10 @@ fn run(deltas: bool, ops: usize, batch: usize) -> (Phase, Phase) {
 fn report(name: &str, deltas: bool, p: &Phase) {
     #[allow(clippy::cast_precision_loss)]
     let per = p.time.as_secs_f64() * 1e6 / p.ops as f64;
+    #[allow(clippy::cast_precision_loss)]
+    let settling = p.settling.as_secs_f64() * 1e6 / p.ops as f64;
     eprintln!(
-        "{name} deltas={deltas}: {} ops in {:?} ({per:.0} us/op), \
+        "{name} deltas={deltas}: {} ops in {:?} ({per:.0} us/op, {settling:.0} of it settling), \
          page reads {}, delta pages {}",
         p.ops, p.time, p.reads, p.delta_pages
     );
@@ -118,7 +141,12 @@ fn report(name: &str, deltas: bool, p: &Phase) {
 #[ignore = "a timing, not a check"]
 fn timing_of_appends_and_saves_with_deltas_on_and_off() {
     for deltas in [true, false] {
-        let (inserted, updated) = run(deltas, 8000, 700);
+        mark(&format!("run deltas={deltas}"));
+        let batch = std::env::var("DELTA_TAIL_BATCH")
+            .ok()
+            .and_then(|b| b.parse().ok())
+            .unwrap_or(700);
+        let (inserted, updated) = run(deltas, 8000, batch);
         report("insert", deltas, &inserted);
         report("update", deltas, &updated);
     }
@@ -155,10 +183,10 @@ fn a_scan_for_the_last_key_copies_a_few_deltas_not_the_entrys_every_one() {
         assert_eq!(got, read_span(&model, &first));
     }
     let copied = store.deltas_copied() - before;
-    // A window of deltas — a few dozen — a scan, where every delta of the
+    // A first window of deltas — a handful — a scan, where every delta of the
     // entry (450) was copied before.
     assert!(
-        copied <= scans * 2 * 40,
+        copied <= scans * 2 * 8,
         "{copied} deltas copied by {} one-key scans",
         scans * 2
     );

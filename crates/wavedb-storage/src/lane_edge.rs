@@ -19,7 +19,7 @@ use crate::lane_walk::Walk;
 use crate::pages::with_page;
 
 /// The deltas a first window takes at least.
-const FIRST_WINDOW: usize = 32;
+const FIRST_WINDOW: usize = 4;
 
 impl Walk<'_> {
     /// The entries of `[lo, hi)` in the page at `run`, with the entry's

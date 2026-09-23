@@ -439,6 +439,34 @@ a lane's pages are cut at one block (an entry left at its stand-in after a
 round); delta pages are cut at the engine's usual size, which a test shows
 clean, and the fault itself is not chased here.
 
+**Found by the micro bench, fixed (2026-11-28).** Relaxed writes were 3x
+slower with deltas on (insert 11 335 -> 3 844 ops/s). The settle was not
+the cost (same blocks and anchor pages with deltas on or off at one
+cadence); the **reads** were: every NonUnique insert, save and remove asks
+`instant_floor` for the last key of the recency chain and of the dead log,
+a one-key scan back at the end of a lane — where appends pile up as deltas
+— and a walk read the entry whole: every delta of its range copied (two
+`Vec`s each, ~1 500 of them) and merged with the page collected whole
+(`delta_walk::overlay`), ~250 us a walk, in a test of 8 000 appends 383 us
+an insert against 37 us with deltas off. Now `lane_edge.rs` walks an entry
+**by windows**: `delta_edge.rs` takes the deltas nearest the walk's start
+(first 4, then doubling), `SlotPage::window` finds the page's records in the
+window they are complete for by a binary search over the key column, and
+`delta_walk::Overlay` merges them lazily — a one-key scan copies ~5 deltas
+and reads a handful of records, with deltas off as well (insert 37 -> 14 us).
+The semantics and the disk format are unchanged; an entry whose count a
+whole read can put right is still read whole. Insert 383 -> ~26 us and save
+583 -> ~36 us in that test, settle included (deltas off: ~19 and ~24; without
+the settle, ~8 and ~14 against ~5 and ~11). The update phase's 4.7x more
+settle rounds and 13x more anchor pages were this slowness itself: the
+settle follows the clock, a slow write leaves fewer writes per tick, so more
+rounds rewrite the same pages (same test, a batch of 230 instead of 700
+writes: 35 rounds instead of 12, blocks x2 with deltas off too). At one
+cadence deltas write ~1.4-1.9x the blocks of a page rewrite in a save phase
+(213 against 150 at 230 writes a round) and the same in an append phase.
+`tests/delta_tail.rs` bounds the deltas a one-key scan copies and holds
+scans passing more tombstones than a window to the model.
+
 ### Built: phase 4, folding by the cleaner (2026-11-28)
 
 Built in `delta_fold.rs` (the fold step and its queue), `delta_plan.rs`
