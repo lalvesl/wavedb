@@ -1,0 +1,149 @@
+
+{
+  "schema": "wavedb-bench/2",
+  "digest": "bf197a1c68b2cc4b",
+  "timestamp": "2026-11-26T04-38Z",
+  "key": {
+    "system": "mongodb",
+    "system_version": "8.2.12",
+    "variant": "-",
+    "durability": "durable",
+    "workload": "shop",
+    "tier": "smoke",
+    "dataset_revision": 1,
+    "generator_seed": 42,
+    "consumers": 1,
+    "host_key": "intel-r-core-tm-i5-8300h-cpu-2-30ghz-4c-2300mhz-500m-adata-legend-850-lite-crypt512-btrfs-3b94",
+    "cage_revision": 1,
+    "wavedb_git_sha": "",
+    "seeded": false
+  },
+  "provenance": {
+    "dirty": false,
+    "caged": true,
+    "forced": true
+  },
+  "bracket": "server",
+  "compression": "snappy (WiredTiger default)",
+  "retains_history": false,
+  "live_records": 200000,
+  "logical_bytes": 50800000,
+  "materialise_ms": 0,
+  "seed_path": "",
+  "settings": {
+    "writeConcern": "{ w: 1, j: true }",
+    "wiredTigerCacheSizeGB": "0.25",
+    "topology": "one-node replica set",
+    "tenancy": "user_id field + index",
+    "transaction": "one per checkout"
+  },
+  "phases": [
+    {
+      "name": "signup",
+      "count": 100,
+      "wall_ns": 456837366,
+      "total_ns": 456738354,
+      "p50_ns": 3024289,
+      "p95_ns": 8494315,
+      "p99_ns": 13117383,
+      "max_ns": 13369359,
+      "bytes_written": 9445376,
+      "read_bytes": 0,
+      "rchar": 0,
+      "ops_per_sec": 218.896
+    },
+    {
+      "name": "checkout",
+      "count": 200,
+      "wall_ns": 761223442,
+      "total_ns": 761037389,
+      "p50_ns": 3910457,
+      "p95_ns": 4289780,
+      "p99_ns": 5066326,
+      "max_ns": 6017365,
+      "bytes_written": 18083840,
+      "read_bytes": 0,
+      "rchar": 1213044,
+      "ops_per_sec": 262.735
+    },
+    {
+      "name": "profile",
+      "count": 10000,
+      "wall_ns": 2262238846,
+      "total_ns": 2232662988,
+      "p50_ns": 207792,
+      "p95_ns": 298362,
+      "p99_ns": 392276,
+      "max_ns": 9482503,
+      "bytes_written": 53248,
+      "read_bytes": 110592,
+      "rchar": 2631549,
+      "ops_per_sec": 4420.400
+    },
+    {
+      "name": "order_page",
+      "count": 1000,
+      "wall_ns": 818576416,
+      "total_ns": 816312270,
+      "p50_ns": 717751,
+      "p95_ns": 1352701,
+      "p99_ns": 1971263,
+      "max_ns": 25284126,
+      "bytes_written": 0,
+      "read_bytes": 4800512,
+      "rchar": 18444288,
+      "ops_per_sec": 1221.633
+    },
+    {
+      "name": "order_detail",
+      "count": 1000,
+      "wall_ns": 1538949344,
+      "total_ns": 1536734176,
+      "p50_ns": 1430217,
+      "p95_ns": 2680586,
+      "p99_ns": 2987348,
+      "max_ns": 8823622,
+      "bytes_written": 0,
+      "read_bytes": 29528064,
+      "rchar": 33965298,
+      "ops_per_sec": 649.794
+    }
+  ],
+  "footprints": [
+    {
+      "point": "baseline",
+      "apparent_bytes": 210259071,
+      "allocated_bytes": 210288640,
+      "log_bytes": 209715200,
+      "files": 49
+    },
+    {
+      "point": "hot",
+      "apparent_bytes": 337090695,
+      "allocated_bytes": 337121280,
+      "log_bytes": 209920000,
+      "files": 62
+    },
+    {
+      "point": "settled",
+      "apparent_bytes": 337248480,
+      "allocated_bytes": 337276928,
+      "log_bytes": 209956864,
+      "files": 62
+    },
+    {
+      "point": "compacted",
+      "apparent_bytes": 337178851,
+      "allocated_bytes": 337207296,
+      "log_bytes": 209956864,
+      "files": 62
+    }
+  ],
+  "opens": [],
+  "census": [],
+  "notes": [
+    "References, not an embedded line-item array: the shape of the data is held equal across all five so the numbers compare storage and access paths rather than modelling choices.",
+    "A one-node replica set, because a multi-document transaction needs one. The micro MongoDB row is standalone.",
+    "Measured on the RFC 0065 producer/consumer harness: `wall_ns` is the phase's wall clock, `total_ns` is the sum of the timed windows, and the percentiles are pooled across every consumer. Read counters are absent (phase 4)."
+  ]
+}
