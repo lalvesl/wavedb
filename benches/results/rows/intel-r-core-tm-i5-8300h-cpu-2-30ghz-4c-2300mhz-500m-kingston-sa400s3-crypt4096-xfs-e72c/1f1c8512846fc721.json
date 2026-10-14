@@ -1,0 +1,149 @@
+
+{
+  "schema": "wavedb-bench/2",
+  "digest": "1f1c8512846fc721",
+  "timestamp": "2026-11-29T05-45Z",
+  "key": {
+    "system": "mongodb",
+    "system_version": "8.2.12",
+    "variant": "-",
+    "durability": "relaxed",
+    "workload": "micro",
+    "tier": "small",
+    "dataset_revision": 1,
+    "generator_seed": 42,
+    "consumers": 1,
+    "host_key": "intel-r-core-tm-i5-8300h-cpu-2-30ghz-4c-2300mhz-500m-kingston-sa400s3-crypt4096-xfs-e72c",
+    "cage_revision": 1,
+    "wavedb_git_sha": "",
+    "seeded": false
+  },
+  "provenance": {
+    "dirty": false,
+    "caged": true,
+    "forced": true
+  },
+  "bracket": "server",
+  "compression": "snappy (WiredTiger default)",
+  "retains_history": false,
+  "live_records": 200000,
+  "logical_bytes": 50800000,
+  "materialise_ms": 0,
+  "seed_path": "",
+  "settings": {
+    "writeConcern": "{ w: 1, j: false }",
+    "storage_engine": "WiredTiger",
+    "wiredTigerCacheSizeGB": "0.25",
+    "transport": "loopback TCP",
+    "operation": "one document per request"
+  },
+  "phases": [
+    {
+      "name": "insert",
+      "count": 200000,
+      "wall_ns": 37028094374,
+      "total_ns": 36526978048,
+      "p50_ns": 173395,
+      "p95_ns": 235820,
+      "p99_ns": 299055,
+      "max_ns": 12096297,
+      "bytes_written": 111345664,
+      "read_bytes": 0,
+      "rchar": 962678,
+      "ops_per_sec": 5401.304
+    },
+    {
+      "name": "read_hot",
+      "count": 50000,
+      "wall_ns": 9071092386,
+      "total_ns": 8947969461,
+      "p50_ns": 171674,
+      "p95_ns": 219409,
+      "p99_ns": 283715,
+      "max_ns": 2934987,
+      "bytes_written": 49152,
+      "read_bytes": 0,
+      "rchar": 231175,
+      "ops_per_sec": 5512.015
+    },
+    {
+      "name": "read_cold",
+      "count": 50000,
+      "wall_ns": 9230418026,
+      "total_ns": 9109303653,
+      "p50_ns": 171596,
+      "p95_ns": 241461,
+      "p99_ns": 353684,
+      "max_ns": 4541017,
+      "bytes_written": 53248,
+      "read_bytes": 0,
+      "rchar": 25077531,
+      "ops_per_sec": 5416.873
+    },
+    {
+      "name": "read_disk",
+      "count": 50000,
+      "wall_ns": 9652934059,
+      "total_ns": 9533271017,
+      "p50_ns": 171277,
+      "p95_ns": 251197,
+      "p99_ns": 676718,
+      "max_ns": 19478513,
+      "bytes_written": 53248,
+      "read_bytes": 22421504,
+      "rchar": 25077535,
+      "ops_per_sec": 5179.772
+    },
+    {
+      "name": "update",
+      "count": 50000,
+      "wall_ns": 23405926277,
+      "total_ns": 23254243989,
+      "p50_ns": 219893,
+      "p95_ns": 437609,
+      "p99_ns": 1639711,
+      "max_ns": 273709307,
+      "bytes_written": 592150528,
+      "read_bytes": 0,
+      "rchar": 175597743,
+      "ops_per_sec": 2136.211
+    }
+  ],
+  "footprints": [
+    {
+      "point": "baseline",
+      "apparent_bytes": 209787760,
+      "allocated_bytes": 209817600,
+      "log_bytes": 209715200,
+      "files": 23
+    },
+    {
+      "point": "hot",
+      "apparent_bytes": 258582829,
+      "allocated_bytes": 268206080,
+      "log_bytes": 209956864,
+      "files": 30
+    },
+    {
+      "point": "settled",
+      "apparent_bytes": 258567203,
+      "allocated_bytes": 258600960,
+      "log_bytes": 209960960,
+      "files": 29
+    },
+    {
+      "point": "compacted",
+      "apparent_bytes": 240053647,
+      "allocated_bytes": 240091136,
+      "log_bytes": 210034688,
+      "files": 30
+    }
+  ],
+  "opens": [],
+  "census": [],
+  "notes": [
+    "Retains no superseded versions: `replace_one` overwrites the document and the previous one is unrecoverable.",
+    "The only peer that compresses its data by default, which is why the compression column exists at all.",
+    "Measured on the RFC 0065 producer/consumer harness: `wall_ns` is the phase's wall clock, `total_ns` is the sum of the timed windows, and the percentiles are pooled across every consumer. Read counters are absent (phase 4)."
+  ]
+}
