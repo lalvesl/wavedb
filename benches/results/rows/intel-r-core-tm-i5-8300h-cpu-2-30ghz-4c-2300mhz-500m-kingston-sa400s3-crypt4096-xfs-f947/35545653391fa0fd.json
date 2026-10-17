@@ -1,0 +1,139 @@
+
+{
+  "schema": "wavedb-bench/2",
+  "digest": "35545653391fa0fd",
+  "timestamp": "2026-11-26T16-42Z",
+  "key": {
+    "system": "valkey",
+    "system_version": "9.1.2",
+    "variant": "-",
+    "durability": "durable",
+    "workload": "micro",
+    "tier": "smoke",
+    "dataset_revision": 1,
+    "generator_seed": 42,
+    "consumers": 1,
+    "host_key": "intel-r-core-tm-i5-8300h-cpu-2-30ghz-4c-2300mhz-500m-kingston-sa400s3-crypt4096-xfs-f947",
+    "cage_revision": 1,
+    "wavedb_git_sha": "",
+    "seeded": false
+  },
+  "provenance": {
+    "dirty": true,
+    "caged": true,
+    "forced": true
+  },
+  "bracket": "server",
+  "compression": "none",
+  "retains_history": false,
+  "live_records": 200000,
+  "logical_bytes": 50800000,
+  "materialise_ms": 0,
+  "seed_path": "",
+  "settings": {
+    "appendonly": "yes",
+    "appendfsync": "always",
+    "save": "\"\" (no RDB snapshots)",
+    "auto-aof-rewrite-percentage": "0 (rewritten by the row only)",
+    "maxmemory": "unset (the whole dataset is resident)",
+    "transport": "unix socket",
+    "client": "hand-rolled RESP2, pipelined",
+    "index": "a set per tag value, client-kept"
+  },
+  "phases": [
+    {
+      "name": "insert",
+      "count": 200000,
+      "wall_ns": 472863469349,
+      "total_ns": 472104366656,
+      "p50_ns": 2296185,
+      "p95_ns": 2923186,
+      "p99_ns": 3158640,
+      "max_ns": 28808022,
+      "bytes_written": 907534336,
+      "read_bytes": 0,
+      "rchar": 89966390,
+      "ops_per_sec": 422.955
+    },
+    {
+      "name": "read_hot",
+      "count": 50000,
+      "wall_ns": 1147655155,
+      "total_ns": 1054840276,
+      "p50_ns": 20494,
+      "p95_ns": 23352,
+      "p99_ns": 28026,
+      "max_ns": 1483223,
+      "bytes_written": 0,
+      "read_bytes": 0,
+      "rchar": 2125761,
+      "ops_per_sec": 43567.094
+    },
+    {
+      "name": "read_cold",
+      "count": 50000,
+      "wall_ns": 1143984678,
+      "total_ns": 1050888073,
+      "p50_ns": 20579,
+      "p95_ns": 23056,
+      "p99_ns": 30192,
+      "max_ns": 315364,
+      "bytes_written": 0,
+      "read_bytes": 0,
+      "rchar": 2125662,
+      "ops_per_sec": 43706.879
+    },
+    {
+      "name": "update",
+      "count": 50000,
+      "wall_ns": 121786587355,
+      "total_ns": 121584174192,
+      "p50_ns": 2365108,
+      "p95_ns": 2981296,
+      "p99_ns": 3257212,
+      "max_ns": 17802383,
+      "bytes_written": 229404672,
+      "read_bytes": 0,
+      "rchar": 27088877,
+      "ops_per_sec": 410.554
+    }
+  ],
+  "footprints": [
+    {
+      "point": "baseline",
+      "apparent_bytes": 177,
+      "allocated_bytes": 8192,
+      "log_bytes": 0,
+      "files": 3
+    },
+    {
+      "point": "hot",
+      "apparent_bytes": 113154783,
+      "allocated_bytes": 222699520,
+      "log_bytes": 0,
+      "files": 3
+    },
+    {
+      "point": "settled",
+      "apparent_bytes": 113154783,
+      "allocated_bytes": 222699520,
+      "log_bytes": 0,
+      "files": 3
+    },
+    {
+      "point": "compacted",
+      "apparent_bytes": 45390639,
+      "allocated_bytes": 45395968,
+      "log_bytes": 0,
+      "files": 3
+    }
+  ],
+  "opens": [],
+  "census": [],
+  "notes": [
+    "Retains no superseded versions: HSET overwrites the fields in place.",
+    "An update reads the old tag first (to move the row between tag sets), so it is two round trips; insert is one.",
+    "Holds the whole dataset in memory; there is no cache budget to equalise. A restart replays the append-only file, so the phases after it read a resident dataset, not a cold one.",
+    "Measured on the RFC 0065 producer/consumer harness: `wall_ns` is the phase's wall clock, `total_ns` is the sum of the timed windows, and the percentiles are pooled across every consumer. Read counters are absent (phase 4)."
+  ]
+}
