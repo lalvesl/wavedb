@@ -97,6 +97,9 @@ pub trait Engineish {
     /// Drop settled cache entries down to `budget`.
     fn evict(&self, budget: usize);
 
+    /// Empty the decoded-page cache, as a reopen finds it.
+    fn drop_page_cache(&self);
+
     /// Drop settled cache entries down to the budget the store was opened
     /// with — on a sharded database, this data shard's share of it.
     fn evict_to_budget(&self);
@@ -145,6 +148,10 @@ impl Engineish for PageStore {
 
     fn evict(&self, budget: usize) {
         self.evict_settled(budget);
+    }
+
+    fn drop_page_cache(&self) {
+        Self::drop_page_cache(self);
     }
 
     fn evict_to_budget(&self) {

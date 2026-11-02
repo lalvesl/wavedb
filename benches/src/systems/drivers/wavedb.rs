@@ -289,19 +289,22 @@ impl<E: Engineish> Driver for WavedbDriver<E> {
             // Settle, so the read phase does not measure the insert phase's
             // deferred work.
             "insert" => self.engine.drain(),
-            // Empty the engine's own cache — the counterpart of reopening the
-            // SQLite connection. The OS page cache stays warm on both sides.
+            // Empty the engine's own caches, records and decoded pages — what
+            // a restart finds, the counterpart of reopening the SQLite
+            // connection. The OS page cache stays warm on both sides.
             "read_hot" => {
                 self.engine.evict(0);
+                self.engine.drop_page_cache();
                 Ok(())
             }
             // Empty the OS page cache as well: the reads of `read_cold` made
             // nothing dirty, but settle first so every page of the store is
-            // clean and `DONTNEED` can take it. The engine's cache goes
-            // again, since `read_cold` filled it.
+            // clean and `DONTNEED` can take it. The engine's caches go
+            // again, since `read_cold` filled them.
             "read_cold" => {
                 self.engine.drain()?;
                 self.engine.evict(0);
+                self.engine.drop_page_cache();
                 self.dir
                     .as_deref()
                     .map_or(Ok(()), crate::page_cache::drop_dir)

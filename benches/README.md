@@ -185,11 +185,12 @@ path. The row's own `notes` say so in the results file.
 A micro row runs `insert`, `read_hot`, `read_cold`, `read_disk`, `update`. The
 two cold ones differ in **which caches are empty**:
 
-- `read_cold` — the engine's own cache is empty and the OS page cache is warm:
+- `read_cold` — the engine's own caches are empty (WaveDB's records and its
+  decoded pages) and the OS page cache is warm:
   a database restarted on the same machine, reusing the fs cache. At the
   small tier the data fits in the cage's RAM, so this stays close to
   `read_hot`.
-- `read_disk` — the engine's cache **and** the OS page cache of its data files
+- `read_disk` — the engine's caches **and** the OS page cache of its data files
   are empty, so the reads hit the disk. The system is quiesced first (WaveDB
   drained, SQLite checkpointed and closed, a server stopped), every file of
   its directory is dropped with `posix_fadvise(DONTNEED)` (no root; clean
@@ -197,6 +198,10 @@ two cold ones differ in **which caches are empty**:
   memory in both.
 
 Rows recorded before `read_disk` existed lack the phase and show `—`.
+WaveDB rows before 2026-12-03 emptied only its record cache at both
+boundaries: its decoded pages (up to `page_cache_bytes`, 64 MiB) stayed warm,
+so their `read_cold` and `read_disk` read pages from RAM — `read_disk` faster
+than `read_cold`, with almost no bytes from the disk.
 
 The MongoDB seed additionally needs **unprivileged user namespaces** on the
 build host: `mongod` aborts in the Nix sandbox (its tcmalloc `CHECK`s on
