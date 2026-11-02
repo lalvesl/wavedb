@@ -147,6 +147,21 @@ impl<'a> DiskHeaders<'a> {
     }
 }
 
+#[cfg(feature = "inspection")]
+impl DiskHeaders<'_> {
+    /// Every header read so far, by the link it was read through: the ones
+    /// a walk named, which a reconstruction keeps live (RFC 0089).
+    #[must_use]
+    pub fn read_so_far(&self) -> Vec<(HeaderLink, Header)> {
+        self.seen
+            .iter()
+            .filter_map(|(&at, (blocks, h))| {
+                Some((HeaderLink::new(at, *blocks), h.clone()?))
+            })
+            .collect()
+    }
+}
+
 impl HeaderSource for DiskHeaders<'_> {
     // The disk is read on the spot: the future is ready at once.
     fn get(

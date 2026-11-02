@@ -46,6 +46,8 @@ mod codec;
 mod window;
 
 use body::{Columns, Cuts};
+#[cfg(feature = "inspection")]
+pub use codec::EnvelopeInfo;
 
 /// Per-page prefix: `payload_len (u32)`.
 const LEN_PREFIX: usize = 4;
