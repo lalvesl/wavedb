@@ -142,6 +142,10 @@ tracing-subscriber = { version = "0.3.23", features = ["fmt"] }
 proc-macro2 = "1.0.107"
 quote = "1.0.47"
 syn = { version = "3.0.6", features = ["full", "extra-traits"] }
+# JSON of a decoded value, only under `wavedb-wire`'s `inspection` feature
+# (RFC 0089): never in a production build.
+serde = { version = "1", default-features = false, features = ["std"] }
+serde_json = "1"
 wasm-bindgen = "0.2.129"
 wasm-bindgen-futures = "0.4.79"
 # default-features off: the `json` default drags serde + serde_json into

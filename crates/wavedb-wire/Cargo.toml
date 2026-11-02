@@ -26,6 +26,11 @@ crc32fast = { workspace = true, optional = true }
 # `compress` / `decompress` stages (`encode(&v).compress()`).
 zstd = { workspace = true, optional = true }
 
+# JSON of any value (RFC 0089): `Inspect`, `Json`, and `serde` /
+# `serde_json` re-exported. Never in a production build.
+serde = { workspace = true, optional = true }
+serde_json = { workspace = true, optional = true }
+
 [features]
 # Compression on by default; a build that must not link zstd (the browser
 # client) takes the crate with `default-features = false`, as the workspace
@@ -37,6 +42,9 @@ validation = ["dep:crc32fast"]
 # zstd stages in the pipelines: `encode(&v).compress()`,
 # `decode(&b).decompress()`. One frame, its size in its own header.
 compress = ["dep:zstd"]
+# JSON of any value, for the inspect tool (RFC 0089). Off by default; turning
+# it on anywhere in a build turns it on for every type that derives `WaveWire`.
+inspection = ["dep:serde", "dep:serde_json"]
 
 [dev-dependencies]
 # The decode-against-view benches (`benches/views.rs`, RFC 0076).
