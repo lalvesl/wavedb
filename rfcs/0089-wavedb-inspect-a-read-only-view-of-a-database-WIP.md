@@ -56,7 +56,10 @@ not a feature the schema crate declares):
 a match over the listed types' `STRUCT_HASH`es (no `dyn`, no table) giving
 each its name, its lanes in declaration order (recency, removals, every
 `#[wavedb::list]`, every `#[wavedb::pivot]`, fuzzy postings, their delta
-slots), and a decode of its record bytes to a `serde_json::Value`.
+slots), and a decode of its record bytes written straight to the output
+(a `Serialize`, `Json(&value)`) — not through a `serde_json::Value`, whose
+`Number` holds no integer past 64 bits without `arbitrary_precision`; the
+writer takes a `u128` whole.
 
 **Nothing of it reaches production.** Every API the tool needs is behind a
 feature `inspection` in the crate that owns it, off by default; the server,
