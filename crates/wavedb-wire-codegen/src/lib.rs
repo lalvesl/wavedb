@@ -27,6 +27,7 @@ use quote::{format_ident, quote};
 use syn::{Data, DataStruct, DeriveInput, Fields, spanned::Spanned};
 
 mod enums;
+mod inspect;
 mod twin;
 
 use twin::{Twin, field_list};
@@ -59,14 +60,20 @@ pub fn expand_as(
     k: &TokenStream,
     own: bool,
 ) -> syn::Result<TokenStream> {
-    match &input.data {
-        Data::Struct(data) => Ok(expand_struct(input, data, k, own)),
-        Data::Enum(data) => enums::expand_enum(input, data, k, own),
-        Data::Union(_) => Err(syn::Error::new(
-            input.span(),
-            "WaveWire cannot be derived for unions",
-        )),
+    let mut out = match &input.data {
+        Data::Struct(data) => expand_struct(input, data, k, own),
+        Data::Enum(data) => enums::expand_enum(input, data, k, own)?,
+        Data::Union(_) => {
+            return Err(syn::Error::new(
+                input.span(),
+                "WaveWire cannot be derived for unions",
+            ));
+        }
+    };
+    if !no_inspect(input) {
+        out.extend(inspect::expand(input, k));
     }
+    Ok(out)
 }
 
 /// The bodies of one `WaveWire` impl's methods.
@@ -94,6 +101,24 @@ impl Bodies {
     }
 }
 
+/// Whether `input` carries `#[wave_wire(no_inspect)]`: its JSON impls are the
+/// author's own, not the derive's (RFC 0089).
+fn no_inspect(input: &DeriveInput) -> bool {
+    let mut skip = false;
+    for attr in input
+        .attrs
+        .iter()
+        .filter(|a| a.path().is_ident("wave_wire"))
+    {
+        // `own_view` reports a malformed option; this reads only its own.
+        let _ = attr.parse_nested_meta(|meta| {
+            skip |= meta.path.is_ident("no_inspect");
+            Ok(())
+        });
+    }
+    skip
+}
+
 /// Whether `input` carries `#[wave_wire(own_view)]`.
 fn own_view(input: &DeriveInput) -> syn::Result<bool> {
     let mut own = false;
@@ -103,12 +128,14 @@ fn own_view(input: &DeriveInput) -> syn::Result<bool> {
         .filter(|a| a.path().is_ident("wave_wire"))
     {
         attr.parse_nested_meta(|meta| {
-            if meta.path.is_ident("own_view") {
+            if meta.path.is_ident("no_inspect") {
+                Ok(())
+            } else if meta.path.is_ident("own_view") {
                 own = true;
                 Ok(())
             } else {
                 Err(meta
-                    .error("unknown `wave_wire` option; expected `own_view`"))
+                    .error("unknown `wave_wire` option; expected `own_view` or `no_inspect`"))
             }
         })?;
     }

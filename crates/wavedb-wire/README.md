@@ -162,6 +162,18 @@ The workspace takes this crate with `default-features = false`, so a build
 that must not link zstd (the browser client) does not; `wavedb-storage` turns
 `compress` on.
 
+## Feature `inspection` — JSON of any value
+
+Off by default (RFC 0089): adds `serde` and `serde_json` (re-exported as
+`wavedb_wire::serde` / `serde_json`), the trait `Inspect`, the wrapper
+`Json(&value)` (a `Serialize`) and the gate macro `if_inspection!`. The
+derive emits `impl Inspect` and `impl serde::Serialize` for every type inside
+`if_inspection!`, so no deriving crate declares the feature and turning it on
+anywhere in a build turns it on for every type. The shape — objects for
+structs, `"0x…"` hex for bytes, arrays for lists, `null` or the value for
+`Option`, serde's external tag for enums — is in `src/inspect.rs`. It is a
+tool's feature (the inspect binary), never part of a production build.
+
 ## What it does *not* do
 
 - **The bytes carry no type tag.** `from_wire::<T>` does not check "is this really
