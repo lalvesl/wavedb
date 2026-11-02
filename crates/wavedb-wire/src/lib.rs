@@ -80,6 +80,18 @@ pub use checked::{
     CRC_PREFIX_LEN, from_wire_checked, to_wire_checked, view_wire_checked,
 };
 
+// JSON of any value (feature `inspection`, RFC 0089).
+#[cfg(feature = "inspection")]
+mod inspect;
+
+#[cfg(feature = "inspection")]
+pub use inspect::{Inspect, Json, hex, hex_number};
+#[cfg(feature = "inspection")]
+pub use {serde, serde_json};
+
+// `if_inspection!`: the feature gate the derive wraps its serde impls in.
+mod gate;
+
 // Pipelines: encode or decode, checked and compressed (feature `compress`).
 mod pipe;
 
@@ -141,58 +153,8 @@ pub enum Error {
 /// Shorthand for a `Result` carrying the wire [`Error`](enum@Error).
 pub type Result<T> = core::result::Result<T, Error>;
 
-/// A forward-only byte cursor over a borrowed buffer, used for both the stack
-/// and heap sections during decode.
-#[derive(Clone)]
-pub struct Cursor<'a> {
-    buf: &'a [u8],
-    pos: usize,
-}
-
-impl<'a> Cursor<'a> {
-    /// Wrap a byte slice.
-    #[must_use]
-    pub const fn new(buf: &'a [u8]) -> Self {
-        Self { buf, pos: 0 }
-    }
-
-    /// Bytes consumed so far — how `Vec` decode finds where one unit ends.
-    #[must_use]
-    pub const fn pos(&self) -> usize {
-        self.pos
-    }
-
-    /// The bytes not yet consumed, without consuming them.
-    pub(crate) fn rest(&self) -> &'a [u8] {
-        &self.buf[self.pos..]
-    }
-
-    /// Bytes left in the buffer.
-    #[must_use]
-    pub const fn remaining(&self) -> usize {
-        self.buf.len() - self.pos
-    }
-
-    /// Consume exactly `n` bytes, or [`Error::UnexpectedEof`].
-    pub fn take(&mut self, n: usize) -> Result<&'a [u8]> {
-        if self.remaining() < n {
-            return Err(Error::UnexpectedEof);
-        }
-        let s = &self.buf[self.pos..self.pos + n];
-        self.pos += n;
-        Ok(s)
-    }
-
-    /// Read a little-endian `u8`.
-    pub fn u8(&mut self) -> Result<u8> {
-        Ok(self.take(1)?[0])
-    }
-
-    /// Read a little-endian `u32` length slot.
-    pub fn u32(&mut self) -> Result<u32> {
-        Ok(u32::from_le_bytes(self.take(4)?.try_into().unwrap()))
-    }
-}
+mod cursor;
+pub use cursor::Cursor;
 
 /// A type with a deterministic, platform-independent wire layout.
 ///
