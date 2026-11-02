@@ -37,6 +37,12 @@ tools.workspace = true
 # test or a bench. Off by default; a build without it compiles none of it.
 probe = []
 
+# The read-only snapshot of a database directory (`src/inspection/`, RFC 0089
+# phase 2): its MANIFEST, roots blocks, header chains, page indexes, pages and
+# allocator, read with no lock and no write. Off by default; a build without
+# it compiles none of it.
+inspection = []
+
 [dev-dependencies]
 # The object-store tests run against a local versitygw.
 wavedb-platform = { workspace = true, features = ["test-server"] }

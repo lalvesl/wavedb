@@ -162,6 +162,16 @@ impl BlockAllocator {
         out
     }
 
+    /// Every hole, lowest first: the free runs inside the files (RFC 0089).
+    #[cfg(feature = "inspection")]
+    #[must_use]
+    pub fn holes(&self) -> Vec<Run> {
+        self.files
+            .values()
+            .flat_map(|f| f.free.iter().map(|(&s, &c)| Run::new(s, c)))
+            .collect()
+    }
+
     /// The file new runs go to, while one is open to them.
     #[must_use]
     pub fn active(&self) -> Option<u64> {

@@ -131,3 +131,48 @@ fn lock(file: &File) -> StorageResult<()> {
         }
     }
 }
+
+#[cfg(feature = "inspection")]
+impl BlockFile {
+    /// The data files in `dir` as an inspection reads them (RFC 0089): each
+    /// opened **read-only and not locked**, so a store or a node holding the
+    /// directory is no obstacle, and nothing can be written, cut or
+    /// repaired through it. The page cache is off. A directory that does not
+    /// exist is no data files. The lengths are the files' as they are now;
+    /// a file growing under the snapshot is read as far as it was.
+    ///
+    /// # Errors
+    /// [`StorageError::Io`](crate::StorageError::Io) on a filesystem failure.
+    pub fn open_read_only(
+        dir: &Path,
+        seed: [u64; 4],
+        object_backed: bool,
+    ) -> StorageResult<Self> {
+        let file = Self::open_with(
+            dir,
+            seed,
+            object_backed,
+            crate::page_cache::PageCache::new(0),
+        );
+        let entries = match std::fs::read_dir(dir) {
+            Ok(entries) => entries,
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => {
+                return Ok(file);
+            }
+            Err(e) => return Err(e.into()),
+        };
+        for entry in entries {
+            let entry = entry?;
+            let Some(start) = entry.file_name().to_str().and_then(start_of)
+            else {
+                continue;
+            };
+            let handle = File::open(entry.path())?;
+            let len = handle.metadata()?.len();
+            file.files
+                .borrow_mut()
+                .insert(start, DataFile::new(Backing::File(handle), len));
+        }
+        Ok(file)
+    }
+}

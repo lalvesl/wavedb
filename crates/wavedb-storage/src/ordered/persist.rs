@@ -80,7 +80,11 @@ pub struct EntryRecord {
 }
 
 impl GroupRecord {
-    pub(super) fn group(self) -> StorageResult<Group> {
+    /// The group it restates.
+    ///
+    /// # Errors
+    /// [`StorageError::Corrupt`] for a shape or a base that is not one.
+    pub fn group(self) -> StorageResult<Group> {
         let shape = Shape::from_bytes(self.shape)
             .ok_or(StorageError::Corrupt("a group's shape"))?;
         if !Group::holds_base(self.base_block) {

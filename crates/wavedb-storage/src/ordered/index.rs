@@ -101,6 +101,13 @@ impl PageIndex {
             .unwrap_or(Found::Uncovered)
     }
 
+    /// The tree, to read (RFC 0089).
+    #[cfg(feature = "inspection")]
+    #[must_use]
+    pub const fn tree(&self) -> &Tree {
+        &self.tree
+    }
+
     /// What `at` names.
     #[must_use]
     pub fn at(&self, at: Slot) -> Option<Found> {
