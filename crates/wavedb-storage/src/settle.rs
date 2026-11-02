@@ -41,6 +41,15 @@ impl PageStore {
         self.cache.borrow_mut().evict(budget_bytes);
     }
 
+    /// Empty the page cache — the decoded pages reads keep — as a reopen
+    /// finds it. Nothing is lost: every page is in its data file (or, in
+    /// object mode, in the RAM laid out as one), so the next read of each
+    /// reads and decodes it again. What a benchmark's cold read needs, beside
+    /// [`evict_settled`](Self::evict_settled).
+    pub fn drop_page_cache(&self) {
+        self.file.page_cache().clear();
+    }
+
     /// The record-cache budget this store was opened with
     /// ([`StoreOptions::record_cache_bytes`](crate::StoreOptions::record_cache_bytes)).
     #[must_use]

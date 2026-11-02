@@ -1101,6 +1101,29 @@ mod tests {
     }
 
     #[test]
+    fn a_dropped_page_cache_reads_its_pages_again() {
+        let d = tempfile::tempdir().unwrap();
+        let s = open(d.path());
+        block_on(async {
+            s.apply(&[Write::Put(nonunique(1), rec(SH, b"paged"))])
+                .await
+                .unwrap();
+            s.drain().unwrap();
+            s.evict_settled(0);
+            assert!(s.get(nonunique(1)).await.unwrap().is_some());
+            assert!(!s.file.page_cache().is_empty(), "a read keeps its page");
+            s.drop_page_cache();
+            assert!(s.file.page_cache().is_empty(), "dropped whole");
+            assert_eq!(
+                s.get(nonunique(1)).await.unwrap(),
+                Some(rec(SH, b"paged")),
+                "the page is read again"
+            );
+            assert!(!s.file.page_cache().is_empty(), "and kept again");
+        });
+    }
+
+    #[test]
     fn a_reopen_reads_compressed_pages() {
         let d = tempfile::tempdir().unwrap();
         // Repetitive bodies → pages store Zstd, read back after the reopen
