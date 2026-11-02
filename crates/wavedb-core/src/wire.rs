@@ -17,6 +17,12 @@ pub use wavedb_wire::{
     WaveWire, Wire, from_wire, to_wire, to_wire_pair, view_wire,
 };
 
+// The rest of the wire's surface by glob, so a derive naming
+// `::wavedb_core::wire` finds what the wire's features add (`if_inspection!`,
+// and under `inspection` `Inspect`, `Json`, `serde`) without this crate
+// declaring a feature for them (RFC 0089). The explicit names above win.
+pub use wavedb_wire::*;
+
 // The crc32-framed checked encoding, behind the same-named `validation`
 // feature (forwarded to `wavedb-wire/validation` in Cargo.toml).
 #[cfg(feature = "validation")]
