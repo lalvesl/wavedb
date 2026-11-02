@@ -109,7 +109,9 @@ refactor:
 - **No `dyn`, no sum-type registries.** Dispatch is a generated `match` on
   `STRUCT_HASH` to monomorphized arms.
 - **No serde.** Byte layouts are `WaveWire`, defined in `docs/wire_format.md`,
-  platform-independent (`usize`/`isize` never encodable).
+  platform-independent (`usize`/`isize` never encodable). The one exception:
+  `serde`/`serde_json` under `wavedb-wire`'s `inspection` feature (RFC 0089),
+  for the inspect tool, never in a production build.
 - **`async` end to end** on every public surface; native = Tokio, wasm =
   `wasm_bindgen_futures`. No blocking I/O behind an async signature.
 - **Identity-load-bearing dependencies are pinned exactly** (`=x.y.z`; see

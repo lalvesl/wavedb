@@ -83,6 +83,11 @@ Full rationale in `docs/development_standards.md`. The load-bearing ones:
   expansions too — no fn-pointer tables, no runtime registration.
 - **No serde.** Byte layouts are the `WaveWire` codec (`docs/wire_format.md`):
   `[STACK fixed-size][HEAP variable]`, little-endian, `usize`/`isize` never encodable.
+  One exception, the way `probe` is to "no unsafe": `serde` and `serde_json`
+  only under `wavedb-wire`'s `inspection` feature (RFC 0089) — JSON of a
+  decoded value for the inspect tool, never in a production build; the derive
+  wraps its impls in `wavedb_wire::if_inspection!`, so no deriving crate
+  declares the feature.
 - **`seahash` is pinned `=4.1.0`** — STRUCT_HASH identity is load-bearing; never loosen.
   It is vendored in `crates/seahash` (safe, `const fn`, edition 2024 — thanks to Redox OS);
   `tests/golden.rs` there pins its output to the published 4.1.0 bit for bit, and a

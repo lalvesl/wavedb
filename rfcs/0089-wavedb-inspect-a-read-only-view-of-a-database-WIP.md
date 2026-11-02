@@ -1,6 +1,6 @@
 # RFC 0089 — `wavedb-inspect`: a read-only view of a database
 
-- **Status:** Planned (opened 2026-12-03)
+- **Status:** WIP (opened 2026-12-03; phase 1 built 2026-12-03)
 - **Builds on:** [RFC 0003] (the wire format), [RFC 0070] (the object
   store), [RFC 0071] (data files by address), [RFC 0072] (headers and the
   walk), [RFC 0073] (data and storage shards), [RFC 0081] (packs, spans),
@@ -50,8 +50,9 @@ fn main() -> std::process::ExitCode {
 }
 ```
 
-`expose_server!` emits `InspectRegistry` when the schema crate's feature
-`inspection` is on — the same pattern as `server-side` and `client-side`:
+`expose_server!` emits `InspectRegistry` when `wavedb-wire`'s feature
+`inspection` is on (§2: checked in the wire crate, through `if_inspection!`,
+not a feature the schema crate declares):
 a match over the listed types' `STRUCT_HASH`es (no `dyn`, no table) giving
 each its name, its lanes in declaration order (recency, removals, every
 `#[wavedb::list]`, every `#[wavedb::pivot]`, fuzzy postings, their delta
@@ -66,10 +67,19 @@ binary is built on its own (`cargo build -p app-inspect`), or left out of
 
 ### §2 Wire: `inspection` emits `Serialize`
 
-`wavedb-wire`'s feature `inspection` adds `serde`, and the derive (through
-`wavedb-wire-codegen`) emits `impl serde::Serialize` under
-`cfg(feature = "inspection")` of the crate deriving — the schema crate's,
-as for the side features. Hand impls for the wire's own types:
+`wavedb-wire`'s feature `inspection` adds `serde` and `serde_json`
+(re-exported as `wavedb_wire::serde` / `wavedb_wire::serde_json`), and the
+derive (through `wavedb-wire-codegen`) emits `impl Inspect` and
+`impl serde::Serialize`, wrapped in `wavedb_wire::if_inspection! { … }`: a
+macro that expands to its input when `wavedb-wire`'s own feature is on and to
+nothing otherwise. The feature is therefore checked in `wavedb-wire`, once —
+no crate that derives `WaveWire` declares it, and none gets an
+`unexpected_cfgs` warning — and turning it on anywhere in a build turns it on
+for every type. The inspect binary is built on its own, so the server, the
+client and the wasm build never get it. `Inspect` is a trait of the wire's
+(serde's own impls would print a `Vec<u8>` as numbers, and a foreign type
+like `ThinSlice` cannot take `Serialize` here); `Json(&v)` gives any
+`Inspect` value a `Serialize`. Hand impls for the wire's own types:
 
 - `Id`, `LocalId`: an object of their parts,
   `{"key":"0x…","tenant":"0x…","flag":0,"salt":"0x…"}`;
@@ -212,6 +222,35 @@ holds it.
 5. **Wire offsets (`--layout`):** each field of a record with where its
    stack and heap lie in it — the derive emitting its layout under
    `inspection`; an inspector of the wire itself.
+
+## Built: phase 1 (2026-12-03)
+
+- `wavedb-wire`: feature `inspection` (off by default; `serde`,
+  `serde_json`), the trait `Inspect` (with `inspect_slice`, the hook that
+  prints `u8` slices as hex without specialization), `Json<'a, T>`,
+  `hex`/`hex_number`, `inspect_serialize!`, and `if_inspection!` (two
+  `#[cfg]`'d definitions). Impls for the numbers, `bool`, `char`, `String`,
+  `NonZero*`, `()`, `Vec`, `[T; N]`, `ThinSlice`, `Option`, tuples,
+  `BTreeMap`, `Wire<T>` (its decoded `T`). The borrowed twins have none.
+- `wavedb-wire-codegen`: the derive emits `Inspect` + `Serialize` inside
+  `if_inspection!`; `#[wave_wire(no_inspect)]` leaves them to a hand impl.
+  `wavedb-macros`' derive and `PivotId` take it for free; core's `wire`
+  module now also glob-re-exports the wire so `::wavedb_core::wire::…` finds
+  the new names.
+- `wavedb-core`: hand impls in `inspection.rs` for `Id`, `LocalId`, `U48`,
+  `Succession`; `Metadata` and the rest are derived.
+- JSON shape: struct → object of fields; newtype → its field (so a
+  `{Name}PivotId` prints as its `LocalId`); other tuple struct and tuple →
+  array; enum → serde's external tag (`"Unit"`, `{"V": x}`, `{"V": [..]}`,
+  `{"V": {..}}`); bytes → `"0x…"` lowercase, `"0x"` empty; map → object when
+  the key prints as a string (`String`, byte containers), else an array of
+  `[key, value]` pairs; `Option` → `null` or the value; `Id` →
+  `{"key","tenant","flag","salt"}`, `LocalId` without `tenant`, parts in hex
+  without leading zeros, `flag` 0 or 1; `U48` → number.
+- Tests: reference JSON in `crates/wavedb-wire/tests/inspection.rs`,
+  `crates/wavedb-core/src/inspection.rs`,
+  `crates/wavedb-macros/tests/inspection.rs`; run with
+  `cargo test -p wavedb-wire -p wavedb-core -p wavedb-macros --features wavedb-wire/inspection`.
 
 ## Not in this RFC
 
