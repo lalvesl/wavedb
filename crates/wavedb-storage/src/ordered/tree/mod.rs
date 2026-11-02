@@ -140,6 +140,13 @@ impl Tree {
         Some(node)
     }
 
+    /// The root node, an inner node at offset 0 (RFC 0089).
+    #[cfg(feature = "inspection")]
+    #[must_use]
+    pub const fn root(&self) -> &Inner {
+        &self.root
+    }
+
     /// The leaf `at` names.
     #[must_use]
     pub fn leaf(&self, at: Slot) -> Option<&LeafNode> {

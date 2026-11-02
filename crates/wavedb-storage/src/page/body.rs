@@ -41,6 +41,12 @@ pub(super) struct Cuts {
 }
 
 impl Cuts {
+    /// Where the records' bytes start in the body (RFC 0089).
+    #[cfg(feature = "inspection")]
+    pub const fn data_start(&self) -> usize {
+        self.data.0
+    }
+
     /// Where `body`'s columns are; `None` unless it views as a body.
     pub fn of(body: &[u8]) -> Option<Self> {
         let r = view_wire::<PageBody>(body).ok()?;

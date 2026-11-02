@@ -92,6 +92,18 @@ fn sections(image: &[u8]) -> StorageResult<Vec<Section>> {
         .map_err(|_| StorageError::Corrupt("a pack's sections"))
 }
 
+/// The sections of the pack `image`, each `(slot, page image)` (RFC 0089).
+///
+/// # Errors
+/// [`StorageError::Corrupt`] for a pack that fails its checks.
+#[cfg(feature = "inspection")]
+pub fn sections_of(image: &[u8]) -> StorageResult<Vec<(u64, Vec<u8>)>> {
+    Ok(sections(image)?
+        .into_iter()
+        .map(|s| (s.struct_hash, s.image))
+        .collect())
+}
+
 /// The page image a run's bytes hold for the slot `struct_hash`: the bytes
 /// themselves, or — a pack — its section.
 ///

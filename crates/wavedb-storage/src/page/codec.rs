@@ -143,6 +143,64 @@ impl SlotPage {
     }
 }
 
+/// A stored page's envelope as it reads (RFC 0089): what sits outside the
+/// body, without opening the page.
+#[cfg(feature = "inspection")]
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct EnvelopeInfo {
+    /// The `STRUCT_HASH` of the slot whose page it is.
+    pub struct_hash: u64,
+    /// Whether the body is zstd'd (else stored plain).
+    pub zstd: bool,
+    /// The checked envelope's bytes, as stored: what the length prefix says.
+    pub stored_bytes: usize,
+    /// The body's bytes decoded.
+    pub body_bytes: usize,
+}
+
+#[cfg(feature = "inspection")]
+impl SlotPage {
+    /// The envelope of the stored page `buf` holds, its crc checked.
+    ///
+    /// # Errors
+    /// [`StorageError::Corrupt`] for a length out of range or a crc that
+    /// does not hold.
+    pub fn envelope_info(buf: &[u8]) -> StorageResult<EnvelopeInfo> {
+        let env = envelope_bytes(buf)?;
+        let envelope = view_wire_checked::<PageEnvelope>(env)
+            .map_err(|_| StorageError::Corrupt("page envelope"))?;
+        let (zstd, body_bytes) = match envelope.payload {
+            PagePayloadRef::Raw(raw) => (false, raw.len()),
+            PagePayloadRef::Zstd { raw_len, .. } => (true, raw_len as usize),
+        };
+        Ok(EnvelopeInfo {
+            struct_hash: envelope.struct_hash,
+            zstd,
+            stored_bytes: env.len(),
+            body_bytes,
+        })
+    }
+
+    /// Every record of a page as read — `(offset in the decoded body,
+    /// length, key, value)` — in key order. A page with writes not sealed
+    /// yet has none of its own: only pages read from bytes are shown.
+    #[must_use]
+    pub fn records_at(&self) -> Vec<(usize, usize, &[u8], &[u8])> {
+        let Some(cols) = self.columns() else {
+            return Vec::new();
+        };
+        let mut at = self.cuts.data_start();
+        (0..cols.len())
+            .filter_map(|i| {
+                let (key, value) = (cols.key(i)?, cols.record(i)?);
+                let here = at;
+                at += value.len();
+                Some((here, value.len(), key, value))
+            })
+            .collect()
+    }
+}
+
 /// The checked envelope's bytes inside a stored page: past the length
 /// prefix, and only as long as it says.
 fn envelope_bytes(buf: &[u8]) -> StorageResult<&[u8]> {
