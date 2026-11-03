@@ -255,6 +255,70 @@ holds it.
   `crates/wavedb-macros/tests/inspection.rs`; run with
   `cargo test -p wavedb-wire -p wavedb-core -p wavedb-macros --features wavedb-wire/inspection`.
 
+## Built: phase 2 (2026-12-03)
+
+`wavedb-storage` feature `inspection` (off by default), module
+`crates/wavedb-storage/src/inspection/`.
+
+- **Entry points.** `Snapshot::open(dir)` → `Snapshot { manifest:
+  ManifestInfo, storage_shards: Vec<StorageShard> }` (`Snapshot::data_shard(p)`
+  finds a data shard's storage shard). `StorageShard`: `files`, `roots`
+  (`RootsBlock`, newest first, the one a reopen roots in marked `live`),
+  `data_shards`, `incomplete`, `allocator`, and the readers
+  `pages() -> Vec<PageInfo>` and `page(addr, blocks: Option<u64>) ->
+  PageView`. `DataShard`: `root`, `headers` (`HeaderInfo` with its
+  `HeaderType`s and `LeafDiff`s: kind Whole/Entries/Gone, groups, entries),
+  `indexes` (`SlotIndex`: the tree's `IndexNode`s, the `LeafInfo`s, each
+  entry with quantum, flags, `run`, count, page, tail), `slots`, `error`.
+  `Source` is the one place bytes are read (`Source::Dir(BlockFile)`; an
+  enum, so the object store of phase 4 is a variant).
+- **No lock.** `BlockFile::open_read_only` opens each data file read-only
+  and skips `try_lock`; the rest of the engine's readers (`find_roots`,
+  `find_own_root`, `DiskHeaders`, `walk`) run over that handle unchanged. It
+  works while a `PageStore` or a node holds the directory (tested).
+- **The walk** is the reopen's: `find_roots` for a storage shard shared by
+  several data shards, `find_own_root` for one that writes its own files,
+  then `walk` from each root. A walk needs the registered types, which a
+  snapshot does not have: it passes every type the headers from the root
+  down to its horizon name, which is what a registry holds at open. The
+  headers the walk read are the **live** ones; the chain is then followed
+  further down by `prev` as far as the files hold it, those marked `Dead`.
+- **Cut windows.** What lies above the newest whole batch (above the
+  roots block `find_roots` returns, or above the root header) is read by a
+  scan for headers and roots blocks: `StorageShard::incomplete` gives its
+  first block and length, the headers there that read whole (they enter
+  their data shard's chain as `Incomplete`), the roots blocks, and — when
+  the files end with a trailer whose header does not read — that torn
+  header's address and length. A scan stops at 64 MiB above the root and
+  reports the range only.
+- **Pages** (`pages()`): one row per run any header names, per data shard,
+  plus a row per header and per roots block; `Live` when the rebuilt index
+  names the run, `Incomplete` when only headers above the newest whole batch
+  do, else `Dead`. Kind comes from reading the run: pack (sections with slot,
+  records, first and last key), delta (the slot is `delta_hash` of another a
+  header names), page, header, roots. A run that cannot be read or fails its
+  crc is a row with `error`, not a failure. `page()` works for any address.
+  `SectionView.records` give `(at, len, key, value)`, `at` in the decoded
+  body.
+- **Allocator**: `BlockAllocator::from_layout` over the files and the runs
+  the data shards name (live index runs, live headers, the roots block), then
+  `reclaim(true)` as an open does, so `free_tail` is what an open would cut.
+  Per file `live + holes + free_tail == blocks`; `deferred` is always 0 (a
+  reopen holds nothing back). A header sharing its block with a page is a
+  range of its own beside the page's, so live ranges can overlap there.
+- **Exposed from the engine**: `BlockFile::open_read_only` (new),
+  `DiskHeaders::read_so_far`, `BlockAllocator::holes`, `pack::sections_of`,
+  `Tree::root`, `PageIndex::tree`, `SlotPage::envelope_info` (+ `EnvelopeInfo`)
+  and `SlotPage::records_at`, all under the feature; `GroupRecord::group` is
+  `pub` (visibility only). The rest is crate-internal and used from inside.
+- **Different from §3**: a data shard's pages are listed per data shard (a
+  pack's run is a row of the shard whose header names it); the allocator has
+  a `FreeTail` range state beside live/hole/deferred; `deferred` can never
+  show in a snapshot of a directory.
+- Tests: `tests/inspection_snapshot.rs`, `inspection_sharded.rs`,
+  `inspection_cut.rs`; run with
+  `cargo test -p wavedb-storage --features inspection`.
+
 ## Not in this RFC
 
 An interactive interface (no TUI: the tool is a pipe), writing or

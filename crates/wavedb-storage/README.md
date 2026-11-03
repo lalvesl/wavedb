@@ -581,6 +581,19 @@ tier is left for later; nothing reclaims old versions today.
   the wire `validation` framing — see _the WaveWire rule_ above).
 - **Locks** — ID-scoped, in process memory.
 
+### Feature `inspection` (off by default)
+
+`inspection::Snapshot::open(dir)` reads a database directory without
+opening it as a store: the `MANIFEST`, each storage shard's roots blocks,
+each data shard's header chain with its index diffs, the page indexes the
+headers rebuild, every page the files' headers ever named (live or dead,
+packs by section, deltas) and the allocator's survey — with the engine's own
+readers, **no lock** (a store or a node may hold the directory), no write and
+no repair. A window cut mid-write is reported as `Incomplete` instead of
+ending the snapshot. Plain data with public fields, no serde; it is the
+library under the `wavedb-inspect` tool (RFC 0089). A build without the
+feature compiles none of it.
+
 ---
 
 ## Configuration (initial)
