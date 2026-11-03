@@ -52,6 +52,18 @@ wavedb-macros = { path = "../wavedb-macros" }
 # The page-read bench (`benches/page.rs`, RFC 0076).
 criterion = "0.8.2"
 
+[[test]]
+name = "inspection_snapshot"
+required-features = ["inspection"]
+
+[[test]]
+name = "inspection_sharded"
+required-features = ["inspection"]
+
+[[test]]
+name = "inspection_cut"
+required-features = ["inspection"]
+
 [[bench]]
 name = "page"
 harness = false
