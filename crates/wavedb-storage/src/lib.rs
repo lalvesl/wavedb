@@ -47,6 +47,8 @@ mod evict;
 mod file_space;
 mod header;
 mod header_room;
+#[cfg(feature = "inspection")]
+pub mod inspection;
 mod lane_edge;
 mod lane_merge;
 mod lane_read;
