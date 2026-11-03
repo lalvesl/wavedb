@@ -34,6 +34,15 @@ impl ResolvedPivot {
     }
 
     /// The declared fields' names joined with `_`.
+    /// The declared fields' names joined with `sep`.
+    pub fn joined_by(&self, sep: &str) -> String {
+        self.fields
+            .iter()
+            .map(|(f, _)| f.to_string())
+            .collect::<Vec<_>>()
+            .join(sep)
+    }
+
     pub fn joined(&self) -> String {
         self.fields
             .iter()

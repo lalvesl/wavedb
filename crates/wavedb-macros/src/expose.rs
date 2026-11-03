@@ -31,6 +31,18 @@
 //! `expose_server!` additionally refuses (`compile_error!`) any wasm32
 //! build that has `server-side` enabled: a browser is never a node.
 //!
+//! **Inspection** ([RFC 0089]). `expose_server!` also emits `InspectRegistry`,
+//! the listed structs (and `store` entries) as `wavedb-inspect` reads them
+//! (`wavedb_core::inspect::Registry`): one `match` over their hashes, a body
+//! decoded straight to JSON. It is wrapped in `wavedb_core::wire::if_inspection!`,
+//! so it exists only when `wavedb-wire`'s feature `inspection` is on — a
+//! feature of the wire, which the schema crate does not declare — and, with
+//! the rest of the server registry, under `server-side`. An application's
+//! inspect binary enables it through its own `inspection` feature, kept out of
+//! `default` (features unify across a build).
+//!
+//! [RFC 0089]: ../../../rfcs/0089-wavedb-inspect-a-read-only-view-of-a-database-WIP.md
+//!
 //! [`Exposure`]: wavedb_core::expose::Exposure
 
 use proc_macro2::TokenStream;
@@ -100,6 +112,8 @@ pub fn expand_server(input: TokenStream) -> syn::Result<TokenStream> {
     let execute_arms = execute_arms(&wire_entries);
     let addressing_arms = wire_entries.iter().copied().map(addressing_arm);
     let node_methods = node_methods(&struct_paths, &wire_entries);
+    let inspect_registry =
+        crate::expose_inspect::inspect_registry(&struct_paths);
     let collision_guard =
         crate::expose_collision::collision_guard(&decl.entries);
 
@@ -180,6 +194,8 @@ pub fn expand_server(input: TokenStream) -> syn::Result<TokenStream> {
         }
 
         #storage_impl
+
+        #inspect_registry
 
         // The node's tasks, made concrete for this registry (RFC 0066):
         // Embassy keeps tasks in static pools, and a static needs the concrete

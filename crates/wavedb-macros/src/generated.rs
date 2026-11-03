@@ -139,6 +139,8 @@ pub fn nonunique_types(
     let exec_steps = exec_ops::nonunique_ops(name);
     let pivot_impl = pivot_impl(&pivot, pivot_hash);
     let lane_statics = storage_statics::lane_statics(name, hash);
+    let described =
+        crate::described::described(name, Some((&pivot, pivot_hash, declared)));
 
     let pivot_def: syn::DeriveInput = parse_quote! {
         #[derive(::core::clone::Clone, ::core::cmp::PartialEq, ::core::cmp::Eq,
@@ -209,6 +211,7 @@ pub fn nonunique_types(
             }
         }
 
+        #described
         #pivot_storage
         #storage_entries
         #exec_steps

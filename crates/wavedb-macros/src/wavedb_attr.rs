@@ -89,6 +89,12 @@ pub fn expand(
     let (storage_slot, storage_entries, exec_steps, shape_marker) =
         shape_scaffolding(&name, args.shape);
     let lane_hashes = lane_hashes_const(args.shape, hash);
+    // A NonUnique type is described beside its pivot (`generated`).
+    let described = if args.shape == Shape::Unique {
+        crate::described::described(&name, None)
+    } else {
+        TokenStream::new()
+    };
 
     Ok(quote! {
         #input
@@ -120,6 +126,7 @@ pub fn expand(
             const TAG: u64 = #hash;
         }
 
+        #described
         #shape_marker
         #storage_slot
         #storage_entries

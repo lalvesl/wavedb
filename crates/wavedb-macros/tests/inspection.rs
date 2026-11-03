@@ -53,4 +53,41 @@ fn metadata_rides_beside_the_record() {
     assert_eq!(value[0]["succession"], json!({"Next": 3}));
     assert_eq!(value[1]["body"], json!(""));
 }
+
+// What the inspect tool reads off a type: its name and its declarations in
+// order, and a body written as JSON straight to a writer.
+#[wavedb(NonUnique)]
+#[wavedb::pivot(city)]
+#[derive(Debug, PartialEq, Eq, Clone, Default)]
+pub struct Place {
+    #[wavedb::list]
+    pub name: String,
+    pub city: String,
+    pub rank: u32,
+}
+
+#[test]
+fn a_type_describes_its_declarations_in_order() {
+    use wavedb_core::inspect::TypeInfo;
+    let info = TypeInfo::of::<Place>();
+    assert_eq!(info.name, "Place");
+    assert_eq!(info.struct_hash, Place::STRUCT_HASH);
+    assert!(info.pivot_hash.is_some());
+    assert_eq!(info.lists, ["name"]);
+    assert_eq!(info.pivots, ["city"]);
+    assert!(info.fuzzy.is_empty());
+    assert_eq!(TypeInfo::of::<Note>().lists.len(), 0);
+}
+
+#[test]
+fn a_body_is_written_as_json_straight_to_a_writer() {
+    use wavedb_core::inspect::{WriteError, write_json};
+    use wavedb_core::wire::to_wire;
+    let place = Place { name: "a".into(), city: "b".into(), rank: 3 };
+    let mut out = Vec::new();
+    write_json::<Place, _>(&to_wire(&place), &mut out).unwrap();
+    assert_eq!(out, br#"{"name":"a","city":"b","rank":3}"#);
+    let refused = write_json::<Place, _>(&[1], &mut Vec::new());
+    assert!(matches!(refused, Err(WriteError::Decode(_))));
+}
 }
