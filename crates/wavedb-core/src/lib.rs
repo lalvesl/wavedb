@@ -53,6 +53,7 @@ pub mod handle;
 pub mod hooks;
 pub mod id;
 pub mod index;
+pub mod inspect;
 mod inspection;
 pub mod lease;
 pub mod local_handle;
