@@ -131,7 +131,9 @@ Full rationale in `docs/development_standards.md`. The load-bearing ones:
 
 Dependency chain: {`wire`, `platform`} → `core` → {`macros`, `storage`} → `net` →
 `quick-node` → `wavedb` → `wavedb-wasm`; `tools` (no dependencies) sits below
-them all, for whichever needs it.
+them all, for whichever needs it. `wavedb-inspect` (RFC 0089, off by default,
+empty unless its feature `inspection` is on) sits beside `quick-node`: `core` +
+`storage`, one binary per application.
 The schema crate compiles into client and node — the schema IS the protocol; there is
 no DTO layer and no query DSL (filtered reads = `#[server]` functions).
 
@@ -223,6 +225,13 @@ no DTO layer and no query DSL (filtered reads = `#[server]` functions).
   concrete for the registry (static pools need the concrete type, RFC 0066) — so a
   schema crate's `server-side` feature must enable an optional `wavedb-quick-node`
   dependency (native target).
+  **Inspection (RFC 0089)**: `expose_server!` also emits `InspectRegistry`
+  (`wavedb_core::inspect::Registry`: names, declarations in order, a body decoded
+  straight to JSON) inside `wavedb_core::wire::if_inspection!`, so it exists only
+  when `wavedb-wire`'s feature `inspection` is on (and under `server-side`) — the
+  schema crate declares **no** feature for it, only an app's inspect binary does
+  (`contact-book`'s `inspection` enables its optional `wavedb-inspect` dep). Never
+  in `default`: features unify, so the binary is built on its own.
 - **wavedb-storage** — the node engine behind `Store`: per shard, **data files**
   of 4 KiB blocks named by the block each starts at (16 hex digits, found by
   listing the directory; writing only appends, a file closes at

@@ -435,6 +435,7 @@ The full client API and object lifecycle live in
 | [`wavedb-quick-node`](crates/wavedb-quick-node/README.md) | Serving/storage node                                                         | Tenant write-ownership ring, replication, routing/failover, node-side validation                                   |
 | [`wavedb-net`](crates/wavedb-net/README.md)               | Transport                                                                    | WebSocket / HTTP dumb tunnel, live sync (subscriptions + navigation catch-up)                                                               |
 | [`wavedb-wasm`](crates/wavedb-wasm/README.md)             | Browser client                                                               | IndexedDB key→value storage (no pages, no journal)                                                                 |
+| [`wavedb-inspect`](crates/wavedb-inspect/README.md)       | Read-only view of a database directory (an app's own binary, off by default) | Manifest, headers + index diffs, pages, decoded records, allocator; text or JSON Lines                              |
 
 Tooling: `wavedb-examples`, `wavedb-bench`, `wavedb-test-cluster`.
 

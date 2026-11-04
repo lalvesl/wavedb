@@ -1,6 +1,6 @@
 # RFC 0089 — `wavedb-inspect`: a read-only view of a database
 
-- **Status:** WIP (opened 2026-12-03; phase 1 built 2026-12-03)
+- **Status:** WIP (opened 2026-12-03; phases 1–3 built 2026-12-03)
 - **Builds on:** [RFC 0003] (the wire format), [RFC 0070] (the object
   store), [RFC 0071] (data files by address), [RFC 0072] (headers and the
   walk), [RFC 0073] (data and storage shards), [RFC 0081] (packs, spans),
@@ -318,6 +318,73 @@ holds it.
 - Tests: `tests/inspection_snapshot.rs`, `inspection_sharded.rs`,
   `inspection_cut.rs`; run with
   `cargo test -p wavedb-storage --features inspection`.
+
+## Built: phase 3 (2026-12-03)
+
+- **The registry** (`wavedb-core`, module `inspect`, inside `if_inspection!`):
+  `trait Registry { fn types(&self) -> Vec<TypeInfo>; fn write_body<W: Write>(&self,
+  struct_hash: u64, body: &[u8], out: &mut W) -> Result<(), WriteError> }`,
+  `TypeInfo { name, struct_hash, pivot_hash, lists, pivots, fuzzy }`
+  (declarations in order, `lists`/`pivots` naming their fields joined by
+  `,`), `write_json::<T, W>` (decode, then `serde_json::to_writer` — no
+  `Value`) and `WriteError::{Io, Decode}`. `wavedb-inspect` re-exports them.
+  `#[wavedb]` implements `Described` (name, declarations, `write_pivot`) for
+  every type, also inside `if_inspection!`.
+- **`expose_server!` emits `InspectRegistry`**, one `match` over the listed
+  structs' hashes (a struct's own and its pivot's), concrete arms, no `dyn`.
+  **Different from the task's first wording**: the gate is `wavedb-wire`'s
+  feature `inspection` (`if_inspection!`, §1/§2), not a feature the schema
+  crate declares; it also needs `server-side` and a native target, like the
+  rest of the server registry. A schema crate adds nothing; its inspect binary
+  has a feature `inspection` (kept out of `default`) enabling its optional
+  `wavedb-inspect` dependency.
+- **The crate `wavedb-inspect`** is **empty unless its feature `inspection`
+  is on** (`#![cfg(feature = "inspection")]`; clap, serde_json, core, storage
+  and wire are optional deps behind it). It is a workspace member, and a
+  member that always depended on `wavedb-wire/inspection` would turn serde on
+  for `cargo test --workspace` and every crate in it. `run(registry) ->
+  ExitCode` and `run_with(&registry, args, out)` (testable).
+- **Example**: `examples/contact-book`, feature `inspection` (`server-side` +
+  the optional dep), `[[bin]] contact-book-inspect` with
+  `required-features`; build with `cargo build -p contact-book --features
+  inspection --bin contact-book-inspect`. The end-to-end test is
+  `tests/inspect_e2e.rs` (`required-features`); `Contact` gained a
+  `#[wavedb::list]` on `name` to have a list lane.
+- **Different from §4–§5**:
+  - `sshard` is the first column of `headers`, `pages` and `index` too —
+    addresses repeat across storage shards — and `page` needs
+    `--storage-shard` (or `--data-shard`) on a database of several.
+  - Slot names: `Type`, `TypePivot` (the generated pivot record),
+    `Type.list`, `Type.recency`, `Type.removals`, `Type.pivot`, `Type.fuzzy`,
+    each with `.delta`. A lane's slot holds every declaration of its kind, so
+    the declaration is named per record (`"declaration": "list(name)"`);
+    `--type Type.list(field)` checks the declaration exists and selects the
+    lane. `--type Type` selects all of the type's slots, `Type.lane` the lane
+    and its delta, `Type.lane.delta` the delta alone, `0x…` one hash.
+  - A pack is one row in `pages` (its `slot` the sections' slots joined by
+    `,`); `page` of a pack carries `sections`, each with `slot`, `envelope`,
+    `records`. A plain page carries them at top level. `kind` can also be
+    `roots`.
+  - `manifest` is one row (`version data_shards storage_shards per_storage
+    object_backed seed`); `roots` is one row a data shard's root in a block
+    (`state` `live`/`dead`/`incomplete`, or `own` for a storage shard writing
+    its own files, which has no roots block); `headers --diffs` is one row
+    a changed leaf; `index` one row a leaf; `alloc` one row a file, or a range
+    with `--ranges`.
+  - A list entry's lane value is the envelope as a wire `Vec<u8>`
+    (`[len u32][envelope]`); the tool strips the prefix. A delta value is
+    `[tag][lane value]`.
+  - Indented JSON keeps the registry's body byte for byte, only whitespace
+    added (a streaming re-indent of the text, not a re-serialization).
+  - `--s3` answers "not built yet" (phase 4).
+- Tests: `crates/wavedb-inspect` unit tests (addresses, keys, TSV, JSON
+  Lines, slots, indenting), `crates/wavedb-macros/tests/inspection.rs`
+  (`TypeInfo`, `write_json`), `examples/contact-book/tests/inspect_e2e.rs`
+  (every view over a database of several batches, a store left open; `pages`
+  count equals the snapshot's live pages, a record found by field name,
+  deltas, `--json` lines, bad requests); run with `cargo test -p
+  wavedb-inspect --features inspection` and `cargo test -p contact-book
+  --features inspection --test inspect_e2e`.
 
 ## Not in this RFC
 
