@@ -13,6 +13,7 @@ members = [
   "crates/wavedb-core",
   "crates/wavedb-macros",
   "crates/wavedb-storage",
+  "crates/wavedb-inspect",
   "crates/wavedb-net",
   "crates/wavedb-quick-node",
   "crates/wavedb",

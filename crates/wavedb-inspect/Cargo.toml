@@ -1,0 +1,34 @@
+[package]
+name = "wavedb-inspect"
+version = "0.1.0"
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish = false
+
+[lints]
+workspace = true
+
+# Off by default, and everything behind it: `inspection` turns on
+# `wavedb-wire/inspection` (serde) and `wavedb-storage/inspection` for the
+# whole build, and features unify across a workspace build. With it off the
+# crate is empty, so `cargo test --workspace` never carries serde. An
+# application's inspect binary enables it through its own feature
+# (RFC 0089 §1).
+[features]
+inspection = [
+  "dep:clap",
+  "dep:serde_json",
+  "dep:wavedb-core",
+  "dep:wavedb-storage",
+  "dep:wavedb-wire",
+  "wavedb-storage/inspection",
+  "wavedb-wire/inspection",
+]
+
+[dependencies]
+clap = { workspace = true, optional = true }
+serde_json = { workspace = true, optional = true, features = ["raw_value"] }
+wavedb-core = { path = "../wavedb-core", optional = true }
+wavedb-storage = { path = "../wavedb-storage", optional = true }
+wavedb-wire = { workspace = true, optional = true }
