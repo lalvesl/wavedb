@@ -54,11 +54,13 @@ pub struct ContactBook {
     pub contacts: <Contact as WaveDbStruct>::PivotId,
 }
 
-/// NonUnique — many per tenant, secondary index on `city` (`by_city`).
+/// NonUnique — many per tenant, secondary index on `city` (`by_city`) and a
+/// declared list ordered by `name` (whole records inline).
 #[wavedb(NonUnique)]
 #[wavedb::pivot(city)]
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
 pub struct Contact {
+    #[wavedb::list]
     pub name: String,
     pub phone: String,
     pub city: String,

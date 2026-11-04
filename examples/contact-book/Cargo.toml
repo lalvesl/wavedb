@@ -17,11 +17,23 @@ workspace = true
 default = ["server-side", "client-side"]
 server-side = ["dep:wavedb-quick-node", "dep:futures"]
 client-side = []
+# The inspect tool (RFC 0089): `InspectRegistry` from `expose_server!` and the
+# `contact-book-inspect` binary. Off by default and built on its own: the
+# feature turns on serde for the whole build it is part of.
+inspection = ["server-side", "dep:wavedb-inspect", "wavedb-inspect/inspection"]
+
+# cargo build -p contact-book --features inspection --bin contact-book-inspect
+[[bin]]
+name = "contact-book-inspect"
+path = "src/bin/contact-book-inspect.rs"
+required-features = ["inspection"]
 
 [dependencies]
 wavedb = { path = "../../crates/wavedb" }
 # The derive-emitted code names ::wavedb_core:: paths directly.
 wavedb-core = { path = "../../crates/wavedb-core" }
+# The inspect tool (RFC 0089), only under `inspection`.
+wavedb-inspect = { path = "../../crates/wavedb-inspect", optional = true }
 # Stream combinators for the index-backed `contacts_in` read (server body).
 futures = { workspace = true, optional = true }
 
@@ -43,3 +55,7 @@ wavedb-net = { path = "../../crates/wavedb-net" }
 wavedb-platform.workspace = true
 tempfile.workspace = true
 futures.workspace = true
+
+[[test]]
+name = "inspect_e2e"
+required-features = ["inspection"]
