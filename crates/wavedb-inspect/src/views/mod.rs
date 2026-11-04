@@ -1,0 +1,63 @@
+//! One module a view (RFC 0089 §4): each reads the snapshot and answers a
+//! [`Output`].
+
+mod alloc;
+mod headers;
+mod index;
+mod manifest;
+mod page;
+mod pages;
+mod roots;
+
+use std::io::{self, Write};
+
+use wavedb_core::inspect::Registry;
+
+use crate::cli::View;
+use crate::ctx::Ctx;
+use crate::error::Error;
+use crate::node::{Node, Table};
+
+/// What a view answers: a listing, or one JSON document.
+#[derive(Debug)]
+pub enum Output {
+    Table(Table),
+    Document(Node),
+}
+
+impl Output {
+    /// Print it: a listing as text or JSON Lines, a document as indented
+    /// JSON or one line.
+    ///
+    /// # Errors
+    /// The writer's.
+    pub fn write<W: Write>(&self, json: bool, out: &mut W) -> io::Result<()> {
+        match (self, json) {
+            (Self::Table(t), false) => t.write_text(out),
+            (Self::Table(t), true) => t.write_json(out),
+            (Self::Document(n), false) => n.write_pretty(out),
+            (Self::Document(n), true) => n.write_line(out),
+        }
+    }
+}
+
+/// Run `view`.
+///
+/// # Errors
+/// What the view cannot answer.
+pub fn run<R: Registry>(
+    ctx: &Ctx<'_, R>,
+    view: &View,
+) -> Result<Output, Error> {
+    match view {
+        View::Manifest => Ok(manifest::view(ctx)),
+        View::Roots { all } => Ok(roots::view(ctx, *all)),
+        View::Headers { diffs } => Ok(headers::view(ctx, *diffs)),
+        View::Pages { all, ty, kind } => {
+            pages::view(ctx, *all, ty.as_deref(), *kind)
+        }
+        View::Page { addr, blocks } => page::view(ctx, *addr, *blocks),
+        View::Index { ty } => index::view(ctx, ty.as_deref()),
+        View::Alloc { ranges } => Ok(alloc::view(ctx, *ranges)),
+    }
+}
