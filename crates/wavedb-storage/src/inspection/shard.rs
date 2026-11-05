@@ -48,7 +48,7 @@ pub struct RootsBlock {
 }
 
 impl RootsBlock {
-    fn of(roots: &Roots, live: bool, incomplete: bool) -> Self {
+    pub(super) fn of(roots: &Roots, live: bool, incomplete: bool) -> Self {
         Self {
             addr: roots.at,
             prev: (roots.prev != NO_FILE).then_some(roots.prev),
@@ -75,8 +75,8 @@ pub struct StorageShard {
     /// What lies above the newest whole batch, if anything.
     pub incomplete: Option<Incomplete>,
     pub allocator: Allocator,
-    source: Source,
-    hashes: BTreeSet<u64>,
+    pub(super) source: Source,
+    pub(super) hashes: BTreeSet<u64>,
 }
 
 impl StorageShard {
@@ -180,7 +180,7 @@ impl StorageShard {
     }
 
     /// Tell each delta slot's index which slot it belongs to.
-    fn name_deltas(&mut self) {
+    pub(super) fn name_deltas(&mut self) {
         let hashes = self.hashes.clone();
         let of = |h: u64| hashes.iter().copied().find(|&b| delta_hash(b) == h);
         for index in self.data_shards.iter_mut().flat_map(|d| &mut d.indexes) {

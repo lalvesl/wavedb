@@ -21,6 +21,38 @@ pub struct ManifestInfo {
     pub seed: [u64; 4],
     /// Whether the pages live in an object store, the disk caching them.
     pub object_backed: bool,
+    /// Where these facts were read from.
+    pub origin: ManifestOrigin,
+}
+
+/// Where a snapshot's [`ManifestInfo`] came from.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ManifestOrigin {
+    /// The directory's `MANIFEST`.
+    Dir,
+    /// The `MANIFEST` object under the object store's prefix.
+    Bucket,
+    /// The bucket holds no `MANIFEST`: the shard counts are what its files
+    /// show (the storage shards found under `storage/`, the data shards a
+    /// roots block names), the seed unknown (zero) and the version 0.
+    Files,
+}
+
+impl ManifestInfo {
+    pub(super) const fn of(
+        manifest: &Manifest,
+        origin: ManifestOrigin,
+    ) -> Self {
+        Self {
+            version: FORMAT_VERSION,
+            data_shards: manifest.shards(),
+            storage_shards: manifest.storage_shards(),
+            per_storage: manifest.per_storage(),
+            seed: manifest.seed(),
+            object_backed: manifest.object_backed(),
+            origin,
+        }
+    }
 }
 
 /// A database directory as it stood when [`open`](Self::open) read it.
@@ -49,14 +81,7 @@ impl Snapshot {
             .collect::<StorageResult<Vec<_>>>()?;
         Ok(Self {
             dir: dir.to_path_buf(),
-            manifest: ManifestInfo {
-                version: FORMAT_VERSION,
-                data_shards: manifest.shards(),
-                storage_shards: manifest.storage_shards(),
-                per_storage: manifest.per_storage(),
-                seed: manifest.seed(),
-                object_backed: manifest.object_backed(),
-            },
+            manifest: ManifestInfo::of(&manifest, ManifestOrigin::Dir),
             storage_shards,
         })
     }

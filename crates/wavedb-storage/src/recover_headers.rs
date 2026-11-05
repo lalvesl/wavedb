@@ -83,6 +83,15 @@ impl<'a> Headers<'a> {
             .filter(|r| r.at == file * FILE_BLOCKS))
     }
 
+    /// Every header read so far, by the block it starts at.
+    #[cfg(feature = "inspection")]
+    pub fn read_so_far(&self) -> Vec<(u64, Header)> {
+        self.seen
+            .iter()
+            .filter_map(|(&at, h)| Some((at, h.clone()?)))
+            .collect()
+    }
+
     /// The file of the lowest header asked for: what a recovery reads stops
     /// there, so the files below it are never read (RFC 0070 §8).
     pub const fn lowest_file(&self) -> u64 {
