@@ -82,7 +82,12 @@ fn run() -> Result<(), String> {
     eprintln!("row stored: {}", path.display());
     // Kept on failure, removed on success: a row that worked has nothing left
     // to look at, and twenty-two `large`-tier stores would fill the disk.
-    let _ = std::fs::remove_dir_all(&scratch);
+    // `--keep` leaves it, for the inspect tool (RFC 0089).
+    if opts.keep {
+        eprintln!("kept: {}", scratch.display());
+    } else {
+        let _ = std::fs::remove_dir_all(&scratch);
+    }
     Ok(())
 }
 
@@ -105,6 +110,8 @@ struct Opts {
     timestamp: String,
     dirty: bool,
     force: bool,
+    /// Leave the row's store in its scratch directory.
+    keep: bool,
     results: PathBuf,
     work_dir: PathBuf,
     rows: u64,
@@ -143,6 +150,7 @@ impl Opts {
             timestamp: String::new(),
             dirty: false,
             force: false,
+            keep: false,
             results: PathBuf::from("benches/results"),
             work_dir: std::env::temp_dir().join("wavedb-bench-row"),
             rows: 100_000,
@@ -204,6 +212,7 @@ impl Opts {
                 "--seed-mongodb" => o.seed_mongodb = Some(text()?.into()),
                 "--dirty" => o.dirty = true,
                 "--force" => o.force = true,
+                "--keep" => o.keep = true,
                 other => return Err(format!("unknown flag {other}")),
             }
         }
