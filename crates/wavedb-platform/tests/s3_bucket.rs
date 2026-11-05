@@ -100,6 +100,29 @@ fn conditional_puts_refuse_instead_of_overwriting() {
     });
 }
 
+/// A listing names every object under a prefix with its size, in key order,
+/// across the pages the server cuts it into.
+#[test]
+fn a_listing_names_every_key_under_a_prefix_with_its_size() {
+    let server = Server::start();
+    let b = server.bucket();
+    block_on(async {
+        assert!(b.list("1seg/").await.unwrap().is_empty());
+        for n in 0..1_100u64 {
+            let key = format!("1seg/{:016x}", !n);
+            b.put(&key, &vec![0; (n % 7) as usize], When::Always)
+                .await
+                .unwrap();
+        }
+        b.put("2snap/x", b"s", When::Always).await.unwrap();
+        let listed = b.list("1seg/").await.unwrap();
+        assert_eq!(listed.len(), 1_100, "past one page of 1000");
+        assert_eq!(listed[0].key, format!("1seg/{:016x}", !1_099u64));
+        assert_eq!(listed[0].size, 1_099 % 7);
+        assert!(listed.windows(2).all(|w| w[0].key < w[1].key));
+    });
+}
+
 /// File names are complemented, so the smallest key is the newest file.
 #[test]
 fn the_first_key_under_a_prefix_is_the_newest_file() {
