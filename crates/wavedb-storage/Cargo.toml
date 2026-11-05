@@ -64,6 +64,10 @@ required-features = ["inspection"]
 name = "inspection_cut"
 required-features = ["inspection"]
 
+[[test]]
+name = "inspection_remote"
+required-features = ["inspection"]
+
 [[bench]]
 name = "page"
 harness = false
