@@ -11,10 +11,11 @@ use crate::block::Run;
 use crate::block_file::BlockFile;
 use crate::error::{StorageError, StorageResult};
 use crate::header::{Header, HeaderLink};
+use crate::ordered::PageIndex;
 use crate::ordered::Shape;
 use crate::pages::disk_runs;
 use crate::reopen::DiskHeaders;
-use crate::walk::{Lane, walk};
+use crate::walk::{Lane, Walked, walk};
 
 /// A run some header names.
 #[derive(Debug)]
@@ -47,8 +48,8 @@ pub struct DataShard {
     /// A fault the walk met (a header a chain names missing), if any: the
     /// chain is shown to there, the indexes not at all.
     pub error: Option<String>,
-    named: BTreeMap<u64, NamedRun>,
-    used: Vec<Run>,
+    pub(super) named: BTreeMap<u64, NamedRun>,
+    pub(super) used: Vec<Run>,
 }
 
 /// Every type the headers from `top` down to its horizon name: a registry
@@ -148,7 +149,19 @@ impl DataShard {
             (at, prev) = (h.at, h.prev);
             chain.push((HeaderLink::new(h.at, h.blocks), h));
         }
-        for (l, h) in &chain {
+        self.take_chain(&chain, &live);
+        self.adopt(walked, |index| disk_runs(index).collect());
+        Ok(())
+    }
+
+    /// The chain below the root: the headers in `live` were read by the
+    /// walk, the rest are dead.
+    pub(super) fn take_chain(
+        &mut self,
+        chain: &[(HeaderLink, Header)],
+        live: &BTreeSet<u64>,
+    ) {
+        for (l, h) in chain {
             let alive = live.contains(&l.at);
             if alive {
                 self.used.push(l.run());
@@ -160,9 +173,17 @@ impl DataShard {
             };
             self.take(h, state);
         }
+    }
+
+    /// The indexes a walk rebuilt, and the runs `runs` says each names.
+    pub(super) fn adopt(
+        &mut self,
+        walked: Vec<Walked>,
+        runs: impl Fn(&PageIndex) -> Vec<Run>,
+    ) {
         for w in walked {
             let Some(index) = &w.index else { continue };
-            for run in disk_runs(index) {
+            for run in runs(index) {
                 self.used.push(run);
                 let n =
                     self.named.entry(run.start).or_insert_with(|| NamedRun {
@@ -179,11 +200,10 @@ impl DataShard {
             self.indexes.push(slot_index(w.struct_hash, None, index));
         }
         self.indexes.sort_by_key(|i| i.struct_hash);
-        Ok(())
     }
 
     /// Add `header`, and the runs it names, to what the shard shows.
-    fn take(&mut self, header: &Header, state: HeaderState) {
+    pub(super) fn take(&mut self, header: &Header, state: HeaderState) {
         let above = state == HeaderState::Incomplete;
         for entry in &header.types {
             for record in &entry.changed {
