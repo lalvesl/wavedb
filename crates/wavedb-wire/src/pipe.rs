@@ -101,6 +101,9 @@ impl Framing for On {
 #[must_use = "a pipeline does nothing until `to_bytes`"]
 pub struct Encode<'a, T, Crc = Off, Zip = Off> {
     value: &'a T,
+    // Read by the compress stage alone: a build without `compress` (the
+    // browser's) only carries it.
+    #[cfg_attr(not(feature = "compress"), allow(dead_code))]
     level: i32,
     stages: PhantomData<(Crc, Zip)>,
 }
@@ -115,6 +118,7 @@ pub const fn encode<T: WaveWire>(value: &T) -> Encode<'_, T> {
     }
 }
 
+#[cfg(any(feature = "validation", feature = "compress"))]
 impl<'a, T, Crc, Zip> Encode<'a, T, Crc, Zip> {
     const fn stage<C, Z>(self, level: i32) -> Encode<'a, T, C, Z> {
         Encode {
@@ -185,6 +189,7 @@ pub const fn decode(bytes: &[u8]) -> Decode<'_> {
     }
 }
 
+#[cfg(any(feature = "validation", feature = "compress"))]
 impl<'a, Crc, Zip> Decode<'a, Crc, Zip> {
     const fn stage<C, Z>(self) -> Decode<'a, C, Z> {
         Decode {
