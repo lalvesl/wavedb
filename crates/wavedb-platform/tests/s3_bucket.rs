@@ -107,7 +107,7 @@ fn a_listing_names_every_key_under_a_prefix_with_its_size() {
     let server = Server::start();
     let b = server.bucket();
     block_on(async {
-        assert!(b.list("1seg/").await.unwrap().is_empty());
+        assert_eq!(b.list("1seg/").await.unwrap(), Vec::new());
         for n in 0..1_100u64 {
             let key = format!("1seg/{:016x}", !n);
             b.put(&key, &vec![0; (n % 7) as usize], When::Always)
