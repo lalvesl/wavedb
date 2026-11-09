@@ -289,10 +289,12 @@ because the feature `inspection` turns on serde for the whole build:
 nix develop -c cargo build --release --features inspection --bin bench-inspect
 I=target/release/bench-inspect
 
-$I --dir <scratch>/wavedb-sharded-relaxed manifest
-$I --dir <scratch>/wavedb-sharded-relaxed pages --type Thing
-$I --dir <scratch>/wavedb-sharded-relaxed page 0x1a40
+$I --dir <scratch>/wavedb-sharded-relaxed/data manifest
+$I --dir <scratch>/wavedb-sharded-relaxed/data pages --type Thing
+$I --dir <scratch>/wavedb-sharded-relaxed/data page 0x1a40
 ```
+
+`--dir` takes `<scratch>/wavedb-<variant>-<durability>/data`: the store is under `data/`.
 
 The registry names every type the benchmark stores (`Thing` of the micro
 workload; `User`, `Shopping` and `Product` of the shop), so slots read as
