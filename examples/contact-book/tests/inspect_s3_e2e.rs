@@ -130,7 +130,7 @@ fn every_view_reads_the_bucket_the_example_uploaded() {
     let dir = root.path().join("db");
     let _store = write_database(&dir, server.bucket());
     let endpoint = format!("http://{}", server.addr());
-    let s3_url = format!("s3://{BUCKET}/db");
+    let s3_url = format!("s3://{BUCKET}/db/");
     let s3 = ["--s3", s3_url.as_str(), "--endpoint", endpoint.as_str()];
     let disk = ["--dir", dir.to_str().unwrap()];
     let before = objects(&server);
@@ -203,7 +203,7 @@ fn the_credentials_come_from_the_environment_and_a_missing_one_is_named() {
     let root = tempfile::tempdir().unwrap();
     let server = TestServer::start(&root.path().join("objects"));
     let endpoint = format!("http://{}", server.addr());
-    let s3_url = format!("s3://{BUCKET}/db");
+    let s3_url = format!("s3://{BUCKET}/db/");
     for var in [
         "WAVEDB_S3_ACCESS_KEY",
         "WAVEDB_S3_SECRET_KEY",

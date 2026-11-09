@@ -79,6 +79,8 @@ mod tests {
     #[test]
     fn an_s3_url_is_a_bucket_and_a_prefix() {
         assert_eq!(split("s3://b/db/one").unwrap(), ("b", "db/one"));
+        assert_eq!(split("s3://b/db").unwrap(), ("b", "db"));
+        assert_eq!(split("s3://b/db/").unwrap(), ("b", "db/"));
         assert_eq!(split("s3://b").unwrap(), ("b", ""));
         assert_eq!(split("s3://b/").unwrap(), ("b", ""));
         assert!(split("s3:///x").is_err());
