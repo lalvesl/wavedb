@@ -60,6 +60,16 @@ impl Fixture {
         to
     }
 
+    /// Object mode over a bucket prefix of the caller's choosing, used
+    /// verbatim as the engine does.
+    pub fn open_object_under(&self, prefix: &str) -> PageStore {
+        let options = StoreOptions {
+            remote: Some(Remote::new(self.server.bucket(), prefix)),
+            ..StoreOptions::default()
+        };
+        PageStore::open_object(&[&SLOT], options).unwrap()
+    }
+
     /// The same database in object mode: no disk at all (RFC 0070 §9).
     pub fn open_object(&self) -> PageStore {
         let options = StoreOptions {

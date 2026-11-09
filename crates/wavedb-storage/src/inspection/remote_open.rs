@@ -52,7 +52,9 @@ fn derived(remote: &Remote) -> StorageResult<ManifestInfo> {
 }
 
 impl Snapshot {
-    /// Read the database an object store holds under `prefix` of `bucket`:
+    /// Read the database an object store holds under `prefix` of `bucket`
+    /// (a key prefix used verbatim, as the engine does: `db` and `db/` are
+    /// different databases):
     /// `GET` and `LIST` only — nothing written, deleted or fenced, whoever
     /// writes the prefix meanwhile. The state is as of each storage shard's
     /// listing of its files.
@@ -65,12 +67,7 @@ impl Snapshot {
     /// [`StorageError::NoDatabase`] when the prefix holds no `MANIFEST` and
     /// no storage shard; the `MANIFEST`'s faults; object-store faults.
     pub fn open_remote(bucket: Bucket, prefix: &str) -> StorageResult<Self> {
-        let prefix = if prefix.is_empty() || prefix.ends_with('/') {
-            prefix.to_owned()
-        } else {
-            format!("{prefix}/")
-        };
-        let remote = Remote::new(bucket, prefix.clone());
+        let remote = Remote::new(bucket, prefix);
         let manifest = match read_remote(&remote)? {
             Some(m) => ManifestInfo::of(&m, ManifestOrigin::Bucket),
             None => derived(&remote)?,
@@ -85,7 +82,7 @@ impl Snapshot {
             })
             .collect::<StorageResult<Vec<_>>>()?;
         Ok(Self {
-            dir: PathBuf::from(prefix),
+            dir: PathBuf::from(remote.prefix()),
             manifest,
             storage_shards,
         })

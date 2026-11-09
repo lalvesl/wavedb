@@ -226,3 +226,21 @@ fn a_bucket_without_a_manifest_shows_its_counts_from_the_files() {
         Err(wavedb_storage::StorageError::NoDatabase)
     ));
 }
+
+/// The prefix is a key prefix the engine uses verbatim: `db`, `db/` and the
+/// empty prefix are three places, and a snapshot opens each as written.
+#[test]
+fn a_snapshot_addresses_the_prefix_exactly_as_the_engine_wrote_it() {
+    for prefix in ["db", "db/", ""] {
+        let fx = Fixture::new();
+        {
+            let s = fx.open_object_under(prefix);
+            fill(&s, 0..RECORDS, 0);
+            upload_all(&s);
+        }
+        let snap = Snapshot::open_remote(fx.server.bucket(), prefix)
+            .unwrap_or_else(|e| panic!("prefix {prefix:?}: {e}"));
+        assert_eq!(snap.manifest.origin, ManifestOrigin::Bucket);
+        assert_eq!(all_records_of(&snap, SH), written(0), "prefix {prefix:?}");
+    }
+}
