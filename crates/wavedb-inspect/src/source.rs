@@ -4,6 +4,7 @@
 use std::fs;
 
 use wavedb_platform::s3::{Bucket, Credentials};
+use wavedb_storage::StorageError;
 use wavedb_storage::inspection::Snapshot;
 
 use crate::cli::Cli;
@@ -64,17 +65,61 @@ pub fn open(cli: &Cli) -> Result<Snapshot, Error> {
             })?;
             bucket = bucket.trusting(der);
         }
-        return Ok(Snapshot::open_remote(bucket, prefix)?);
+        return Snapshot::open_remote(bucket, prefix).map_err(|e| {
+            absent(e, &format!("under s3://{name}/{prefix}"), "and no storage/")
+        });
     }
     let dir = cli.dir.as_deref().ok_or_else(|| {
         Error::Usage("give the database: --dir <PATH> or --s3 <URL>".into())
     })?;
-    Ok(Snapshot::open(dir)?)
+    Snapshot::open(dir).map_err(|e| {
+        absent(
+            e,
+            &format!("at {}", dir.display()),
+            "(point --dir at the store's directory)",
+        )
+    })
+}
+
+/// A missing database named for the source it was looked for in; any other
+/// fault passes through.
+fn absent(e: StorageError, place: &str, hint: &str) -> Error {
+    if matches!(e, StorageError::NoDatabase) {
+        return Error::Usage(no_database(place, hint));
+    }
+    Error::Storage(e)
+}
+
+/// The message of a source with nothing to read.
+fn no_database(place: &str, hint: &str) -> String {
+    format!("no database {place}: no MANIFEST {hint}")
 }
 
 #[cfg(test)]
 mod tests {
-    use super::{credentials, split};
+    use super::{credentials, no_database, split};
+
+    #[test]
+    fn only_a_missing_database_is_renamed() {
+        use wavedb_storage::StorageError;
+
+        let named = super::absent(StorageError::NoDatabase, "at /x", "h");
+        assert_eq!(named.to_string(), "no database at /x: no MANIFEST h");
+        let other = super::absent(StorageError::EngineBusy, "at /x", "h");
+        assert!(matches!(other, crate::error::Error::Storage(_)));
+    }
+
+    #[test]
+    fn a_missing_database_names_its_source() {
+        assert_eq!(
+            no_database("at /x", "(point --dir at the store's directory)"),
+            "no database at /x: no MANIFEST (point --dir at the store's directory)"
+        );
+        assert_eq!(
+            no_database("under s3://b/db", "and no storage/"),
+            "no database under s3://b/db: no MANIFEST and no storage/"
+        );
+    }
 
     #[test]
     fn an_s3_url_is_a_bucket_and_a_prefix() {
