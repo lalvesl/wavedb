@@ -65,6 +65,8 @@ pub mod guard;
 pub mod harness;
 pub mod host;
 pub mod host_disk;
+#[cfg(feature = "inspection")]
+pub mod inspect_registry;
 pub mod io_counters;
 pub mod json;
 pub mod page_cache;

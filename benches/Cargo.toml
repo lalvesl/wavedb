@@ -29,6 +29,16 @@ servers = ["dep:mongodb", "dep:postgres", "dep:mysql", "dep:tokio"]
 # logs every window it writes and its reads, phase by phase, and records
 # nothing.
 probe = ["wavedb-storage/probe"]
+# The inspect tool (RFC 0089): `bench-inspect` over the benchmark schema's
+# `InspectRegistry`. Off by default; it turns on serde for the whole build it
+# is part of, so build it on its own. `server-side` is the feature name
+# `expose_server!` gates its registry on (the schema contract), not a knob.
+inspection = [
+  "server-side",
+  "dep:wavedb-inspect",
+  "wavedb-inspect/inspection",
+]
+server-side = ["dep:wavedb-quick-node"]
 
 [dependencies]
 # The schema and the seed fill, in a crate of their own so that `bench-gen`'s
@@ -40,6 +50,10 @@ wavedb-storage = { path = "../crates/wavedb-storage" }
 # The object-store client the `wavedb/object` row hands its store
 # (`systems::object_store`).
 wavedb-platform = { path = "../crates/wavedb-platform" }
+# The inspect tool and the node tasks `expose_server!` declares, both only
+# under `inspection`.
+wavedb-inspect = { path = "../crates/wavedb-inspect", optional = true }
+wavedb-quick-node = { path = "../crates/wavedb-quick-node", optional = true }
 # block_on for the engine's non-Send futures (current-thread model), and the
 # one-shot reply the disk actor answers on.
 futures = "0.3"
@@ -84,3 +98,9 @@ path = "src/bin/bench-row.rs"
 [[bin]]
 name = "bench"
 path = "src/bin/bench.rs"
+
+# cargo build --release --features inspection --bin bench-inspect
+[[bin]]
+name = "bench-inspect"
+path = "src/bin/bench-inspect.rs"
+required-features = ["inspection"]
