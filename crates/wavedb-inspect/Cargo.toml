@@ -20,6 +20,7 @@ inspection = [
   "dep:clap",
   "dep:serde_json",
   "dep:wavedb-core",
+  "dep:wavedb-platform",
   "dep:wavedb-storage",
   "dep:wavedb-wire",
   "wavedb-storage/inspection",
@@ -30,5 +31,6 @@ inspection = [
 clap = { workspace = true, optional = true }
 serde_json = { workspace = true, optional = true, features = ["raw_value"] }
 wavedb-core = { path = "../wavedb-core", optional = true }
+wavedb-platform = { workspace = true, optional = true }
 wavedb-storage = { path = "../wavedb-storage", optional = true }
 wavedb-wire = { workspace = true, optional = true }

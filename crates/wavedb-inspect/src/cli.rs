@@ -2,24 +2,41 @@
 
 use std::path::PathBuf;
 
-use clap::{Parser, Subcommand, ValueEnum};
+use clap::{ArgGroup, Parser, Subcommand, ValueEnum};
 
 /// Read-only view of a WaveDB database, as the engine sees it on disk.
 ///
 /// Listings are text (one line an item, columns separated by tabs, a header
 /// line first); `page` is indented JSON; `--json` makes any view JSON Lines.
-/// Addresses are blocks (4 KiB) in hex. Nothing is written and no lock is
+/// Addresses are blocks (4 KiB) in hex; on an object store the engine's
+/// remote blocks (file = address / 2048). Nothing is written and no lock is
 /// taken, so a live database can be read.
 #[derive(Debug, Parser)]
-#[command(name = "wavedb-inspect", version, propagate_version = true)]
+#[command(
+    name = "wavedb-inspect",
+    version,
+    propagate_version = true,
+    group(ArgGroup::new("source").required(true).multiple(false).args(["dir", "s3"]))
+)]
 pub struct Cli {
     /// A database directory (MANIFEST + storage/NN/).
     #[arg(long, global = true, value_name = "PATH")]
     pub dir: Option<PathBuf>,
 
-    /// An object store, s3://bucket/prefix (not built yet: RFC 0089 phase 4).
-    #[arg(long, global = true, value_name = "URL")]
+    /// An object store, s3://bucket/prefix (path-style; needs --endpoint).
+    /// Credentials come from the environment only: WAVEDB_S3_ACCESS_KEY,
+    /// WAVEDB_S3_SECRET_KEY, WAVEDB_S3_REGION. Only GETs and LISTs are sent.
+    #[arg(long, global = true, value_name = "URL", requires = "endpoint")]
     pub s3: Option<String>,
+
+    /// The object store's endpoint: https://host[:port], or http://host[:port]
+    /// for plain HTTP.
+    #[arg(long, global = true, value_name = "URL", requires = "s3")]
+    pub endpoint: Option<String>,
+
+    /// A root certificate (DER) to trust besides Mozilla's; repeatable.
+    #[arg(long, global = true, value_name = "FILE", requires = "s3")]
+    pub ca: Vec<PathBuf>,
 
     /// Only this storage shard (default: all).
     #[arg(long, global = true, value_name = "S")]

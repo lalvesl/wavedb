@@ -32,6 +32,7 @@ mod node;
 mod parse;
 mod pretty;
 mod slots;
+mod source;
 mod value;
 mod views;
 
@@ -40,7 +41,6 @@ use std::process::ExitCode;
 
 use clap::Parser;
 pub use wavedb_core::inspect::{Registry, TypeInfo, WriteError};
-use wavedb_storage::inspection::Snapshot;
 
 use crate::cli::Cli;
 use crate::ctx::Ctx;
@@ -72,15 +72,7 @@ fn run_cli<R: Registry, W: Write>(
     cli: &Cli,
     out: &mut W,
 ) -> Result<(), Error> {
-    if cli.s3.is_some() {
-        return Err(Error::Usage(
-            "--s3 is not built yet (RFC 0089 phase 4): use --dir".into(),
-        ));
-    }
-    let dir = cli.dir.as_deref().ok_or_else(|| {
-        Error::Usage("give the database: --dir <PATH>".into())
-    })?;
-    let snap = Snapshot::open(dir)?;
+    let snap = source::open(cli)?;
     let ctx = Ctx {
         snap: &snap,
         registry,

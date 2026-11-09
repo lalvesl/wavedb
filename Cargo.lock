@@ -1926,6 +1926,7 @@ dependencies = [
  "clap",
  "serde_json",
  "wavedb-core",
+ "wavedb-platform",
  "wavedb-storage",
  "wavedb-wire",
 ]
