@@ -276,6 +276,42 @@ Five things the numbers do not mean without their context:
   and B+tree nodes are constant; at a few thousand rows they
   dominate the footprint ratio.
 
+## Inspecting a kept database
+
+`bench-row … --keep` (or `bench … --keep`) leaves the row's scratch directory
+instead of removing it, and prints `kept: <dir>`. The WaveDB rows keep their
+store there (`wavedb-sharded-relaxed`, `wavedb-single-…`; for the object row,
+`wavedb-object-relaxed/s3`, the files the object store holds). The read-only
+inspect tool of RFC 0089 reads them. Its binary is built here, on its own,
+because the feature `inspection` turns on serde for the whole build:
+
+```sh
+nix develop -c cargo build --release --features inspection --bin bench-inspect
+I=target/release/bench-inspect
+
+$I --dir <scratch>/wavedb-sharded-relaxed manifest
+$I --dir <scratch>/wavedb-sharded-relaxed pages --type Thing
+$I --dir <scratch>/wavedb-sharded-relaxed page 0x1a40
+```
+
+The registry names every type the benchmark stores (`Thing` of the micro
+workload; `User`, `Shopping` and `Product` of the shop), so slots read as
+`Thing`, `Thing.recency`, … with keys dotted and records decoded. The views and
+flags are in `crates/wavedb-inspect/README.md`.
+
+The object row's database is in S3 form: serve the kept `s3/` directory with
+the same gateway the row uses, then read it by prefix (`db` is a key prefix,
+used verbatim, not a directory):
+
+```sh
+nix develop -c versitygw --access wavedb-bench --secret wavedb-bench-secret \
+  --port 127.0.0.1:7070 posix <scratch>/wavedb-object-relaxed/s3 &
+
+WAVEDB_S3_ACCESS_KEY=wavedb-bench WAVEDB_S3_SECRET_KEY=wavedb-bench-secret \
+WAVEDB_S3_REGION=us-east-1 \
+  $I --s3 s3://wavedb-bench/db --endpoint http://127.0.0.1:7070 roots
+```
+
 ## Guards
 
 Two guards, both `--force`-overridable. A missing row beats a slow row that a
