@@ -52,10 +52,14 @@ wavedb-quick-node = { path = "../../crates/wavedb-quick-node" }
 wavedb-net = { path = "../../crates/wavedb-net" }
 # `carrier::block_on` runs the tests and examples; `time::timeout` guards
 # the waits that must not hang a run.
-wavedb-platform.workspace = true
+wavedb-platform = { workspace = true, features = ["test-server"] }
 tempfile.workspace = true
 futures.workspace = true
 
 [[test]]
 name = "inspect_e2e"
+required-features = ["inspection"]
+
+[[test]]
+name = "inspect_s3_e2e"
 required-features = ["inspection"]

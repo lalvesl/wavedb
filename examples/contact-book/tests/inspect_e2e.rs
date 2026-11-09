@@ -287,10 +287,25 @@ fn a_bad_request_is_a_nonzero_exit_and_a_message_on_stderr() {
     let out = tool(empty.path(), &["manifest"]);
     assert!(!out.status.success());
     assert_ne!(out.stderr.len(), 0);
-    let out = Command::new(env!("CARGO_BIN_EXE_contact-book-inspect"))
-        .args(["--s3", "s3://bucket/prefix", "manifest"])
-        .output()
-        .unwrap();
-    assert!(!out.status.success());
-    assert!(String::from_utf8_lossy(&out.stderr).contains("not built yet"));
+    // The two sources are exclusive, and an s3 one wants its endpoint.
+    for args in [
+        vec![
+            "--dir",
+            "x",
+            "--s3",
+            "s3://b/p",
+            "--endpoint",
+            "http://h",
+            "manifest",
+        ],
+        vec!["--s3", "s3://b/p", "manifest"],
+        vec!["manifest"],
+    ] {
+        let out = Command::new(env!("CARGO_BIN_EXE_contact-book-inspect"))
+            .args(&args)
+            .output()
+            .unwrap();
+        assert!(!out.status.success(), "{args:?}");
+        assert!(out.stdout.is_empty() && !out.stderr.is_empty(), "{args:?}");
+    }
 }
