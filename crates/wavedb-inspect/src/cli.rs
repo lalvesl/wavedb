@@ -24,6 +24,8 @@ pub struct Cli {
     pub dir: Option<PathBuf>,
 
     /// An object store, s3://bucket/prefix (path-style; needs --endpoint).
+    /// Everything after the first `/` is the key prefix, verbatim, as the
+    /// engine uses it: `db` and `db/` are different databases.
     /// Credentials come from the environment only: WAVEDB_S3_ACCESS_KEY,
     /// WAVEDB_S3_SECRET_KEY, WAVEDB_S3_REGION. Only GETs and LISTs are sent.
     #[arg(long, global = true, value_name = "URL", requires = "endpoint")]

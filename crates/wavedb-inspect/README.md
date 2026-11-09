@@ -105,7 +105,11 @@ app-inspect --s3 s3://b/db --endpoint http://127.0.0.1:7070 manifest
   `WAVEDB_S3_SECRET_KEY`, `WAVEDB_S3_REGION`), never a flag, so `ps` and the
   shell history never see them; a missing one is named in the error.
 - `s3://bucket/prefix` is path-style (`<endpoint>/<bucket>/<key>`); the
-  prefix is the one the node was given (`Remote::new(bucket, "db/")`). `--dir`
+  prefix is the one the node was given (`Remote::new(bucket, "db/")`), taken
+  verbatim: everything after the bucket's first `/`. It is a key prefix, not
+  a directory — `s3://b/db` (keys `dbMANIFEST`, `dbstorage/…`) and
+  `s3://b/db/` (keys `db/MANIFEST`, …) are different databases; `s3://b`
+  and `s3://b/` are the bucket's root. `--dir`
   and `--s3` are exclusive; every view works over either.
 - **Only GET and LIST are sent** — no PUT, no DELETE, no part in the
   writer's fencing — so it can read the prefix of a running node. The state is
