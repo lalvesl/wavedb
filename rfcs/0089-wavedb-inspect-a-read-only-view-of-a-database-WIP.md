@@ -376,7 +376,7 @@ holds it.
     `[tag][lane value]`.
   - Indented JSON keeps the registry's body byte for byte, only whitespace
     added (a streaming re-indent of the text, not a re-serialization).
-  - `--s3` answers "not built yet" (phase 4).
+  - `--s3` answered "not built yet" until phase 4.
 - Tests: `crates/wavedb-inspect` unit tests (addresses, keys, TSV, JSON
   Lines, slots, indenting), `crates/wavedb-macros/tests/inspection.rs`
   (`TypeInfo`, `write_json`), `examples/contact-book/tests/inspect_e2e.rs`
@@ -385,6 +385,93 @@ holds it.
   deltas, `--json` lines, bad requests); run with `cargo test -p
   wavedb-inspect --features inspection` and `cargo test -p contact-book
   --features inspection --test inspect_e2e`.
+
+## Built: phase 4 (2026-12-03)
+
+The object store as a source: `--s3`, through `wavedb-platform`'s client and
+the engine's own recovery.
+
+- **Platform**: `Bucket::list(prefix) -> Vec<Listed { key, size }>`, a
+  `ListObjectsV2` loop over continuation tokens (the one-key `first_key`
+  stays). It is the only new request: the inspection sends GET and LIST,
+  never PUT or DELETE.
+- **Storage** (feature `inspection`): `Snapshot::open_remote(bucket, prefix)`;
+  `StorageShard::open_remote(remote, n, per)`; `Source::Remote(RemoteSource)`
+  (`RemoteSource::list` = the shard's files and sizes in one LIST; `read_run` =
+  `Remote::fetch`, a ranged GET; `layout`). What it reuses unchanged:
+  `newest_cut` (the recovery's choice of the newest whole batch, per data
+  shard, from the newest listed file down), `walk` over `Lane::Types` and
+  `Shape::REMOTE` (the same walk, a registry of every type the headers down to
+  the horizon name), `Headers` (ranged GETs of roots blocks and headers), the
+  rebuild into `PageIndex`, and phase 2's `DataShard` (`take`, `take_chain`,
+  `adopt` were split out of the directory walk so both sources share them).
+  `ManifestInfo` gained `origin: ManifestOrigin::{Dir, Bucket, Files}`.
+- **An address** is the engine's remote block: file `f` owns blocks
+  `f * 2048 ..` (`FILE_BLOCKS`), so a page's file is `address / 2048` and its
+  bytes the range from `(address % 2048) * 4096` of
+  `<prefix>storage/<nn>/1seg/<!f:016x>` (the complement, so a LIST names the
+  newest first). A page that starts in a file may run past its 8 MiB; the file
+  numbers it covers are never used. `pages`, `page <ADDR>`, `headers`, `roots`
+  and `alloc` print this one number; `page` reads a run the same way, with or
+  without `--blocks`.
+- **What the bucket holds**: `<prefix>MANIFEST` (written create-only by the
+  first open: the same bytes as the directory's, so the seed and the shard
+  counts are the engine's own) and `<prefix>storage/<nn>/1seg/…`, `<nn>` the
+  storage shard in hex. Each file is `[roots block][header][pages]`; every
+  file's roots block names, per data shard, the newest header ending a batch
+  at the time it was written. `MANIFEST` facts come from that object
+  (`source` `bucket`); a bucket without one (deleted, or a prefix not
+  created by this engine version) gets them from its files (`source` `files`):
+  the storage shards are the `storage/<nn>/` found, the data shards per
+  storage shard the width of a roots block, the seed 0 and the version 0 —
+  said so in the `manifest` view. No `MANIFEST` and no `storage/` is
+  `NoDatabase`.
+- **State as of one LIST**: each storage shard's files are listed once and
+  everything is read from that list, so a file uploaded afterwards is not
+  seen, and one a compaction deletes afterwards shows as an error row on the
+  page or header that lay in it (never as a different database). Files are
+  whole objects, so there is no torn tail; a file above a data shard's newest
+  cut — a batch not ended, or a copy — is `incomplete` (its roots block, and
+  the header it opens with, are read; `StorageShard::incomplete` names them).
+  Headers the walk read from the cut are `live`, those below it still in
+  files `dead`; a page is `live` when the rebuilt index names it, else `dead`.
+- **Allocator**, as the remote compaction's survey weighs it
+  (`PageStore::remote_space`): per file `blocks` = the nominal 2048 (more if
+  its pages run past), `live` = the blocks live index pages take, `free` the
+  rest as a `free_tail` (no `holes`, `deferred` 0): the small files an upload
+  interval leaves read as mostly free, which is what compaction carries
+  forward. The per-file sums equal `remote_space` (tested). `alloc --ranges`
+  is the objects' contents instead: pages, live headers and each file's roots
+  block as `live`, `hole` for dead bytes inside an object, `free_tail` to the
+  nominal end; so the two views differ by the headers and roots blocks.
+- **CLI**: `--s3 s3://bucket/prefix --endpoint <URL> [--ca <cert.der>]...`
+  (`--dir`/`--s3` an exclusive clap group; `--endpoint` and `--ca` need
+  `--s3`). Credentials only from `WAVEDB_S3_ACCESS_KEY`,
+  `WAVEDB_S3_SECRET_KEY`, `WAVEDB_S3_REGION`; a missing one is named, a
+  secret never printed. Path-style addressing (`<endpoint>/<bucket>/<key>`),
+  as the platform client speaks. `manifest` has a `source` column.
+- **Read-only, how it is kept and shown**: the snapshot code names no
+  `put`, `delete` or `When` (a test reads the sources and fails on them),
+  takes no lease and never takes part in fencing (a PUT is what a writer is
+  fenced by; the reader sends none); a test lists and reads every object of
+  the bucket before and after inspecting (every page, every view) and
+  compares the bytes; the end-to-end test does the same around the built
+  binary.
+- **Different from §3**: a data shard's chain in the bucket has one header a
+  file, each naming that upload's ranges, so `headers` shows the uploads, not
+  the disk's settle rounds; there are no packs or torn headers on the object store (no delta slot showed
+  in any test: deltas are a disk-side form of a lane's write); only
+  one source a run, as §4 says (a disk database with a
+  bucket behind it shows two views, the disk's pages and the bucket's).
+- Tests: `crates/wavedb-platform/tests/s3_bucket.rs` (a listing across
+  pages), `crates/wavedb-storage/tests/inspection_remote.rs` (object mode:
+  live pages = the engine's accounting, records read back, headers hold the
+  uploads; disk + object: both sources agree on the records and the seed;
+  bucket unchanged; no `MANIFEST`), `crates/wavedb-inspect` (url and
+  credentials), `examples/contact-book/tests/inspect_s3_e2e.rs` (the binary
+  over `--s3`, credentials by environment, a missing one named). Run with
+  `cargo test -p wavedb-storage --features inspection --test inspection_remote`
+  and `cargo test -p contact-book --features inspection --test inspect_s3_e2e`.
 
 ## Not in this RFC
 

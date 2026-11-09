@@ -4,11 +4,12 @@ A read-only view of a WaveDB database, as the engine sees it on disk: the
 `MANIFEST`, roots blocks, the chain of headers and the index diffs they
 record, every page with its address and size, a page's records decoded, the
 page indexes the headers rebuild, the allocator. It reads a data directory,
-never writes, takes no lock, and runs beside a live database. Design:
+never writes, takes no lock, and runs beside a live database. It reads a
+directory or an S3-compatible object store (GET and LIST only). Design:
 [RFC 0089](../../rfcs/0089-wavedb-inspect-a-read-only-view-of-a-database-WIP.md).
 
-> Status: phase 3 — every view over `--dir`. `--s3` (the object store) is
-> phase 4 and answers "not built yet".
+> Status: phase 4 — every view over `--dir` (a directory) or `--s3` (an
+> object store).
 
 ## An application builds its own binary
 
@@ -52,7 +53,8 @@ it is part of. Cargo unifies features across a workspace build, so:
 ## Usage
 
 ```
-app-inspect --dir <PATH> [--storage-shard S] [--data-shard P] [--json] <VIEW>
+app-inspect (--dir <PATH> | --s3 s3://BUCKET/PREFIX --endpoint URL [--ca FILE]...)
+            [--storage-shard S] [--data-shard P] [--json] <VIEW>
 
   manifest                             the MANIFEST
   roots [--all]                        roots blocks (default: the live one)
@@ -89,12 +91,49 @@ app-inspect --dir <PATH> [--storage-shard S] [--data-shard P] [--json] <VIEW>
   `page` wants `--storage-shard` (or `--data-shard`) on a database with
   several.
 
+### An object store: `--s3`
+
+```sh
+export WAVEDB_S3_ACCESS_KEY=…  WAVEDB_S3_SECRET_KEY=…  WAVEDB_S3_REGION=…
+app-inspect --s3 s3://my-bucket/prod/db --endpoint https://s3.example.com pages
+# a private authority's root, DER (repeatable); plain HTTP for a local server
+app-inspect --s3 s3://b/db --endpoint https://minio.lan:9000 --ca lan-ca.der headers
+app-inspect --s3 s3://b/db --endpoint http://127.0.0.1:7070 manifest
+```
+
+- **Credentials only from the environment** (`WAVEDB_S3_ACCESS_KEY`,
+  `WAVEDB_S3_SECRET_KEY`, `WAVEDB_S3_REGION`), never a flag, so `ps` and the
+  shell history never see them; a missing one is named in the error.
+- `s3://bucket/prefix` is path-style (`<endpoint>/<bucket>/<key>`); the
+  prefix is the one the node was given (`Remote::new(bucket, "db/")`). `--dir`
+  and `--s3` are exclusive; every view works over either.
+- **Only GET and LIST are sent** — no PUT, no DELETE, no part in the
+  writer's fencing — so it can read the prefix of a running node. The state is
+  as of one LIST per storage shard: a file uploaded after it is not seen, one
+  a compaction deletes after it shows as a fault on the page that lay in it.
+- An **address** is the engine's remote block: file `f` owns blocks
+  `f * 2048 ..`, a page's file is `address / 2048` and its bytes the range
+  from `(address % 2048) * 4096` of `…/storage/<nn>/1seg/<!f:016x>`. The same
+  number is what `pages`, `page <ADDR>`, `headers`, `roots` and `alloc` print.
+- `manifest` shows `source`: `bucket` (the bucket's `MANIFEST` object), `dir`
+  or `files` — a bucket with none gets its shard counts from its files, the
+  seed unknown (zero), the version 0.
+- `alloc` is the remote compaction's view: each listed file at its nominal
+  8 MiB, `live` the blocks live pages take, the rest `free` (no `holes`; a
+  mostly free file is one the compaction carries forward). `--ranges` shows
+  the objects' contents: pages, live headers and each file's roots block as
+  `live`, `hole` for what is dead inside an object, `free_tail` up to the
+  nominal end.
+- A database with an object store behind its disk is read from one source a
+  run: `--dir` shows the disk, `--s3` the remote (its own pages, 128 KiB, in
+  files of `[roots block][header][pages]`).
+
 ### One example per view
 
 ```
 $ app-inspect --dir data manifest
-version	data_shards	storage_shards	per_storage	object_backed	seed
-1	1	1	1	no	0xec41f0f2c2a8f695.0x40cef2c3d41cec6b.0x7934faa9b868cff2.0xb747fafd415a7522
+version	data_shards	storage_shards	per_storage	object_backed	source	seed
+1	1	1	1	no	dir	0xec41f0f2c2a8f695.0x40cef2c3d41cec6b.0x7934faa9b868cff2.0xb747fafd415a7522
 
 $ app-inspect --dir data roots
 sshard	addr	state	dshard	header	blocks	prev
