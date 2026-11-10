@@ -162,3 +162,6 @@ mod both {
         ));
     }
 }
+
+#[cfg(feature = "encrypt")]
+mod encrypted;
