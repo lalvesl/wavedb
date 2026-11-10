@@ -151,29 +151,46 @@ impl<'a, T, Crc, Zip, Enc> Encode<'a, T, Crc, Zip, Enc> {
 }
 
 #[cfg(feature = "validation")]
-impl<'a, T, Zip> Encode<'a, T, Off, Zip> {
+impl<'a, T, Zip, Enc> Encode<'a, T, Off, Zip, Enc> {
     /// Frame the bytes with a CRC32 of what follows it — outside the
-    /// compression, whatever the order of the calls.
-    pub const fn checked(self) -> Encode<'a, T, On, Zip> {
-        let level = self.level;
-        self.stage(level)
+    /// compression and the encryption, whatever the order of the calls.
+    pub const fn checked(self) -> Encode<'a, T, On, Zip, Enc> {
+        self.stage()
     }
 }
 
 #[cfg(feature = "compress")]
-impl<'a, T, Crc> Encode<'a, T, Crc, Off> {
+impl<'a, T, Crc, Enc> Encode<'a, T, Crc, Off, Enc> {
     /// Compress the encoding with zstd at [`LEVEL`].
-    pub const fn compress(self) -> Encode<'a, T, Crc, On> {
-        self.stage(LEVEL)
+    pub const fn compress(self) -> Encode<'a, T, Crc, On, Enc> {
+        self.compress_at(LEVEL)
     }
 
     /// Compress the encoding with zstd at `level`.
-    pub const fn compress_at(self, level: i32) -> Encode<'a, T, Crc, On> {
-        self.stage(level)
+    pub const fn compress_at(self, level: i32) -> Encode<'a, T, Crc, On, Enc> {
+        let mut staged = self.stage();
+        staged.level = level;
+        staged
     }
 }
 
-impl<T: WaveWire, Crc: Framing> Encode<'_, T, Crc, Off> {
+#[cfg(feature = "encrypt")]
+impl<'a, T, Crc, Zip> Encode<'a, T, Crc, Zip, Off> {
+    /// Encrypt with AES-256-GCM-SIV under `key` and `nonce`, after the
+    /// compression and inside the CRC32, whatever the order of the calls.
+    /// The nonce is the caller's to draw; it travels in the frame.
+    pub const fn encrypt(
+        self,
+        key: &'a EncryptionKey,
+        nonce: Nonce,
+    ) -> Encode<'a, T, Crc, Zip, On> {
+        let mut staged = self.stage();
+        staged.secret = Some((key, nonce));
+        staged
+    }
+}
+
+impl<T: WaveWire, Crc: Framing> Encode<'_, T, Crc, Off, Off> {
     /// The bytes.
     #[must_use]
     pub fn to_bytes(self) -> Vec<u8> {
@@ -182,7 +199,7 @@ impl<T: WaveWire, Crc: Framing> Encode<'_, T, Crc, Off> {
 }
 
 #[cfg(feature = "compress")]
-impl<T: WaveWire, Crc: Framing> Encode<'_, T, Crc, On> {
+impl<T: WaveWire, Crc: Framing> Encode<'_, T, Crc, On, Off> {
     /// The bytes.
     ///
     /// # Errors
@@ -194,45 +211,11 @@ impl<T: WaveWire, Crc: Framing> Encode<'_, T, Crc, On> {
     }
 }
 
-/// Bytes on their way to a value: [`decode`], the stages they were
-/// written with, then `value`, `view` or `wire`.
-#[must_use = "a pipeline does nothing until `value`, `view` or `wire`"]
-pub struct Decode<'a, Crc = Off, Zip = Off> {
-    bytes: &'a [u8],
-    stages: PhantomData<(Crc, Zip)>,
-}
-
-/// Start decoding `bytes`: plain `[stack][heap]` until a stage is added.
-pub const fn decode(bytes: &[u8]) -> Decode<'_> {
-    Decode {
-        bytes,
-        stages: PhantomData,
-    }
-}
-
-#[cfg(any(feature = "validation", feature = "compress"))]
-impl<'a, Crc, Zip> Decode<'a, Crc, Zip> {
-    const fn stage<C, Z>(self) -> Decode<'a, C, Z> {
-        Decode {
-            bytes: self.bytes,
-            stages: PhantomData,
-        }
-    }
-}
-
-#[cfg(feature = "validation")]
-impl<'a, Zip> Decode<'a, Off, Zip> {
-    /// The bytes are framed with a CRC32, checked before anything else.
-    pub const fn checked(self) -> Decode<'a, On, Zip> {
-        self.stage()
-    }
-}
-
-#[cfg(feature = "compress")]
-impl<'a, Crc> Decode<'a, Crc, Off> {
-    /// The encoding is one zstd frame.
-    pub const fn decompress(self) -> Decode<'a, Crc, On> {
-        self.stage()
+#[cfg(feature = "encrypt")]
+impl<T: WaveWire, Crc: Framing, Zip> Encode<'_, T, Crc, Zip, On> {
+    fn encrypted(&self, plain: &[u8]) -> Result<Vec<u8>> {
+        let (key, nonce) = self.secret.ok_or(crate::Error::Encrypt)?;
+        crypt::encrypt(plain, key, nonce).map(Crc::seal)
     }
 }
 
