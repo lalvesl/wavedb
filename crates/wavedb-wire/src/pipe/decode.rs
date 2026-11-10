@@ -1,0 +1,181 @@
+//! The reading half of the pipelines: [`decode`], the stages the bytes were
+//! written with, then `value`, `view`, `wire` or `bytes`.
+
+use core::marker::PhantomData;
+
+#[cfg(feature = "encrypt")]
+use super::{EncryptionKey, crypt};
+use super::{Framing, Off};
+#[cfg(feature = "compress")]
+use super::{On, zip};
+use crate::{Result, WaveWire, Wire, from_wire, view_wire};
+
+/// Bytes on their way to a value: [`decode`], the stages they were
+/// written with, then `value`, `view` or `wire`.
+#[must_use = "a pipeline does nothing until `value`, `view` or `wire`"]
+pub struct Decode<'a, Crc = Off, Zip = Off, Enc = Off> {
+    bytes: &'a [u8],
+    // Set by the decrypt stage, read by the terminals when `Enc` is `On`.
+    #[cfg(feature = "encrypt")]
+    key: Option<&'a EncryptionKey>,
+    stages: PhantomData<(Crc, Zip, Enc)>,
+}
+
+/// Start decoding `bytes`: plain `[stack][heap]` until a stage is added.
+pub const fn decode(bytes: &[u8]) -> Decode<'_> {
+    Decode {
+        bytes,
+        #[cfg(feature = "encrypt")]
+        key: None,
+        stages: PhantomData,
+    }
+}
+
+#[cfg(any(feature = "validation", feature = "compress", feature = "encrypt"))]
+impl<'a, Crc, Zip, Enc> Decode<'a, Crc, Zip, Enc> {
+    const fn stage<C, Z, E>(self) -> Decode<'a, C, Z, E> {
+        Decode {
+            bytes: self.bytes,
+            #[cfg(feature = "encrypt")]
+            key: self.key,
+            stages: PhantomData,
+        }
+    }
+}
+
+#[cfg(feature = "validation")]
+impl<'a, Zip, Enc> Decode<'a, Off, Zip, Enc> {
+    /// The bytes are framed with a CRC32, checked before anything else.
+    pub const fn checked(self) -> Decode<'a, super::On, Zip, Enc> {
+        self.stage()
+    }
+}
+
+#[cfg(feature = "compress")]
+impl<'a, Crc, Enc> Decode<'a, Crc, Off, Enc> {
+    /// The encoding is one zstd frame.
+    pub const fn decompress(self) -> Decode<'a, Crc, On, Enc> {
+        self.stage()
+    }
+}
+
+#[cfg(feature = "encrypt")]
+impl<'a, Crc, Zip> Decode<'a, Crc, Zip, Off> {
+    /// The encoding is `[nonce][ciphertext][tag]`, authenticated and
+    /// decrypted under `key` after the CRC32 and before the decompression.
+    pub const fn decrypt(
+        self,
+        key: &'a EncryptionKey,
+    ) -> Decode<'a, Crc, Zip, super::On> {
+        let mut staged = self.stage();
+        staged.key = Some(key);
+        staged
+    }
+}
+
+impl<'a, Crc: Framing> Decode<'a, Crc, Off, Off> {
+    /// The value, owned.
+    ///
+    /// # Errors
+    /// The frame's check, then every error [`from_wire`] raises.
+    pub fn value<T: WaveWire>(self) -> Result<T> {
+        from_wire(Crc::payload(self.bytes)?)
+    }
+
+    /// The value, borrowed from the bytes.
+    ///
+    /// # Errors
+    /// As [`value`](Self::value).
+    pub fn view<T: WaveWire>(self) -> Result<T::Ref<'a>> {
+        view_wire::<T>(Crc::payload(self.bytes)?)
+    }
+
+    /// The value's encoding in a buffer of its own, checked.
+    ///
+    /// # Errors
+    /// As [`value`](Self::value).
+    pub fn wire<T: WaveWire>(self) -> Result<Wire<T>> {
+        let payload = Crc::payload(self.bytes)?;
+        view_wire::<T>(payload)?;
+        Ok(Wire::new(payload.into(), 0))
+    }
+}
+
+/// `value` and `wire` over a `bytes` that owns what it returns.
+#[cfg(any(feature = "compress", feature = "encrypt"))]
+macro_rules! owned_terminals {
+    () => {
+        /// The value, owned.
+        ///
+        /// # Errors
+        /// As [`bytes`](Self::bytes), then every error [`from_wire`]
+        /// raises.
+        pub fn value<T: WaveWire>(self) -> Result<T> {
+            from_wire(&self.bytes()?)
+        }
+
+        /// The value's encoding in a buffer of its own, checked: its views
+        /// borrow from it.
+        ///
+        /// # Errors
+        /// As [`value`](Self::value).
+        pub fn wire<T: WaveWire>(self) -> Result<Wire<T>> {
+            let raw = self.bytes()?;
+            view_wire::<T>(&raw)?;
+            Ok(Wire::new(raw.into_boxed_slice(), 0))
+        }
+    };
+}
+
+#[cfg(feature = "compress")]
+impl<Crc: Framing> Decode<'_, Crc, On, Off> {
+    /// The encoding, decompressed: what a caller keeps as its buffer.
+    ///
+    /// # Errors
+    /// The frame's check, then
+    /// [`Error::Decompress`](crate::Error::Decompress) for bytes that are
+    /// not one zstd frame of a known size, or do not decompress to it.
+    pub fn bytes(self) -> Result<Vec<u8>> {
+        zip::decompress(Crc::payload(self.bytes)?)
+    }
+
+    owned_terminals!();
+}
+
+#[cfg(feature = "encrypt")]
+impl<Crc: Framing> Decode<'_, Crc, Off, super::On> {
+    /// The encoding, decrypted: what a caller keeps as its buffer.
+    ///
+    /// # Errors
+    /// The frame's check, then [`Error::Decrypt`](crate::Error::Decrypt)
+    /// for a frame that does not authenticate under the key.
+    pub fn bytes(self) -> Result<Vec<u8>> {
+        crypt::decrypt(Crc::payload(self.bytes)?, self.key()?)
+    }
+
+    owned_terminals!();
+}
+
+#[cfg(all(feature = "compress", feature = "encrypt"))]
+impl<Crc: Framing> Decode<'_, Crc, On, super::On> {
+    /// The encoding, decrypted and decompressed: what a caller keeps as
+    /// its buffer.
+    ///
+    /// # Errors
+    /// The frame's check, [`Error::Decrypt`](crate::Error::Decrypt) for a
+    /// frame that does not authenticate under the key, then
+    /// [`Error::Decompress`](crate::Error::Decompress).
+    pub fn bytes(self) -> Result<Vec<u8>> {
+        let frame = crypt::decrypt(Crc::payload(self.bytes)?, self.key()?)?;
+        zip::decompress(&frame)
+    }
+
+    owned_terminals!();
+}
+
+#[cfg(feature = "encrypt")]
+impl<Crc, Zip> Decode<'_, Crc, Zip, super::On> {
+    fn key(&self) -> Result<&EncryptionKey> {
+        self.key.ok_or(crate::Error::Decrypt)
+    }
+}
