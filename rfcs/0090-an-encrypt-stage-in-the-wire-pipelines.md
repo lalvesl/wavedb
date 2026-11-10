@@ -1,11 +1,11 @@
 # RFC 0090 — An encrypt stage in the wire pipelines
 
-- **Status:** Planned (opened 2026-12-03)
+- **Status:** Implemented (opened 2026-12-03, built the same day)
 - **Builds on:** [RFC 0003] (the wire format), the pipelines of
   `wavedb-wire` (`encode(&v).checked().compress()`, `docs/wire_format.md`,
-  "Framing: checked and compressed")
+  "Framing: checked, compressed and encrypted")
 - **Crates:** `wavedb-wire` (feature `encrypt`)
-- **Code (target):** `crates/wavedb-wire/src/pipe.rs`,
+- **Code:** `crates/wavedb-wire/src/pipe.rs`,
   `crates/wavedb-wire/src/pipe/` (a stage beside `zip.rs`),
   `docs/wire_format.md`
 
@@ -102,3 +102,16 @@ the frame.
   read whole.
 
 [RFC 0003]: 0003-wavewire-wire-format.md
+
+## Built
+
+- `crates/wavedb-wire/src/pipe/crypt.rs`: `EncryptionKey` (32 bytes, zeroed
+  on drop through `zeroize`, a redacted `Debug`), `Nonce` (12 bytes), and
+  the two functions over `aes-gcm-siv` 0.12 (no associated data).
+- `Encode` and `Decode` gained a third type-state parameter (`Enc`);
+  `Decode` moved to `pipe/decode.rs`. `to_bytes` applies compress, encrypt,
+  crc32 by the type, so the order of the calls is irrelevant.
+- `Error::Decrypt` (wrong key, damaged bytes, a frame under 28 bytes) and
+  `Error::Encrypt` (a plaintext too long for the cipher), both under the
+  feature. A CRC fault is still `CrcMismatch` and is found first.
+- A scrub needs no key: the CRC is over the frame as stored.
