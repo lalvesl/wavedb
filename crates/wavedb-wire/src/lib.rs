@@ -98,6 +98,8 @@ mod pipe;
 #[cfg(feature = "compress")]
 pub use pipe::LEVEL;
 pub use pipe::{Decode, Encode, Framing, Off, On, decode, encode};
+#[cfg(feature = "encrypt")]
+pub use pipe::{EncryptionKey, KEY_LEN, NONCE_LEN, Nonce, OVERHEAD, TAG_LEN};
 
 /// A wire (de)serialization fault.
 ///
@@ -148,6 +150,15 @@ pub enum Error {
     #[cfg(feature = "compress")]
     #[error("not a zstd frame of a known size, or not its size decompressed")]
     Decompress,
+    /// A frame did not authenticate: the wrong key, a ciphertext tampered
+    /// with or corrupted, or a frame too short to hold a nonce and a tag.
+    #[cfg(feature = "encrypt")]
+    #[error("not authentic: wrong key, damaged bytes, or too short")]
+    Decrypt,
+    /// The plaintext was too long for the cipher to encrypt.
+    #[cfg(feature = "encrypt")]
+    #[error("the plaintext is too long to encrypt")]
+    Encrypt,
 }
 
 /// Shorthand for a `Result` carrying the wire [`Error`](enum@Error).

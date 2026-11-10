@@ -25,6 +25,10 @@ crc32fast = { workspace = true, optional = true }
 # Only with the `compress` feature: the zstd behind the pipelines'
 # `compress` / `decompress` stages (`encode(&v).compress()`).
 zstd = { workspace = true, optional = true }
+# Only with the `encrypt` feature: the AEAD behind the pipelines'
+# `encrypt` / `decrypt` stages (RFC 0090), and `zeroize` for the key.
+aes-gcm-siv = { workspace = true, optional = true }
+zeroize = { workspace = true, optional = true }
 
 # JSON of any value (RFC 0089): `Inspect`, `Json`, and `serde` /
 # `serde_json` re-exported. Never in a production build.
@@ -44,6 +48,9 @@ validation = ["dep:crc32fast"]
 compress = ["dep:zstd"]
 # JSON of any value, for the inspect tool (RFC 0089). Off by default; turning
 # it on anywhere in a build turns it on for every type that derives `WaveWire`.
+# AES-256-GCM-SIV stages in the pipelines: `encode(&v).encrypt(&key, nonce)`,
+# `decode(&b).decrypt(&key)` (RFC 0090). Off by default.
+encrypt = ["dep:aes-gcm-siv", "dep:zeroize"]
 inspection = ["dep:serde", "dep:serde_json"]
 
 [dev-dependencies]
