@@ -1,0 +1,22 @@
+<section id="history">
+<div class="head">
+<p class="eyebrow rise">Semi time-travel</p>
+<h2 class="rise" style="--i:1">Nada se perde: cada save vira história</h2>
+</div>
+<p class="soft rise" style="--i:2; margin-bottom:28px">Um save não sobrescreve: a versão anterior vai para um slot derivado (KEY = o instante dela, FLAG invertido).</p>
+<div class="chain">
+<div class="card ver slide" style="--i:3"><p class="vtag">Slot derivado</p><p class="bt">v1 · 10:02</p><p class="sm soft">por ana · arquivada</p></div>
+<x-connector class="conn" style="width:64px; height:0"></x-connector>
+<div class="card ver slide" style="--i:4"><p class="vtag">Slot derivado</p><p class="bt">v2 · 10:15</p><p class="sm soft">por bia · arquivada</p></div>
+<x-connector class="conn" style="width:64px; height:0"></x-connector>
+<div class="card ver slide" style="--i:5"><p class="vtag">Slot derivado</p><p class="bt">v3 · 10:20</p><p class="sm soft">por ana · arquivada</p></div>
+<x-connector class="conn" style="width:64px; height:0"></x-connector>
+<div class="card accent ver slide" style="--i:6"><p class="vtag">Âncora</p><p class="bt">v4 · 10:31</p><p class="sm soft">por caio · a versão viva</p></div>
+</div>
+<div class="grid3">
+<div class="card rise" style="--i:7"><p class="bt">Links são instantes</p><p class="sm soft">O endereço é calculado: nenhum arquivo é reapontado.</p></div>
+<div class="card rise" style="--i:8"><p class="bt">Quem, quando, permissão</p><p class="sm soft">Cada versão guarda o autor, o instante e a permissão.</p></div>
+<div class="card rise" style="--i:9"><p class="bt">O que mudou desde t?</p><p class="sm soft">Recency + dead log: um scan, e o sync ao vivo sabe o que enviar.</p></div>
+</div>
+<aside>É “semi” porque não há consulta “como estava às 10:15” sobre a base inteira: há a história de cada registro, navegável por instante. O conflito também sai daqui: todo save checa a versão esperada, e uma corrida perdida vira Error::Conflict, nunca história sobrescrita.</aside>
+</section>
