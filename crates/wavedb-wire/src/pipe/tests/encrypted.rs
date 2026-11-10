@@ -122,18 +122,23 @@ mod checked {
 
     #[test]
     fn a_scrub_checks_the_frame_without_the_key() {
-        // `checked()` alone reads the CRC and the payload as bytes: the
-        // frame is sound without a key, and a flipped bit is not.
+        // `verify()` reads the CRC and nothing else: the frame is sound
+        // without a key, and a flipped bit is not.
         let mut bytes = encode(&page())
             .encrypt(&key(), nonce())
             .checked()
             .to_bytes()
             .unwrap();
-        let plain = |b: &[u8]| crate::checked::unseal(b).map(<[u8]>::to_vec);
-        let frame = plain(&bytes).unwrap();
-        assert_eq!(frame.len(), to_wire(&page()).len() + OVERHEAD);
+        assert_eq!(decode(&bytes).checked().verify(), Ok(()));
+        assert_eq!(
+            bytes.len(),
+            to_wire(&page()).len() + OVERHEAD + CRC_PREFIX_LEN
+        );
         bytes[CRC_PREFIX_LEN + 5] ^= 1;
-        assert!(matches!(plain(&bytes), Err(Error::CrcMismatch { .. })));
+        assert!(matches!(
+            decode(&bytes).checked().verify(),
+            Err(Error::CrcMismatch { .. })
+        ));
     }
 
     #[test]
@@ -218,5 +223,63 @@ mod compressed {
             let read = decode(bytes).decompress().decrypt(&secret).checked();
             assert_eq!(read.wire::<Page>().unwrap().decode().unwrap(), value);
         }
+    }
+}
+
+#[cfg(all(feature = "validation", feature = "compress"))]
+mod scrub {
+    use super::{Page, key, nonce, page};
+    use crate::{Error, decode, encode};
+
+    #[test]
+    fn a_sound_encrypted_and_compressed_frame_verifies_without_a_key() {
+        let bytes = encode(&page())
+            .compress()
+            .encrypt(&key(), nonce())
+            .checked()
+            .to_bytes()
+            .unwrap();
+        assert_eq!(decode(&bytes).checked().verify(), Ok(()));
+        assert_eq!(decode(&bytes).checked().decrypt(&key()).verify(), Ok(()));
+        assert_eq!(decode(&bytes).decompress().checked().verify(), Ok(()));
+        assert!(
+            decode(&bytes)
+                .checked()
+                .decrypt(&key())
+                .decompress()
+                .value::<Page>()
+                .is_ok()
+        );
+    }
+
+    #[test]
+    fn a_bit_flipped_anywhere_fails_the_scrub() {
+        let bytes = encode(&page())
+            .compress()
+            .encrypt(&key(), nonce())
+            .checked()
+            .to_bytes()
+            .unwrap();
+        for at in 0..bytes.len() {
+            for bit in 0..8 {
+                let mut bad = bytes.clone();
+                bad[at] ^= 1 << bit;
+                assert!(
+                    matches!(
+                        decode(&bad).checked().verify(),
+                        Err(Error::CrcMismatch { .. })
+                    ),
+                    "byte {at} bit {bit}"
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn a_frame_too_short_for_a_crc_does_not_verify() {
+        assert_eq!(
+            decode(&[1, 2]).checked().verify(),
+            Err(Error::UnexpectedEof)
+        );
     }
 }

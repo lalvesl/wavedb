@@ -179,3 +179,19 @@ impl<Crc, Zip> Decode<'_, Crc, Zip, super::On> {
         self.key.ok_or(crate::Error::Decrypt)
     }
 }
+
+#[cfg(feature = "validation")]
+impl<Zip, Enc> Decode<'_, super::On, Zip, Enc> {
+    /// The scrub's read: whether the CRC32 matches the frame as stored,
+    /// and nothing else. It needs no key and decrypts, decompresses and
+    /// decodes nothing, so whichever stages the chain names, they are
+    /// ignored.
+    ///
+    /// # Errors
+    /// [`Error::UnexpectedEof`](crate::Error::UnexpectedEof) for bytes too
+    /// short to hold a CRC32, [`Error::CrcMismatch`](crate::Error::CrcMismatch)
+    /// for a frame that does not match it.
+    pub fn verify(self) -> Result<()> {
+        super::On::payload(self.bytes).map(|_| ())
+    }
+}
