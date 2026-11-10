@@ -1,34 +1,48 @@
 //! Pipelines over the encoding: a value's bytes, framed with a CRC32
-//! (`checked`, feature `validation`) and zstd-compressed (`compress`,
-//! feature `compress`), the stages chained like an iterator's adapters.
+//! (`checked`, feature `validation`), zstd-compressed (`compress`, feature
+//! `compress`) and encrypted (`encrypt`, feature `encrypt`), the stages
+//! chained like an iterator's adapters.
 //!
 //! ```text
-//! encode(&v).to_bytes()                         [stack][heap]
-//! encode(&v).checked().to_bytes()               [crc32][stack][heap]
-//! encode(&v).compress().to_bytes()?             zstd([stack][heap])
-//! encode(&v).checked().compress().to_bytes()?   [crc32][zstd([stack][heap])]
+//! encode(&v).to_bytes()                        [stack][heap]
+//! encode(&v).checked().to_bytes()              [crc32][stack][heap]
+//! encode(&v).compress().to_bytes()?            zstd([stack][heap])
+//! encode(&v).encrypt(&k, n).to_bytes()?        [nonce][aead([stack][heap])][tag]
+//! encode(&v).compress().encrypt(&k, n).checked().to_bytes()?
+//!                                              [crc32][nonce][aead(zstd(..))][tag]
 //! ```
 //!
-//! - **The order of the calls does not matter.** `.compress().checked()`
-//!   makes the same bytes as `.checked().compress()`: the CRC32 is always
-//!   outside the compression, so a reader checks the bytes before anything
-//!   decodes them, and the decompressor never reads unchecked input.
+//! - **The order of the calls does not matter.** The stages always apply
+//!   compress, then encrypt, then crc32, whatever order they are named in:
+//!   `.compress().checked()` makes the same bytes as `.checked().compress()`.
+//!   The CRC32 is outermost, so a reader checks the bytes before anything
+//!   decodes them (the decompressor never reads unchecked input) and a
+//!   scrub can verify an encrypted frame without the key. Ciphertext does
+//!   not compress, so the compression comes first.
 //! - **The bytes say nothing of their stages.** No flag says whether they
-//!   are checked or compressed, nor by what algorithm (always zstd): the
-//!   reader names the stages, `decode(&bytes).checked().decompress()`, as
-//!   the writer did.
+//!   are checked, compressed or encrypted, nor by what algorithm: the
+//!   reader names the stages, `decode(&bytes).checked().decrypt(&k)
+//!   .decompress()`, as the writer did, in any order.
 //! - **The frame keeps its own length.** zstd's frame header holds the
-//!   decompressed size, so nothing beside it records it. A frame carries no
-//!   checksum of its own: the CRC32 is the check.
+//!   decompressed size, and an encrypted frame is its plaintext plus 28
+//!   bytes (nonce 12, tag 16). The CRC32 is the check of the frame, the
+//!   tag the authentication of what it holds.
 //! - **The stages are types.** A stage applies once (a second `.checked()`
-//!   does not compile), a pipeline with compression is the only one whose
-//!   `to_bytes` can fail, and `view` exists only without decompression,
-//!   since decompressed bytes have nothing to borrow from.
+//!   does not compile), a pipeline with compression or encryption is the
+//!   only one whose `to_bytes` can fail, and `view` exists only without
+//!   either, since decompressed or decrypted bytes have nothing to borrow
+//!   from.
 
 use core::marker::PhantomData;
 
-use crate::{Result, WaveWire, Wire, from_wire, to_wire, view_wire};
+use crate::{Result, WaveWire, to_wire};
 
+#[cfg(feature = "encrypt")]
+mod crypt;
+#[cfg(feature = "encrypt")]
+pub use crypt::{EncryptionKey, KEY_LEN, NONCE_LEN, Nonce, OVERHEAD, TAG_LEN};
+mod decode;
+pub use decode::{Decode, decode};
 #[cfg(feature = "compress")]
 mod zip;
 #[cfg(feature = "compress")]
@@ -99,13 +113,16 @@ impl Framing for On {
 
 /// A value on its way to bytes: [`encode`], its stages, then `to_bytes`.
 #[must_use = "a pipeline does nothing until `to_bytes`"]
-pub struct Encode<'a, T, Crc = Off, Zip = Off> {
+pub struct Encode<'a, T, Crc = Off, Zip = Off, Enc = Off> {
     value: &'a T,
     // Read by the compress stage alone: a build without `compress` (the
     // browser's) only carries it.
     #[cfg_attr(not(feature = "compress"), allow(dead_code))]
     level: i32,
-    stages: PhantomData<(Crc, Zip)>,
+    // Set by the encrypt stage, read by `to_bytes` when `Enc` is `On`.
+    #[cfg(feature = "encrypt")]
+    secret: Option<(&'a EncryptionKey, Nonce)>,
+    stages: PhantomData<(Crc, Zip, Enc)>,
 }
 
 /// Start encoding `value`: its plain `[stack][heap]` until a stage is
@@ -114,16 +131,20 @@ pub const fn encode<T: WaveWire>(value: &T) -> Encode<'_, T> {
     Encode {
         value,
         level: 0,
+        #[cfg(feature = "encrypt")]
+        secret: None,
         stages: PhantomData,
     }
 }
 
-#[cfg(any(feature = "validation", feature = "compress"))]
-impl<'a, T, Crc, Zip> Encode<'a, T, Crc, Zip> {
-    const fn stage<C, Z>(self, level: i32) -> Encode<'a, T, C, Z> {
+#[cfg(any(feature = "validation", feature = "compress", feature = "encrypt"))]
+impl<'a, T, Crc, Zip, Enc> Encode<'a, T, Crc, Zip, Enc> {
+    const fn stage<C, Z, E>(self) -> Encode<'a, T, C, Z, E> {
         Encode {
             value: self.value,
-            level,
+            level: self.level,
+            #[cfg(feature = "encrypt")]
+            secret: self.secret,
             stages: PhantomData,
         }
     }
