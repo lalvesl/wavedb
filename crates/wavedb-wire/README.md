@@ -10,7 +10,8 @@ let value: T       = wavedb_wire::from_wire::<T>(&bytes)?; // Vec<u8> -> T
 That is the whole job. The crate's dependencies are `thiserror` and `tools` (the
 workspace's one `unsafe` crate, which has no dependencies of its own: it gives
 the wire `ThinSlice`) — plus `crc32fast` when the optional `validation` feature
-is on, and `zstd` with the `compress` feature (on by default; below).
+is on, `zstd` with the `compress` feature (on by default; below), and
+`aes-gcm-siv` with the `encrypt` feature (off by default; below).
 
 ## The trait and the derive
 
@@ -129,7 +130,7 @@ let value: T = wavedb_wire::from_wire_checked::<T>(&bytes)?; // verify crc, then
 `wavedb-core` forwards the feature (`wavedb-core/validation`) and re-exports the
 pair via `wavedb_core::wire`.
 
-## Pipelines — checked and compressed
+## Pipelines — checked, compressed and encrypted
 
 `encode` and `decode` chain the stages a boundary wants, like an iterator's
 adapters, and run them at the end:
@@ -155,8 +156,27 @@ let value: T = decode(&bytes).checked().decompress().value()?;  // check, decomp
   compresses can fail on `to_bytes` (`Error::Compress`); `decompress` fails on
   bytes that are not one frame of a known size (`Error::Decompress`).
 - **Ends:** `value::<T>()` (owned), `wire::<T>()` (a `Wire<T>`, its own
-  buffer), `view::<T>()` (borrowed from the bytes — only without `decompress`,
-  since decompressed bytes are new), and `bytes()` after `decompress`.
+  buffer), `view::<T>()` (borrowed from the bytes — only without `decompress`
+  or `decrypt`, since those bytes are new), and `bytes()` after either.
+
+### The `encrypt` feature (RFC 0090)
+
+Off by default; adds `aes-gcm-siv` (RustCrypto, pure Rust) and `zeroize`.
+A third stage, AES-256-GCM-SIV, with a key and a nonce the caller draws
+(`EncryptionKey` of 32 bytes, zeroed on drop; `Nonce` of 12):
+
+```rust
+let bytes = encode(&value).compress().encrypt(&key, nonce).checked().to_bytes()?;
+let value: T = decode(&bytes).checked().decrypt(&key).decompress().value()?;
+```
+
+- The stages always apply compress, then encrypt, then crc32, whatever the
+  order of the calls; the frame is `[nonce 12 B][ciphertext][tag 16 B]`, 28
+  bytes over what it holds. The CRC32 is over the ciphertext, so a scrub
+  verifies a frame without the key.
+- A frame that does not authenticate (wrong key, damaged bytes, too short)
+  is `Error::Decrypt`, never a CRC or wire error; `to_bytes` can fail with
+  `Error::Encrypt` (a plaintext too long for the cipher).
 
 The workspace takes this crate with `default-features = false`, so a build
 that must not link zstd (the browser client) does not; `wavedb-storage` turns

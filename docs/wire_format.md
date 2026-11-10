@@ -176,24 +176,47 @@ Three ways a value nests, and they are different on purpose:
 when `Some`, whatever `T` is, so its `HEAP` is `true`: a list of options keeps
 its ends column and is still O(1) by index.
 
-## Framing: checked and compressed
+## Framing: checked, compressed and encrypted
 
-A boundary may wrap a value's `[stack][heap]` in two stages, named by the
+A boundary may wrap a value's `[stack][heap]` in three stages, named by the
 writer and by the reader alike (`encode(&v)…`, `decode(&b)…`) and recorded
 nowhere in the bytes:
 
 ```
-encode(&v)                         [ stack ][ heap ]
-encode(&v).checked()               [ crc32 (u32 LE) ][ stack ][ heap ]
-encode(&v).compress()              zstd frame of [ stack ][ heap ]
-encode(&v).checked().compress()    [ crc32 (u32 LE) ][ zstd frame of [ stack ][ heap ] ]
+encode(&v)                                      [ stack ][ heap ]
+encode(&v).checked()                            [ crc32 ][ stack ][ heap ]
+encode(&v).compress()                           zstd frame of [ stack ][ heap ]
+encode(&v).encrypt(&k, n)                       [ nonce ][ ciphertext of [ stack ][ heap ] ][ tag ]
+encode(&v).compress().encrypt(&k, n)           [ nonce ][ ciphertext of zstd frame ][ tag ]
+encode(&v).checked().compress()                 [ crc32 ][ zstd frame of [ stack ][ heap ] ]
+encode(&v).checked().encrypt(&k, n)             [ crc32 ][ nonce ][ ciphertext ][ tag ]
+encode(&v).checked().compress().encrypt(&k, n) [ crc32 ][ nonce ][ ciphertext of zstd frame ][ tag ]
 ```
 
-- **The CRC32 is outermost**, whatever the order of the calls: it covers the
-  bytes as stored, so they are checked before the decompressor reads them.
-- **The frame** is one zstd frame, content size in its header (the
-  decompressor's exact capacity, at most a `u32`), no checksum, no dictionary.
-  The algorithm is not recorded: it is always zstd.
+The stages always apply in one order, whatever order the calls name them:
+
+```
+write: [stack][heap] → compress → encrypt → crc32
+read:  crc32 → decrypt → decompress → [stack][heap]
+```
+
+- **The CRC32 is outermost** (`u32` LE): it covers the bytes as stored, so
+  they are checked before the decompressor or the cipher reads them, and a
+  scrub verifies an encrypted frame without the key.
+- **The zstd frame** is one frame, content size in its header (the
+  decompressor's exact capacity, at most a `u32`), no checksum, no
+  dictionary. The algorithm is not recorded: it is always zstd.
+- **The encrypted frame** (feature `encrypt`, RFC 0090) is AES-256-GCM-SIV,
+  `[nonce 12 B][ciphertext][tag 16 B]`: 28 bytes over what it holds, no
+  associated data. Compression comes first because ciphertext does not
+  compress. The key (32 bytes) and the nonce come from the caller; the
+  nonce travels in the frame, so a reader needs only the key. A frame that
+  does not authenticate (wrong key, damaged bytes, shorter than 28 bytes)
+  is `Error::Decrypt`.
+- **What each pipeline ends in:** `value`, `wire` and `bytes` after
+  `decompress` or `decrypt`; `view` only with neither (their bytes are new,
+  with nothing to borrow from). `to_bytes` returns a `Result` when it
+  compresses or encrypts.
 
 ## Engine record layout
 
