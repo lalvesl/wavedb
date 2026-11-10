@@ -219,62 +219,28 @@ impl<T: WaveWire, Crc: Framing, Zip> Encode<'_, T, Crc, Zip, On> {
     }
 }
 
-impl<'a, Crc: Framing> Decode<'a, Crc, Off> {
-    /// The value, owned.
+#[cfg(feature = "encrypt")]
+impl<T: WaveWire, Crc: Framing> Encode<'_, T, Crc, Off, On> {
+    /// The bytes.
     ///
     /// # Errors
-    /// The frame's check, then every error [`from_wire`] raises.
-    pub fn value<T: WaveWire>(self) -> Result<T> {
-        from_wire(Crc::payload(self.bytes)?)
-    }
-
-    /// The value, borrowed from the bytes.
-    ///
-    /// # Errors
-    /// As [`value`](Self::value).
-    pub fn view<T: WaveWire>(self) -> Result<T::Ref<'a>> {
-        view_wire::<T>(Crc::payload(self.bytes)?)
-    }
-
-    /// The value's encoding in a buffer of its own, checked.
-    ///
-    /// # Errors
-    /// As [`value`](Self::value).
-    pub fn wire<T: WaveWire>(self) -> Result<Wire<T>> {
-        let payload = Crc::payload(self.bytes)?;
-        view_wire::<T>(payload)?;
-        Ok(Wire::new(payload.into(), 0))
+    /// [`Error::Encrypt`](crate::Error::Encrypt) for a plaintext too long
+    /// for the cipher.
+    pub fn to_bytes(self) -> Result<Vec<u8>> {
+        self.encrypted(&to_wire(self.value))
     }
 }
 
-#[cfg(feature = "compress")]
-impl<Crc: Framing> Decode<'_, Crc, On> {
-    /// The encoding, decompressed: what a caller keeps as its buffer.
+#[cfg(all(feature = "compress", feature = "encrypt"))]
+impl<T: WaveWire, Crc: Framing> Encode<'_, T, Crc, On, On> {
+    /// The bytes.
     ///
     /// # Errors
-    /// The frame's check, then
-    /// [`Error::Decompress`](crate::Error::Decompress) for bytes that are
-    /// not one zstd frame of a known size, or do not decompress to it.
-    pub fn bytes(self) -> Result<Vec<u8>> {
-        zip::decompress(Crc::payload(self.bytes)?)
-    }
-
-    /// The value, owned.
-    ///
-    /// # Errors
-    /// As [`bytes`](Self::bytes), then every error [`from_wire`] raises.
-    pub fn value<T: WaveWire>(self) -> Result<T> {
-        from_wire(&self.bytes()?)
-    }
-
-    /// The value's encoding in a buffer of its own, checked: its views
-    /// borrow from it.
-    ///
-    /// # Errors
-    /// As [`value`](Self::value).
-    pub fn wire<T: WaveWire>(self) -> Result<Wire<T>> {
-        let raw = self.bytes()?;
-        view_wire::<T>(&raw)?;
-        Ok(Wire::new(raw.into_boxed_slice(), 0))
+    /// [`Error::Compress`](crate::Error::Compress), or
+    /// [`Error::Encrypt`](crate::Error::Encrypt) for a plaintext too long
+    /// for the cipher.
+    pub fn to_bytes(self) -> Result<Vec<u8>> {
+        let compressed = zip::compress(&to_wire(self.value), self.level)?;
+        self.encrypted(&compressed)
     }
 }
