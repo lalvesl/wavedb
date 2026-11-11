@@ -1,6 +1,6 @@
 # RFC 0090 — An encrypt stage in the wire pipelines
 
-- **Status:** WIP (opened 2026-12-03; the stage built the same day, the scrub's `verify()` terminal not yet)
+- **Status:** Implemented (opened 2026-12-03; the stage and the scrub's `verify()` terminal built the same day)
 - **Builds on:** [RFC 0003] (the wire format), the pipelines of
   `wavedb-wire` (`encode(&v).checked().compress()`, `docs/wire_format.md`,
   "Framing: checked, compressed and encrypted")
@@ -117,4 +117,9 @@ the frame.
 - `Error::Decrypt` (wrong key, damaged bytes, a frame under 28 bytes) and
   `Error::Encrypt` (a plaintext too long for the cipher), both under the
   feature. A CRC fault is still `CrcMismatch` and is found first.
-- A scrub needs no key: the CRC is over the frame as stored.
+- A scrub needs no key: the CRC is over the frame as stored. `Decode::verify()`
+  (feature `validation`) is its terminal: after `checked()`, in any
+  combination with `decrypt`, `decompress` or `decompress_gzip` (all ignored:
+  no key, nothing decrypted, decompressed or decoded), it returns `Ok(())` when
+  the CRC matches the frame as stored, `Error::CrcMismatch` or
+  `Error::UnexpectedEof` (too short for a CRC) otherwise.

@@ -203,6 +203,10 @@ read:  crc32 → decrypt → decompress → [stack][heap]
 - **The CRC32 is outermost** (`u32` LE): it covers the bytes as stored, so
   they are checked before the decompressor or the cipher reads them, and a
   scrub verifies an encrypted frame without the key.
+  `decode(&b).checked().verify()` is that scrub: `Ok(())` when the CRC32 matches
+  the frame as stored, `CrcMismatch` or `UnexpectedEof` otherwise, with no key
+  and nothing decrypted, decompressed or decoded (stages named in the chain
+  are ignored).
 - **The zstd frame** is one frame, content size in its header (the
   decompressor's exact capacity, at most a `u32`), no checksum, no
   dictionary. The algorithm is not recorded: it is always zstd.

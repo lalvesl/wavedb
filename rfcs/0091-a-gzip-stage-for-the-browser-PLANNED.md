@@ -48,4 +48,4 @@ what the browser itself speaks (`CompressionStream("gzip")`).
 Using gzip on the node (pages stay zstd); dictionaries; levels beyond a
 default and an `_at(level)` twin, if `compress_at` has one.
 
-[RFC 0090]: 0090-an-encrypt-stage-in-the-wire-pipelines-WIP.md
+[RFC 0090]: 0090-an-encrypt-stage-in-the-wire-pipelines.md

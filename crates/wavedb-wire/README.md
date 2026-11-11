@@ -174,6 +174,9 @@ let value: T = decode(&bytes).checked().decrypt(&key).decompress().value()?;
   order of the calls; the frame is `[nonce 12 B][ciphertext][tag 16 B]`, 28
   bytes over what it holds. The CRC32 is over the ciphertext, so a scrub
   verifies a frame without the key.
+  `decode(&bytes).checked().verify()` is the scrub's read: `Result<()>`, `Ok`
+  when the CRC32 matches the frame as stored, whatever other stages the chain
+  names (no key, nothing decrypted, decompressed or decoded).
 - A frame that does not authenticate (wrong key, damaged bytes, too short)
   is `Error::Decrypt`, never a CRC or wire error; `to_bytes` can fail with
   `Error::Encrypt` (a plaintext too long for the cipher).
