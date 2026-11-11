@@ -1,10 +1,10 @@
 # RFC 0091 — A gzip stage for the browser
 
-- **Status:** Planned (opened 2026-12-03)
+- **Status:** Implemented (opened 2026-12-03, built the same day)
 - **Builds on:** [RFC 0090] (the stages of the wire's pipelines and their
   order), the pipelines of `wavedb-wire` (`docs/wire_format.md`)
 - **Crates:** `wavedb-wire` (feature `compress-gzip`), then `wavedb-wasm`
-- **Code (target):** `crates/wavedb-wire/src/pipe/` (a stage beside
+- **Code:** `crates/wavedb-wire/src/pipe/` (a stage beside
   `zip.rs`), `crates/wavedb-wire/Cargo.toml`, `docs/wire_format.md`
 
 ## Summary
@@ -49,3 +49,31 @@ Using gzip on the node (pages stay zstd); dictionaries; levels beyond a
 default and an `_at(level)` twin, if `compress_at` has one.
 
 [RFC 0090]: 0090-an-encrypt-stage-in-the-wire-pipelines.md
+
+## Built
+
+- Feature `compress-gzip` (off by default): `flate2` 1.1 with
+  `default-features = false, features = ["rust_backend"]` (`miniz_oxide`, no
+  C zlib), a workspace dependency. `crates/wavedb-wire/src/pipe/gzip.rs`.
+- `Encode::compress_gzip()` / `compress_gzip_at(level: i32)` (0 through 9,
+  clamped; `GZIP_LEVEL` 6, flate2's default) and
+  `Decode::decompress_gzip()`, once, at any position.
+- **One codec a pipeline is a type.** The compression type-state is `Off`,
+  `On` (zstd, as before) or the new `Gzip`; the sealed trait `Codec`
+  (`compress`/`decompress`) is implemented by `On` and `Gzip`, and
+  `to_bytes` / `bytes` are written once over it. `compress()` exists only
+  while the state is `Off`, so a second codec has no method to call
+  (`compile_fail` doc tests on `Codec`, under both features).
+- Terminals after `decompress_gzip`: `value`, `wire`, `bytes`; no `view`.
+- Errors: `Error::Compress` / `Error::Decompress` are shared with zstd; only
+  their messages and docs lost the word zstd. A frame under 18 bytes, a
+  damaged or cut member and a foreign frame are all `Decompress` (never
+  `UnexpectedEof`: that is the CRC's, under `checked()`). The output is
+  allocated once from the trailer's ISIZE, which is a `u32` by construction,
+  so "a size past `u32`" cannot occur; instead a size no deflate stream
+  could fill (over 1032 times the frame) is refused before allocating, and
+  the length that came out is checked.
+- `wavedb-wasm` takes `wavedb-wire` with `compress-gzip` (wasm32 target
+  dependency) and never `compress`; `cargo tree` shows `miniz_oxide` and no
+  `zstd` there. Nothing in the browser build calls a pipeline yet: the
+  feature is what the later IndexedDB and `CompressionStream` work builds on.

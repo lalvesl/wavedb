@@ -11,7 +11,8 @@ That is the whole job. The crate's dependencies are `thiserror` and `tools` (the
 workspace's one `unsafe` crate, which has no dependencies of its own: it gives
 the wire `ThinSlice`) — plus `crc32fast` when the optional `validation` feature
 is on, `zstd` with the `compress` feature (on by default; below), and
-`aes-gcm-siv` with the `encrypt` feature (off by default; below).
+`aes-gcm-siv` with the `encrypt` feature (off by default; below), and
+`flate2` with the `compress-gzip` feature (off by default; below).
 
 ## The trait and the derive
 
@@ -149,7 +150,7 @@ let value: T = decode(&bytes).checked().decompress().value()?;  // check, decomp
   compression: a reader checks the bytes before the decompressor reads them,
   and `.compress().checked()` makes the same bytes as `.checked().compress()`.
 - **The bytes record nothing of their stages.** No flag says whether they are
-  checked or compressed, nor by what (always zstd): the reader names the
+  checked or compressed, nor by what codec (zstd, or gzip under `compress-gzip`): the reader names the
   stages it was written with. zstd's frame header keeps the decompressed size,
   and the frame carries no checksum of its own — the CRC32 is the check.
 - **The stages are types.** A stage applies once; only a pipeline that
@@ -184,6 +185,28 @@ let value: T = decode(&bytes).checked().decrypt(&key).decompress().value()?;
 The workspace takes this crate with `default-features = false`, so a build
 that must not link zstd (the browser client) does not; `wavedb-storage` turns
 `compress` on.
+
+### The `compress-gzip` feature (RFC 0091)
+
+Off by default; adds `flate2` on its pure-Rust `miniz_oxide` backend (no C
+zlib, so it builds for wasm). `.compress_gzip()` / `.compress_gzip_at(level)`
+(0 through 9; `GZIP_LEVEL` is 6) and `decode(&b).decompress_gzip()` take
+zstd's place in the stage order (compress, encrypt, crc32; the reverse on
+the way in), writing one plain gzip member (RFC 1952) that the browser's
+`CompressionStream("gzip")` reads:
+
+```rust
+let bytes = encode(&value).compress_gzip().checked().to_bytes()?;  // [crc32][1f 8b 08 ...]
+let value: T = decode(&bytes).checked().decompress_gzip().value()?;
+```
+
+- **One codec a pipeline**: the compression is a type-state naming its codec,
+  so `.compress()` with `.compress_gzip()` does not compile.
+- Ends as after `decompress`: `value`, `wire`, `bytes`, no `view`. A damaged,
+  cut or foreign member is `Error::Decompress` (a member under 18 bytes too,
+  never `UnexpectedEof`); the output is allocated once from the trailer's
+  size and checked against the length that came out.
+- The wasm build (`wavedb-wasm`) turns this feature on and never `compress`.
 
 ## Feature `inspection` — JSON of any value
 

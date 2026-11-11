@@ -193,6 +193,17 @@ encode(&v).checked().encrypt(&k, n)             [ crc32 ][ nonce ][ ciphertext ]
 encode(&v).checked().compress().encrypt(&k, n) [ crc32 ][ nonce ][ ciphertext of zstd frame ][ tag ]
 ```
 
+With the feature `compress-gzip` (RFC 0091) `compress_gzip()` takes zstd's
+place, writing one plain gzip member instead (the browser's codec):
+
+```
+encode(&v).compress_gzip()                      gzip member of [ stack ][ heap ]
+encode(&v).checked().compress_gzip()            [ crc32 ][ gzip member of [ stack ][ heap ] ]
+encode(&v).compress_gzip().encrypt(&k, n)       [ nonce ][ ciphertext of gzip member ][ tag ]
+encode(&v).checked().compress_gzip().encrypt(&k, n)
+                                                [ crc32 ][ nonce ][ ciphertext of gzip member ][ tag ]
+```
+
 The stages always apply in one order, whatever order the calls name them:
 
 ```
@@ -209,7 +220,19 @@ read:  crc32 → decrypt → decompress → [stack][heap]
   are ignored).
 - **The zstd frame** is one frame, content size in its header (the
   decompressor's exact capacity, at most a `u32`), no checksum, no
-  dictionary. The algorithm is not recorded: it is always zstd.
+  dictionary. The algorithm is not recorded: the reader names it.
+- **The gzip member** (feature `compress-gzip`, RFC 0091) is one plain
+  RFC 1952 member (`1f 8b 08 …`, deflate, CRC32 and size mod 2^32 in its
+  trailer), what the browser's `CompressionStream("gzip")` writes and
+  `DecompressionStream("gzip")` reads. The decompressor allocates once from
+  the trailer's size (a `u32` by construction; a size no deflate stream could
+  fill is refused), reads, and checks the length that came out. Pure Rust
+  (`flate2` on `miniz_oxide`). A damaged, cut or foreign member is
+  `Error::Decompress`, as zstd's is.
+- **One codec a pipeline.** The compression is a type-state naming its
+  codec, so `compress()` and `compress_gzip()` (or `decompress()` and
+  `decompress_gzip()`) on one chain do not compile; a reader names the codec
+  the writer used.
 - **The encrypted frame** (feature `encrypt`, RFC 0090) is AES-256-GCM-SIV,
   `[nonce 12 B][ciphertext][tag 16 B]`: 28 bytes over what it holds, no
   associated data. Compression comes first because ciphertext does not
@@ -218,7 +241,7 @@ read:  crc32 → decrypt → decompress → [stack][heap]
   does not authenticate (wrong key, damaged bytes, shorter than 28 bytes)
   is `Error::Decrypt`.
 - **What each pipeline ends in:** `value`, `wire` and `bytes` after
-  `decompress` or `decrypt`; `view` only with neither (their bytes are new,
+  `decompress`, `decompress_gzip` or `decrypt`; `view` only with neither (their bytes are new,
   with nothing to borrow from). `to_bytes` returns a `Result` when it
   compresses or encrypts.
 
