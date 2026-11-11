@@ -107,6 +107,9 @@ crc32fast = "1.5.2"
 # Only under `wavedb-wire`'s `encrypt` feature: the AES-256-GCM-SIV behind the
 # pipelines' `encrypt` / `decrypt` stages (RFC 0090). Pure Rust, RustCrypto.
 aes-gcm-siv = { version = "0.12.1", default-features = false, features = ["aes", "alloc", "zeroize"] }
+# Only under `wavedb-wire`'s `encrypt-gcm` feature: AES-256-GCM, the cipher the
+# browser's WebCrypto has (RFC 0091 section 3). Pure Rust, RustCrypto.
+aes-gcm = { version = "0.11.0", default-features = false, features = ["aes", "alloc"] }
 # Zeroes an `EncryptionKey` when it drops.
 zeroize = { version = "1.9", default-features = false }
 # Only under `wavedb-wire`'s `compress-gzip` feature: gzip (RFC 1952) behind the

@@ -98,11 +98,15 @@ mod pipe;
 
 #[cfg(any(feature = "compress", feature = "compress-gzip"))]
 pub use pipe::Codec;
+#[cfg(feature = "encrypt-gcm")]
+pub use pipe::Gcm;
 #[cfg(feature = "compress")]
 pub use pipe::LEVEL;
+#[cfg(any(feature = "encrypt", feature = "encrypt-gcm"))]
+pub use pipe::{
+    Cipher, EncryptionKey, KEY_LEN, NONCE_LEN, Nonce, OVERHEAD, TAG_LEN,
+};
 pub use pipe::{Decode, Encode, Framing, Off, On, decode, encode};
-#[cfg(feature = "encrypt")]
-pub use pipe::{EncryptionKey, KEY_LEN, NONCE_LEN, Nonce, OVERHEAD, TAG_LEN};
 #[cfg(feature = "compress-gzip")]
 pub use pipe::{GZIP_LEVEL, Gzip};
 
@@ -161,11 +165,11 @@ pub enum Error {
     Decompress,
     /// A frame did not authenticate: the wrong key, a ciphertext tampered
     /// with or corrupted, or a frame too short to hold a nonce and a tag.
-    #[cfg(feature = "encrypt")]
+    #[cfg(any(feature = "encrypt", feature = "encrypt-gcm"))]
     #[error("not authentic: wrong key, damaged bytes, or too short")]
     Decrypt,
     /// The plaintext was too long for the cipher to encrypt.
-    #[cfg(feature = "encrypt")]
+    #[cfg(any(feature = "encrypt", feature = "encrypt-gcm"))]
     #[error("the plaintext is too long to encrypt")]
     Encrypt,
 }

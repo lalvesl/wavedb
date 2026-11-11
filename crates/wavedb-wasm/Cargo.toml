@@ -27,9 +27,11 @@ js-sys = { workspace = true }
 # The probe drives the transport below the typed surface (raw frames).
 wavedb-core = { path = "../wavedb-core" }
 wavedb-net = { path = "../wavedb-net" }
-# The browser compresses with gzip alone (RFC 0091 section 2): the pure-Rust
-# `compress-gzip` stage, never zstd (`compress`), which stays off this tree.
-wavedb-wire = { workspace = true, features = ["compress-gzip"] }
+# The browser compresses with gzip alone and encrypts with AES-GCM alone
+# (RFC 0091 sections 2 and 3): the pure-Rust `compress-gzip` and
+# `encrypt-gcm` stages, never zstd (`compress`) nor GCM-SIV (`encrypt`),
+# which stay off this tree.
+wavedb-wire = { workspace = true, features = ["compress-gzip", "encrypt-gcm"] }
 
 [dev-dependencies]
 wasm-bindgen-test = { workspace = true }

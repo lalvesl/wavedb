@@ -29,6 +29,9 @@ zstd = { workspace = true, optional = true }
 # `encrypt` / `decrypt` stages (RFC 0090), and `zeroize` for the key.
 aes-gcm-siv = { workspace = true, optional = true }
 zeroize = { workspace = true, optional = true }
+# Only with the `encrypt-gcm` feature: AES-256-GCM behind `encrypt_gcm` /
+# `decrypt_gcm` (RFC 0091 section 3), the cipher of the browser's WebCrypto.
+aes-gcm = { workspace = true, optional = true }
 # Only with the `compress-gzip` feature: the gzip behind the pipelines'
 # `compress_gzip` / `decompress_gzip` stages (RFC 0091), pure Rust.
 flate2 = { workspace = true, optional = true }
@@ -58,6 +61,10 @@ compress-gzip = ["dep:flate2"]
 # AES-256-GCM-SIV stages in the pipelines: `encode(&v).encrypt(&key, nonce)`,
 # `decode(&b).decrypt(&key)` (RFC 0090). Off by default.
 encrypt = ["dep:aes-gcm-siv", "dep:zeroize"]
+# AES-256-GCM stages in the pipelines: `encode(&v).encrypt_gcm(&key, nonce)`,
+# `decode(&b).decrypt_gcm(&key)` (RFC 0091 section 3), the browser's cipher.
+# Off by default. A pipeline has one cipher, `encrypt` or `encrypt-gcm`.
+encrypt-gcm = ["dep:aes-gcm", "dep:zeroize"]
 inspection = ["dep:serde", "dep:serde_json"]
 
 [dev-dependencies]
