@@ -27,6 +27,10 @@
 //!   decompressed size, and an encrypted frame is its plaintext plus 28
 //!   bytes (nonce 12, tag 16). The CRC32 is the check of the frame, the
 //!   tag the authentication of what it holds.
+//! - **One codec a pipeline.** `compress_gzip()` (feature `compress-gzip`,
+//!   RFC 0091) takes zstd's place with one plain gzip member, the browser's
+//!   codec; the compression's type-state names the codec, so the two on one
+//!   chain do not compile, and the reader names the one the writer used.
 //! - **The stages are types.** A stage applies once (a second `.checked()`
 //!   does not compile), a pipeline with compression or encryption is the
 //!   only one whose `to_bytes` can fail, and `view` exists only without
@@ -43,6 +47,10 @@ mod crypt;
 pub use crypt::{EncryptionKey, KEY_LEN, NONCE_LEN, Nonce, OVERHEAD, TAG_LEN};
 mod decode;
 pub use decode::{Decode, decode};
+#[cfg(feature = "compress-gzip")]
+mod gzip;
+#[cfg(feature = "compress-gzip")]
+pub use gzip::GZIP_LEVEL;
 #[cfg(feature = "compress")]
 mod zip;
 #[cfg(feature = "compress")]
@@ -59,10 +67,84 @@ pub struct Off;
 #[derive(Debug, Clone, Copy)]
 pub struct On;
 
+/// The compression type-state of a gzip pipeline (feature `compress-gzip`):
+/// where [`On`] means zstd.
+#[cfg(feature = "compress-gzip")]
+#[derive(Debug, Clone, Copy)]
+pub struct Gzip;
+
 mod sealed {
     pub trait Sealed {}
     impl Sealed for super::Off {}
     impl Sealed for super::On {}
+    #[cfg(feature = "compress-gzip")]
+    impl Sealed for super::Gzip {}
+}
+
+/// A pipeline's compression, named by its type-state: [`On`] is zstd
+/// (feature `compress`), [`Gzip`] is gzip (feature `compress-gzip`). A
+/// pipeline has one codec, so two on one chain do not compile:
+///
+/// (The examples below are there when both codecs are built.)
+#[cfg_attr(
+    all(feature = "compress", feature = "compress-gzip"),
+    doc = "
+```compile_fail
+use wavedb_wire::encode;
+let _ = encode(&1u32).compress().compress_gzip();
+```
+
+```compile_fail
+use wavedb_wire::encode;
+let _ = encode(&1u32).compress_gzip().compress();
+```
+
+```compile_fail
+use wavedb_wire::decode;
+let _ = decode(&[]).decompress_gzip().decompress();
+```
+
+```compile_fail
+use wavedb_wire::decode;
+let _ = decode(&[]).decompress().decompress_gzip();
+```"
+)]
+#[cfg(any(feature = "compress", feature = "compress-gzip"))]
+pub trait Codec: sealed::Sealed {
+    /// `raw` compressed at `level`.
+    ///
+    /// # Errors
+    /// [`Error::Compress`](crate::Error::Compress).
+    #[doc(hidden)]
+    fn compress(raw: &[u8], level: i32) -> Result<Vec<u8>>;
+    /// The bytes `frame` holds.
+    ///
+    /// # Errors
+    /// [`Error::Decompress`](crate::Error::Decompress).
+    #[doc(hidden)]
+    fn decompress(frame: &[u8]) -> Result<Vec<u8>>;
+}
+
+#[cfg(feature = "compress")]
+impl Codec for On {
+    fn compress(raw: &[u8], level: i32) -> Result<Vec<u8>> {
+        zip::compress(raw, level)
+    }
+
+    fn decompress(frame: &[u8]) -> Result<Vec<u8>> {
+        zip::decompress(frame)
+    }
+}
+
+#[cfg(feature = "compress-gzip")]
+impl Codec for Gzip {
+    fn compress(raw: &[u8], level: i32) -> Result<Vec<u8>> {
+        gzip::compress(raw, level)
+    }
+
+    fn decompress(frame: &[u8]) -> Result<Vec<u8>> {
+        gzip::decompress(frame)
+    }
 }
 
 /// Whether a pipeline frames its bytes with a CRC32: [`Off`], or [`On`]
@@ -115,9 +197,12 @@ impl Framing for On {
 #[must_use = "a pipeline does nothing until `to_bytes`"]
 pub struct Encode<'a, T, Crc = Off, Zip = Off, Enc = Off> {
     value: &'a T,
-    // Read by the compress stage alone: a build without `compress` (the
-    // browser's) only carries it.
-    #[cfg_attr(not(feature = "compress"), allow(dead_code))]
+    // Read by the compress stages alone: a build without one only carries
+    // it.
+    #[cfg_attr(
+        not(any(feature = "compress", feature = "compress-gzip")),
+        allow(dead_code)
+    )]
     level: i32,
     // Set by the encrypt stage, read by `to_bytes` when `Enc` is `On`.
     #[cfg(feature = "encrypt")]
@@ -137,7 +222,12 @@ pub const fn encode<T: WaveWire>(value: &T) -> Encode<'_, T> {
     }
 }
 
-#[cfg(any(feature = "validation", feature = "compress", feature = "encrypt"))]
+#[cfg(any(
+    feature = "validation",
+    feature = "compress",
+    feature = "compress-gzip",
+    feature = "encrypt"
+))]
 impl<'a, T, Crc, Zip, Enc> Encode<'a, T, Crc, Zip, Enc> {
     const fn stage<C, Z, E>(self) -> Encode<'a, T, C, Z, E> {
         Encode {
@@ -174,6 +264,27 @@ impl<'a, T, Crc, Enc> Encode<'a, T, Crc, Off, Enc> {
     }
 }
 
+#[cfg(feature = "compress-gzip")]
+impl<'a, T, Crc, Enc> Encode<'a, T, Crc, Off, Enc> {
+    /// Compress the encoding with gzip at [`GZIP_LEVEL`]: one plain gzip
+    /// member (RFC 1952), the codec of the browser. A pipeline has one
+    /// codec: this and [`compress`](Self::compress) do not both compile.
+    pub const fn compress_gzip(self) -> Encode<'a, T, Crc, Gzip, Enc> {
+        self.compress_gzip_at(GZIP_LEVEL)
+    }
+
+    /// Compress the encoding with gzip at `level`, 0 through 9 (a level
+    /// outside them is clamped).
+    pub const fn compress_gzip_at(
+        self,
+        level: i32,
+    ) -> Encode<'a, T, Crc, Gzip, Enc> {
+        let mut staged = self.stage();
+        staged.level = level;
+        staged
+    }
+}
+
 #[cfg(feature = "encrypt")]
 impl<'a, T, Crc, Zip> Encode<'a, T, Crc, Zip, Off> {
     /// Encrypt with AES-256-GCM-SIV under `key` and `nonce`, after the
@@ -198,15 +309,15 @@ impl<T: WaveWire, Crc: Framing> Encode<'_, T, Crc, Off, Off> {
     }
 }
 
-#[cfg(feature = "compress")]
-impl<T: WaveWire, Crc: Framing> Encode<'_, T, Crc, On, Off> {
+#[cfg(any(feature = "compress", feature = "compress-gzip"))]
+impl<T: WaveWire, Crc: Framing, Z: Codec> Encode<'_, T, Crc, Z, Off> {
     /// The bytes.
     ///
     /// # Errors
-    /// [`Error::Compress`](crate::Error::Compress) when zstd fails, which
-    /// only an allocation can make it do.
+    /// [`Error::Compress`](crate::Error::Compress) when the codec fails,
+    /// which only an allocation can make it do.
     pub fn to_bytes(self) -> Result<Vec<u8>> {
-        let compressed = zip::compress(&to_wire(self.value), self.level)?;
+        let compressed = Z::compress(&to_wire(self.value), self.level)?;
         Ok(Crc::seal(compressed))
     }
 }
@@ -231,8 +342,11 @@ impl<T: WaveWire, Crc: Framing> Encode<'_, T, Crc, Off, On> {
     }
 }
 
-#[cfg(all(feature = "compress", feature = "encrypt"))]
-impl<T: WaveWire, Crc: Framing> Encode<'_, T, Crc, On, On> {
+#[cfg(all(
+    any(feature = "compress", feature = "compress-gzip"),
+    feature = "encrypt"
+))]
+impl<T: WaveWire, Crc: Framing, Z: Codec> Encode<'_, T, Crc, Z, On> {
     /// The bytes.
     ///
     /// # Errors
@@ -240,7 +354,7 @@ impl<T: WaveWire, Crc: Framing> Encode<'_, T, Crc, On, On> {
     /// [`Error::Encrypt`](crate::Error::Encrypt) for a plaintext too long
     /// for the cipher.
     pub fn to_bytes(self) -> Result<Vec<u8>> {
-        let compressed = zip::compress(&to_wire(self.value), self.level)?;
+        let compressed = Z::compress(&to_wire(self.value), self.level)?;
         self.encrypted(&compressed)
     }
 }
