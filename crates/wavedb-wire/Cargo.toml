@@ -29,6 +29,9 @@ zstd = { workspace = true, optional = true }
 # `encrypt` / `decrypt` stages (RFC 0090), and `zeroize` for the key.
 aes-gcm-siv = { workspace = true, optional = true }
 zeroize = { workspace = true, optional = true }
+# Only with the `compress-gzip` feature: the gzip behind the pipelines'
+# `compress_gzip` / `decompress_gzip` stages (RFC 0091), pure Rust.
+flate2 = { workspace = true, optional = true }
 
 # JSON of any value (RFC 0089): `Inspect`, `Json`, and `serde` /
 # `serde_json` re-exported. Never in a production build.
@@ -46,6 +49,10 @@ validation = ["dep:crc32fast"]
 # zstd stages in the pipelines: `encode(&v).compress()`,
 # `decode(&b).decompress()`. One frame, its size in its own header.
 compress = ["dep:zstd"]
+# gzip stages in the pipelines: `encode(&v).compress_gzip()`,
+# `decode(&b).decompress_gzip()` (RFC 0091), the browser's codec. Pure Rust;
+# off by default. A pipeline compresses with zstd or gzip, never both.
+compress-gzip = ["dep:flate2"]
 # JSON of any value, for the inspect tool (RFC 0089). Off by default; turning
 # it on anywhere in a build turns it on for every type that derives `WaveWire`.
 # AES-256-GCM-SIV stages in the pipelines: `encode(&v).encrypt(&key, nonce)`,

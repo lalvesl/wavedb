@@ -92,14 +92,19 @@ pub use {serde, serde_json};
 // `if_inspection!`: the feature gate the derive wraps its serde impls in.
 mod gate;
 
-// Pipelines: encode or decode, checked and compressed (feature `compress`).
+// Pipelines: encode or decode, checked, compressed (features `compress`,
+// `compress-gzip`) and encrypted.
 mod pipe;
 
+#[cfg(any(feature = "compress", feature = "compress-gzip"))]
+pub use pipe::Codec;
 #[cfg(feature = "compress")]
 pub use pipe::LEVEL;
 pub use pipe::{Decode, Encode, Framing, Off, On, decode, encode};
 #[cfg(feature = "encrypt")]
 pub use pipe::{EncryptionKey, KEY_LEN, NONCE_LEN, Nonce, OVERHEAD, TAG_LEN};
+#[cfg(feature = "compress-gzip")]
+pub use pipe::{GZIP_LEVEL, Gzip};
 
 /// A wire (de)serialization fault.
 ///
@@ -141,14 +146,18 @@ pub enum Error {
         /// The CRC32 computed over the payload that followed it.
         computed: u32,
     },
-    /// zstd could not compress the encoding: an allocation failed.
-    #[cfg(feature = "compress")]
-    #[error("zstd could not compress")]
+    /// The codec (zstd or gzip) could not compress the encoding: an
+    /// allocation failed.
+    #[cfg(any(feature = "compress", feature = "compress-gzip"))]
+    #[error("could not compress")]
     Compress,
-    /// The bytes were not one zstd frame of a known size, or did not
-    /// decompress to it.
-    #[cfg(feature = "compress")]
-    #[error("not a zstd frame of a known size, or not its size decompressed")]
+    /// The bytes were not one frame of the pipeline's codec (zstd or gzip)
+    /// of a known size, or were damaged or cut short, or did not decompress
+    /// to that size.
+    #[cfg(any(feature = "compress", feature = "compress-gzip"))]
+    #[error(
+        "not one compressed frame of a known size, or not its size decompressed"
+    )]
     Decompress,
     /// A frame did not authenticate: the wrong key, a ciphertext tampered
     /// with or corrupted, or a frame too short to hold a nonce and a tag.

@@ -109,6 +109,10 @@ crc32fast = "1.5.2"
 aes-gcm-siv = { version = "0.12.1", default-features = false, features = ["aes", "alloc", "zeroize"] }
 # Zeroes an `EncryptionKey` when it drops.
 zeroize = { version = "1.9", default-features = false }
+# Only under `wavedb-wire`'s `compress-gzip` feature: gzip (RFC 1952) behind the
+# pipelines' `compress_gzip` / `decompress_gzip` stages (RFC 0091). The pure-Rust
+# `miniz_oxide` backend only: no C zlib, so it builds for wasm.
+flate2 = { version = "1.1", default-features = false, features = ["rust_backend"] }
 # Phase 11 — network transport
 tokio-tungstenite = { version = "0.30.0", features = ["connect"] }
 axum = "0.8.9"
