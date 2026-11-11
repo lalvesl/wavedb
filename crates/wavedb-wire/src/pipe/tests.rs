@@ -59,6 +59,18 @@ mod checked {
     }
 
     #[test]
+    fn a_checked_frame_verifies_and_a_flipped_byte_does_not() {
+        let mut bytes = encode(&page()).checked().to_bytes();
+        assert_eq!(decode(&bytes).checked().verify(), Ok(()));
+        let last = bytes.len() - 1;
+        bytes[last] ^= 1;
+        assert!(matches!(
+            decode(&bytes).checked().verify(),
+            Err(Error::CrcMismatch { .. })
+        ));
+    }
+
+    #[test]
     fn a_frame_shorter_than_its_crc_is_eof() {
         assert_eq!(
             decode(&[1, 2]).checked().value::<Page>(),
