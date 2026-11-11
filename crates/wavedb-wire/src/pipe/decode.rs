@@ -3,11 +3,15 @@
 
 use core::marker::PhantomData;
 
+#[cfg(any(feature = "compress", feature = "compress-gzip"))]
+use super::Codec;
+#[cfg(feature = "compress-gzip")]
+use super::Gzip;
+#[cfg(feature = "compress")]
+use super::On;
 #[cfg(feature = "encrypt")]
 use super::{EncryptionKey, crypt};
 use super::{Framing, Off};
-#[cfg(feature = "compress")]
-use super::{On, zip};
 use crate::{Result, WaveWire, Wire, from_wire, view_wire};
 
 /// Bytes on their way to a value: [`decode`], the stages they were
@@ -31,7 +35,12 @@ pub const fn decode(bytes: &[u8]) -> Decode<'_> {
     }
 }
 
-#[cfg(any(feature = "validation", feature = "compress", feature = "encrypt"))]
+#[cfg(any(
+    feature = "validation",
+    feature = "compress",
+    feature = "compress-gzip",
+    feature = "encrypt"
+))]
 impl<'a, Crc, Zip, Enc> Decode<'a, Crc, Zip, Enc> {
     const fn stage<C, Z, E>(self) -> Decode<'a, C, Z, E> {
         Decode {
@@ -55,6 +64,16 @@ impl<'a, Zip, Enc> Decode<'a, Off, Zip, Enc> {
 impl<'a, Crc, Enc> Decode<'a, Crc, Off, Enc> {
     /// The encoding is one zstd frame.
     pub const fn decompress(self) -> Decode<'a, Crc, On, Enc> {
+        self.stage()
+    }
+}
+
+#[cfg(feature = "compress-gzip")]
+impl<'a, Crc, Enc> Decode<'a, Crc, Off, Enc> {
+    /// The encoding is one gzip member (RFC 1952). A pipeline has one
+    /// codec: this and [`decompress`](Self::decompress) do not both
+    /// compile.
+    pub const fn decompress_gzip(self) -> Decode<'a, Crc, Gzip, Enc> {
         self.stage()
     }
 }
@@ -102,7 +121,11 @@ impl<'a, Crc: Framing> Decode<'a, Crc, Off, Off> {
 }
 
 /// `value` and `wire` over a `bytes` that owns what it returns.
-#[cfg(any(feature = "compress", feature = "encrypt"))]
+#[cfg(any(
+    feature = "compress",
+    feature = "compress-gzip",
+    feature = "encrypt"
+))]
 macro_rules! owned_terminals {
     () => {
         /// The value, owned.
@@ -127,16 +150,17 @@ macro_rules! owned_terminals {
     };
 }
 
-#[cfg(feature = "compress")]
-impl<Crc: Framing> Decode<'_, Crc, On, Off> {
+#[cfg(any(feature = "compress", feature = "compress-gzip"))]
+impl<Crc: Framing, Z: Codec> Decode<'_, Crc, Z, Off> {
     /// The encoding, decompressed: what a caller keeps as its buffer.
     ///
     /// # Errors
     /// The frame's check, then
     /// [`Error::Decompress`](crate::Error::Decompress) for bytes that are
-    /// not one zstd frame of a known size, or do not decompress to it.
+    /// not one frame of the codec's, of a known size, or do not decompress
+    /// to it.
     pub fn bytes(self) -> Result<Vec<u8>> {
-        zip::decompress(Crc::payload(self.bytes)?)
+        Z::decompress(Crc::payload(self.bytes)?)
     }
 
     owned_terminals!();
@@ -156,8 +180,11 @@ impl<Crc: Framing> Decode<'_, Crc, Off, super::On> {
     owned_terminals!();
 }
 
-#[cfg(all(feature = "compress", feature = "encrypt"))]
-impl<Crc: Framing> Decode<'_, Crc, On, super::On> {
+#[cfg(all(
+    any(feature = "compress", feature = "compress-gzip"),
+    feature = "encrypt"
+))]
+impl<Crc: Framing, Z: Codec> Decode<'_, Crc, Z, super::On> {
     /// The encoding, decrypted and decompressed: what a caller keeps as
     /// its buffer.
     ///
@@ -167,7 +194,7 @@ impl<Crc: Framing> Decode<'_, Crc, On, super::On> {
     /// [`Error::Decompress`](crate::Error::Decompress).
     pub fn bytes(self) -> Result<Vec<u8>> {
         let frame = crypt::decrypt(Crc::payload(self.bytes)?, self.key()?)?;
-        zip::decompress(&frame)
+        Z::decompress(&frame)
     }
 
     owned_terminals!();
