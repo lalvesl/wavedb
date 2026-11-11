@@ -41,14 +41,18 @@ use core::marker::PhantomData;
 
 use crate::{Result, WaveWire, to_wire};
 
-#[cfg(feature = "encrypt")]
+#[cfg(any(feature = "encrypt", feature = "encrypt-gcm"))]
 mod crypt;
-#[cfg(feature = "encrypt")]
+#[cfg(any(feature = "encrypt", feature = "encrypt-gcm"))]
 pub use crypt::{EncryptionKey, KEY_LEN, NONCE_LEN, Nonce, OVERHEAD, TAG_LEN};
 mod decode;
 pub use decode::{Decode, decode};
+#[cfg(feature = "encrypt-gcm")]
+mod gcm;
 #[cfg(feature = "compress-gzip")]
 mod gzip;
+#[cfg(feature = "encrypt")]
+mod siv;
 #[cfg(feature = "compress-gzip")]
 pub use gzip::GZIP_LEVEL;
 #[cfg(feature = "compress")]
@@ -73,12 +77,107 @@ pub struct On;
 #[derive(Debug, Clone, Copy)]
 pub struct Gzip;
 
+/// The encryption type-state of an AES-256-GCM pipeline (feature
+/// `encrypt-gcm`): where [`On`] means AES-256-GCM-SIV.
+#[cfg(feature = "encrypt-gcm")]
+#[derive(Debug, Clone, Copy)]
+pub struct Gcm;
+
 mod sealed {
     pub trait Sealed {}
     impl Sealed for super::Off {}
     impl Sealed for super::On {}
     #[cfg(feature = "compress-gzip")]
     impl Sealed for super::Gzip {}
+    #[cfg(feature = "encrypt-gcm")]
+    impl Sealed for super::Gcm {}
+}
+
+/// A pipeline's cipher, named by its type-state.
+///
+/// [`On`] is AES-256-GCM-SIV
+/// (feature `encrypt`, the node's), [`Gcm`] is AES-256-GCM (feature
+/// `encrypt-gcm`, the browser's: the WebCrypto has no GCM-SIV). Both frame
+/// `[nonce 12][ciphertext][tag 16]`. A pipeline has one cipher, so two on
+/// one chain do not compile.
+///
+/// **GCM is not nonce-misuse resistant**: draw a fresh random 96-bit nonce
+/// for every write under `encrypt_gcm`.
+#[cfg_attr(
+    all(feature = "encrypt", feature = "encrypt-gcm"),
+    doc = "
+```compile_fail
+use wavedb_wire::{EncryptionKey, Nonce, encode};
+let (k, n) = (EncryptionKey::new([0; 32]), Nonce::new([0; 12]));
+let _ = encode(&1u32).encrypt(&k, n).encrypt_gcm(&k, n);
+```
+
+```compile_fail
+use wavedb_wire::{EncryptionKey, Nonce, encode};
+let (k, n) = (EncryptionKey::new([0; 32]), Nonce::new([0; 12]));
+let _ = encode(&1u32).encrypt_gcm(&k, n).encrypt(&k, n);
+```
+
+```compile_fail
+use wavedb_wire::{EncryptionKey, decode};
+let k = EncryptionKey::new([0; 32]);
+let _ = decode(&[]).decrypt(&k).decrypt_gcm(&k);
+```
+
+```compile_fail
+use wavedb_wire::{EncryptionKey, decode};
+let k = EncryptionKey::new([0; 32]);
+let _ = decode(&[]).decrypt_gcm(&k).decrypt(&k);
+```"
+)]
+#[cfg(any(feature = "encrypt", feature = "encrypt-gcm"))]
+pub trait Cipher: sealed::Sealed {
+    /// `raw` as `[nonce][ciphertext][tag]`.
+    ///
+    /// # Errors
+    /// [`Error::Encrypt`](crate::Error::Encrypt).
+    #[doc(hidden)]
+    fn encrypt(
+        raw: &[u8],
+        key: &EncryptionKey,
+        nonce: Nonce,
+    ) -> Result<Vec<u8>>;
+    /// The bytes inside `frame`, authenticated and decrypted.
+    ///
+    /// # Errors
+    /// [`Error::Decrypt`](crate::Error::Decrypt).
+    #[doc(hidden)]
+    fn decrypt(frame: &[u8], key: &EncryptionKey) -> Result<Vec<u8>>;
+}
+
+#[cfg(feature = "encrypt")]
+impl Cipher for On {
+    fn encrypt(
+        raw: &[u8],
+        key: &EncryptionKey,
+        nonce: Nonce,
+    ) -> Result<Vec<u8>> {
+        siv::encrypt(raw, key, nonce)
+    }
+
+    fn decrypt(frame: &[u8], key: &EncryptionKey) -> Result<Vec<u8>> {
+        siv::decrypt(frame, key)
+    }
+}
+
+#[cfg(feature = "encrypt-gcm")]
+impl Cipher for Gcm {
+    fn encrypt(
+        raw: &[u8],
+        key: &EncryptionKey,
+        nonce: Nonce,
+    ) -> Result<Vec<u8>> {
+        gcm::encrypt(raw, key, nonce)
+    }
+
+    fn decrypt(frame: &[u8], key: &EncryptionKey) -> Result<Vec<u8>> {
+        gcm::decrypt(frame, key)
+    }
 }
 
 /// A pipeline's compression, named by its type-state: [`On`] is zstd
