@@ -9,8 +9,8 @@ use super::Codec;
 use super::Gzip;
 #[cfg(feature = "compress")]
 use super::On;
-#[cfg(feature = "encrypt")]
-use super::{EncryptionKey, crypt};
+#[cfg(any(feature = "encrypt", feature = "encrypt-gcm"))]
+use super::{Cipher, EncryptionKey};
 use super::{Framing, Off};
 use crate::{Result, WaveWire, Wire, from_wire, view_wire};
 
@@ -20,7 +20,7 @@ use crate::{Result, WaveWire, Wire, from_wire, view_wire};
 pub struct Decode<'a, Crc = Off, Zip = Off, Enc = Off> {
     bytes: &'a [u8],
     // Set by the decrypt stage, read by the terminals when `Enc` is `On`.
-    #[cfg(feature = "encrypt")]
+    #[cfg(any(feature = "encrypt", feature = "encrypt-gcm"))]
     key: Option<&'a EncryptionKey>,
     stages: PhantomData<(Crc, Zip, Enc)>,
 }
@@ -29,7 +29,7 @@ pub struct Decode<'a, Crc = Off, Zip = Off, Enc = Off> {
 pub const fn decode(bytes: &[u8]) -> Decode<'_> {
     Decode {
         bytes,
-        #[cfg(feature = "encrypt")]
+        #[cfg(any(feature = "encrypt", feature = "encrypt-gcm"))]
         key: None,
         stages: PhantomData,
     }
@@ -39,13 +39,14 @@ pub const fn decode(bytes: &[u8]) -> Decode<'_> {
     feature = "validation",
     feature = "compress",
     feature = "compress-gzip",
-    feature = "encrypt"
+    feature = "encrypt",
+    feature = "encrypt-gcm"
 ))]
 impl<'a, Crc, Zip, Enc> Decode<'a, Crc, Zip, Enc> {
     const fn stage<C, Z, E>(self) -> Decode<'a, C, Z, E> {
         Decode {
             bytes: self.bytes,
-            #[cfg(feature = "encrypt")]
+            #[cfg(any(feature = "encrypt", feature = "encrypt-gcm"))]
             key: self.key,
             stages: PhantomData,
         }
@@ -75,6 +76,22 @@ impl<'a, Crc, Enc> Decode<'a, Crc, Off, Enc> {
     /// compile.
     pub const fn decompress_gzip(self) -> Decode<'a, Crc, Gzip, Enc> {
         self.stage()
+    }
+}
+
+#[cfg(feature = "encrypt-gcm")]
+impl<'a, Crc, Zip> Decode<'a, Crc, Zip, Off> {
+    /// The encoding is `[nonce][ciphertext][tag]` of AES-256-GCM (the
+    /// browser's cipher), authenticated and decrypted under `key` after
+    /// the CRC32 and before the decompression. A pipeline has one cipher:
+    /// this and [`decrypt`](Self::decrypt) do not both compile.
+    pub const fn decrypt_gcm(
+        self,
+        key: &'a EncryptionKey,
+    ) -> Decode<'a, Crc, Zip, super::Gcm> {
+        let mut staged = self.stage();
+        staged.key = Some(key);
+        staged
     }
 }
 
@@ -124,7 +141,8 @@ impl<'a, Crc: Framing> Decode<'a, Crc, Off, Off> {
 #[cfg(any(
     feature = "compress",
     feature = "compress-gzip",
-    feature = "encrypt"
+    feature = "encrypt",
+    feature = "encrypt-gcm"
 ))]
 macro_rules! owned_terminals {
     () => {
@@ -166,15 +184,15 @@ impl<Crc: Framing, Z: Codec> Decode<'_, Crc, Z, Off> {
     owned_terminals!();
 }
 
-#[cfg(feature = "encrypt")]
-impl<Crc: Framing> Decode<'_, Crc, Off, super::On> {
+#[cfg(any(feature = "encrypt", feature = "encrypt-gcm"))]
+impl<Crc: Framing, E: Cipher> Decode<'_, Crc, Off, E> {
     /// The encoding, decrypted: what a caller keeps as its buffer.
     ///
     /// # Errors
     /// The frame's check, then [`Error::Decrypt`](crate::Error::Decrypt)
     /// for a frame that does not authenticate under the key.
     pub fn bytes(self) -> Result<Vec<u8>> {
-        crypt::decrypt(Crc::payload(self.bytes)?, self.key()?)
+        E::decrypt(Crc::payload(self.bytes)?, self.key()?)
     }
 
     owned_terminals!();
@@ -182,9 +200,9 @@ impl<Crc: Framing> Decode<'_, Crc, Off, super::On> {
 
 #[cfg(all(
     any(feature = "compress", feature = "compress-gzip"),
-    feature = "encrypt"
+    any(feature = "encrypt", feature = "encrypt-gcm")
 ))]
-impl<Crc: Framing, Z: Codec> Decode<'_, Crc, Z, super::On> {
+impl<Crc: Framing, Z: Codec, E: Cipher> Decode<'_, Crc, Z, E> {
     /// The encoding, decrypted and decompressed: what a caller keeps as
     /// its buffer.
     ///
@@ -193,15 +211,15 @@ impl<Crc: Framing, Z: Codec> Decode<'_, Crc, Z, super::On> {
     /// frame that does not authenticate under the key, then
     /// [`Error::Decompress`](crate::Error::Decompress).
     pub fn bytes(self) -> Result<Vec<u8>> {
-        let frame = crypt::decrypt(Crc::payload(self.bytes)?, self.key()?)?;
+        let frame = E::decrypt(Crc::payload(self.bytes)?, self.key()?)?;
         Z::decompress(&frame)
     }
 
     owned_terminals!();
 }
 
-#[cfg(feature = "encrypt")]
-impl<Crc, Zip> Decode<'_, Crc, Zip, super::On> {
+#[cfg(any(feature = "encrypt", feature = "encrypt-gcm"))]
+impl<Crc, Zip, E: Cipher> Decode<'_, Crc, Zip, E> {
     fn key(&self) -> Result<&EncryptionKey> {
         self.key.ok_or(crate::Error::Decrypt)
     }
