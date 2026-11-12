@@ -1,0 +1,25 @@
+<section id="render" class="dark">
+<div class="head">
+<p class="eyebrow rise">Exemplo 1 · onde nasce o HTML</p>
+<h2 class="rise" style="--i:1">O HTML saiu do servidor… e voltou</h2>
+</div>
+<div class="row3">
+<div class="code-card rise" style="--i:2">
+<p class="tag">2000 · PHP</p>
+<p class="code">&lt;?php foreach ($users as $u): ?&gt;<br>&#160;&#160;&lt;li&gt;&lt;?= $u-&gt;name ?&gt;&lt;/li&gt;<br>&lt;?php endforeach ?&gt;</p>
+<p class="note">O servidor monta o HTML; o navegador só mostra.</p>
+</div>
+<div class="code-card rise" style="--i:3">
+<p class="tag">2015 · React SPA</p>
+<p class="code">useEffect(() =&gt; {<br>&#160;&#160;fetch('/api/users')<br>&#160;&#160;&#160;&#160;.then(r =&gt; r.json())<br>&#160;&#160;&#160;&#160;.then(setUsers)<br>}, [])</p>
+<p class="note">O navegador monta tudo; o servidor vira uma API JSON.</p>
+</div>
+<div class="code-card rise" style="--i:4">
+<p class="tag">2023 · Next.js (RSC)</p>
+<p class="code">export default async<br>function Page() {<br>&#160;&#160;const u = await db.users()<br>&#160;&#160;return &lt;List users={u}/&gt;<br>}</p>
+<p class="note">O servidor monta o HTML. De novo.</p>
+</div>
+</div>
+<p class="punch rise" style="--i:5">Mesma onda, prancha nova: <span class="hi">async no servidor é o PHP com tipos.</span></p>
+<aside>A piada que todo mundo já ouviu: o Next.js com Server Components reinventou o PHP. É meia verdade, porque agora há tipos, componentes e streaming, mas o movimento é o mesmo: o HTML sai do servidor, vai para o navegador e volta.</aside>
+</section>
