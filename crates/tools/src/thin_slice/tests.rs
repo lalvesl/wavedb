@@ -291,3 +291,13 @@ fn a_filled_slice_is_written_in_place_and_shrinks_exactly() {
     thin.resize(4, 0);
     assert_eq!(&*thin, &[1, 2, 3, 4]);
 }
+
+#[test]
+fn it_compares_to_vectors_slices_and_arrays() {
+    let thin = ThinSlice::from_slice(&[1u8, 2, 3]);
+    assert_eq!(thin, vec![1u8, 2, 3]);
+    assert_eq!(thin, [1, 2, 3]);
+    assert_eq!(thin, &[1, 2, 3]);
+    assert_eq!(thin, [1u8, 2, 3][..]);
+    assert_ne!(thin, [1, 2]);
+}

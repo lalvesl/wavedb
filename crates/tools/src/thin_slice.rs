@@ -267,7 +267,7 @@ impl<T, H> ThinSlice<T, H> {
     }
 
     /// The items, shared.
-    fn as_slice(&self) -> &[T] {
+    pub fn as_slice(&self) -> &[T] {
         // SAFETY: the `len` live items this value owns; the shared borrow of
         // `self` bounds the slice.
         unsafe { slice::from_raw_parts(self.items(), self.len()) }

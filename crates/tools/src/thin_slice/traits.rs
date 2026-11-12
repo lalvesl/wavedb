@@ -75,3 +75,41 @@ impl<T: fmt::Debug, H: fmt::Debug> fmt::Debug for ThinSlice<T, H> {
             .finish()
     }
 }
+
+/// Items against items of another container, as a `Vec` compares to an array
+/// or a slice: the tag is not compared, and the head is `()`.
+macro_rules! eq_items {
+    ($($other:ty => [$($gen:tt)*]),+ $(,)?) => {$(
+        impl<T: PartialEq<U>, U, $($gen)*> PartialEq<$other> for ThinSlice<T> {
+            fn eq(&self, other: &$other) -> bool {
+                **self == other[..]
+            }
+        }
+    )+};
+}
+
+eq_items! {
+    Vec<U> => [],
+    [U] => [],
+    &[U] => [],
+    [U; N] => [const N: usize],
+    &[U; N] => [const N: usize],
+}
+
+/// The same, the other way round: `bytes == thin` reads as well as
+/// `thin == bytes`.
+macro_rules! items_eq {
+    ($($other:ty => [$($gen:tt)*]),+ $(,)?) => {$(
+        impl<T: PartialEq<U>, U, $($gen)*> PartialEq<ThinSlice<U>> for $other {
+            fn eq(&self, other: &ThinSlice<U>) -> bool {
+                self[..] == **other
+            }
+        }
+    )+};
+}
+
+items_eq! {
+    Vec<T> => [],
+    &[T] => [],
+    [T; N] => [const N: usize],
+}
