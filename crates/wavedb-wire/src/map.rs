@@ -20,7 +20,7 @@ use core::ops::{Bound, RangeBounds};
 use std::collections::BTreeMap;
 
 use crate::layout;
-use crate::{Cursor, Error, ListRef, Result, WaveWire, Wire};
+use crate::{Cursor, Error, ListRef, Out, Result, WaveWire, Wire};
 
 impl<K, V> WaveWire for BTreeMap<K, V>
 where
@@ -35,10 +35,10 @@ where
         layout::heap_size_of(self.keys(), self.len())
             + layout::heap_size_of(self.values(), self.len())
     }
-    fn encode_stack(&self, stack: &mut Vec<u8>) {
+    fn encode_stack(&self, stack: &mut Out) {
         stack.extend_from_slice(&(self.len() as u32).to_le_bytes());
     }
-    fn encode_heap(&self, heap: &mut Vec<u8>) {
+    fn encode_heap(&self, heap: &mut Out) {
         layout::encode(
             self.keys(),
             self.len(),
@@ -141,7 +141,7 @@ impl<'a, K: WaveWire, V: WaveWire> MapRef<'a, K, V> {
     }
 
     /// Entry `i`'s value alone, as a buffer of its own: its stack then its
-    /// heap, one allocation — what `to_wire(&value)` gives.
+    /// heap, one allocation — what `encode(&value).to_bytes()` gives.
     #[must_use]
     pub fn wire(&self, i: usize) -> Option<Wire<V>> {
         self.values.wire(i)

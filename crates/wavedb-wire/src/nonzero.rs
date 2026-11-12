@@ -4,7 +4,7 @@
 
 use core::num::{NonZeroU8, NonZeroU16, NonZeroU32, NonZeroU64, NonZeroU128};
 
-use crate::{Cursor, Error, ListRef, Result, WaveWire};
+use crate::{Cursor, Error, ListRef, Out, Result, WaveWire};
 
 macro_rules! wire_nonzero {
     ($($nz:ty => $int:ty),* $(,)?) => {$(
@@ -14,10 +14,10 @@ macro_rules! wire_nonzero {
             type Ref<'a> = Self;
             type SliceRef<'a> = ListRef<'a, Self>;
             fn heap_size(&self) -> usize { 0 }
-            fn encode_stack(&self, stack: &mut Vec<u8>) {
+            fn encode_stack(&self, stack: &mut Out) {
                 stack.extend_from_slice(&self.get().to_le_bytes());
             }
-            fn encode_heap(&self, _heap: &mut Vec<u8>) {}
+            fn encode_heap(&self, _heap: &mut Out) {}
             fn decode(
                 stack: &mut Cursor<'_>,
                 heap: &mut Cursor<'_>,

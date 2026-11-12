@@ -4,7 +4,7 @@
 //! (`HEAP` is `true`), so a list of options keeps its ends column and reads
 //! in O(1) like any list of heap-bearing elements.
 
-use crate::{Cursor, Error, ListRef, Result, WaveWire};
+use crate::{Cursor, Error, ListRef, Out, Result, WaveWire};
 
 /// Read the flag byte: `None` for `0`, `Some` for `1`.
 fn flag(stack: &mut Cursor<'_>) -> Result<bool> {
@@ -23,10 +23,10 @@ impl<T: WaveWire> WaveWire for Option<T> {
     fn heap_size(&self) -> usize {
         self.as_ref().map_or(0, |v| T::STACK_SIZE + v.heap_size())
     }
-    fn encode_stack(&self, stack: &mut Vec<u8>) {
+    fn encode_stack(&self, stack: &mut Out) {
         stack.push(u8::from(self.is_some()));
     }
-    fn encode_heap(&self, heap: &mut Vec<u8>) {
+    fn encode_heap(&self, heap: &mut Out) {
         if let Some(v) = self {
             v.encode_stack(heap); // T's stack bytes land in the parent's heap
             v.encode_heap(heap);

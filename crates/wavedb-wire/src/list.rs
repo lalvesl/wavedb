@@ -205,10 +205,10 @@ impl<'a, T: WaveWire> ListRef<'a, T> {
     #[must_use]
     pub fn wire(&self, i: usize) -> Option<Wire<T>> {
         let (stack, heap) = self.parts(i)?;
-        let mut bytes = Vec::with_capacity(T::STACK_SIZE + heap.len());
+        let mut bytes = crate::Out::with_len(T::STACK_SIZE + heap.len());
         bytes.extend_from_slice(stack.bytes());
         bytes.extend_from_slice(heap);
-        Some(Wire::new(bytes.into_boxed_slice(), 0))
+        Some(Wire::new(bytes.finish(), 0))
     }
 
     /// The owned elements back: one allocation for the `Vec`, and whatever
