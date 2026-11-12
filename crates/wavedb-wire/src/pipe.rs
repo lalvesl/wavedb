@@ -304,7 +304,7 @@ pub struct Encode<'a, T, Crc = Off, Zip = Off, Enc = Off> {
     )]
     level: i32,
     // Set by the encrypt stage, read by `to_bytes` when `Enc` is `On`.
-    #[cfg(feature = "encrypt")]
+    #[cfg(any(feature = "encrypt", feature = "encrypt-gcm"))]
     secret: Option<(&'a EncryptionKey, Nonce)>,
     stages: PhantomData<(Crc, Zip, Enc)>,
 }
@@ -315,7 +315,7 @@ pub const fn encode<T: WaveWire>(value: &T) -> Encode<'_, T> {
     Encode {
         value,
         level: 0,
-        #[cfg(feature = "encrypt")]
+        #[cfg(any(feature = "encrypt", feature = "encrypt-gcm"))]
         secret: None,
         stages: PhantomData,
     }
@@ -325,14 +325,15 @@ pub const fn encode<T: WaveWire>(value: &T) -> Encode<'_, T> {
     feature = "validation",
     feature = "compress",
     feature = "compress-gzip",
-    feature = "encrypt"
+    feature = "encrypt",
+    feature = "encrypt-gcm"
 ))]
 impl<'a, T, Crc, Zip, Enc> Encode<'a, T, Crc, Zip, Enc> {
     const fn stage<C, Z, E>(self) -> Encode<'a, T, C, Z, E> {
         Encode {
             value: self.value,
             level: self.level,
-            #[cfg(feature = "encrypt")]
+            #[cfg(any(feature = "encrypt", feature = "encrypt-gcm"))]
             secret: self.secret,
             stages: PhantomData,
         }
@@ -400,6 +401,28 @@ impl<'a, T, Crc, Zip> Encode<'a, T, Crc, Zip, Off> {
     }
 }
 
+#[cfg(feature = "encrypt-gcm")]
+impl<'a, T, Crc, Zip> Encode<'a, T, Crc, Zip, Off> {
+    /// Encrypt with AES-256-GCM (the cipher of the browser's WebCrypto)
+    /// under `key` and `nonce`, after the compression and inside the
+    /// CRC32, whatever the order of the calls; the frame is the same as
+    /// [`encrypt`](Self::encrypt)'s. A pipeline has one cipher.
+    ///
+    /// **GCM is not nonce-misuse resistant**: a nonce repeated under one
+    /// key leaks the keystream and lets an attacker forge. Draw a fresh
+    /// random 96-bit nonce for every write (the browser's
+    /// `crypto.getRandomValues`).
+    pub const fn encrypt_gcm(
+        self,
+        key: &'a EncryptionKey,
+        nonce: Nonce,
+    ) -> Encode<'a, T, Crc, Zip, Gcm> {
+        let mut staged = self.stage();
+        staged.secret = Some((key, nonce));
+        staged
+    }
+}
+
 impl<T: WaveWire, Crc: Framing> Encode<'_, T, Crc, Off, Off> {
     /// The bytes.
     #[must_use]
@@ -421,16 +444,16 @@ impl<T: WaveWire, Crc: Framing, Z: Codec> Encode<'_, T, Crc, Z, Off> {
     }
 }
 
-#[cfg(feature = "encrypt")]
-impl<T: WaveWire, Crc: Framing, Zip> Encode<'_, T, Crc, Zip, On> {
+#[cfg(any(feature = "encrypt", feature = "encrypt-gcm"))]
+impl<T: WaveWire, Crc: Framing, Zip, E: Cipher> Encode<'_, T, Crc, Zip, E> {
     fn encrypted(&self, plain: &[u8]) -> Result<Vec<u8>> {
         let (key, nonce) = self.secret.ok_or(crate::Error::Encrypt)?;
-        crypt::encrypt(plain, key, nonce).map(Crc::seal)
+        E::encrypt(plain, key, nonce).map(Crc::seal)
     }
 }
 
-#[cfg(feature = "encrypt")]
-impl<T: WaveWire, Crc: Framing> Encode<'_, T, Crc, Off, On> {
+#[cfg(any(feature = "encrypt", feature = "encrypt-gcm"))]
+impl<T: WaveWire, Crc: Framing, E: Cipher> Encode<'_, T, Crc, Off, E> {
     /// The bytes.
     ///
     /// # Errors
@@ -443,9 +466,9 @@ impl<T: WaveWire, Crc: Framing> Encode<'_, T, Crc, Off, On> {
 
 #[cfg(all(
     any(feature = "compress", feature = "compress-gzip"),
-    feature = "encrypt"
+    any(feature = "encrypt", feature = "encrypt-gcm")
 ))]
-impl<T: WaveWire, Crc: Framing, Z: Codec> Encode<'_, T, Crc, Z, On> {
+impl<T: WaveWire, Crc: Framing, Z: Codec, E: Cipher> Encode<'_, T, Crc, Z, E> {
     /// The bytes.
     ///
     /// # Errors
