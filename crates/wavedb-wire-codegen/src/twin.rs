@@ -180,7 +180,7 @@ impl<'i> Twin<'i> {
             impl #oig ::core::convert::TryFrom<#k::Wire<Self>> for #name #owned_tg #owc {
                 type Error = #k::Error;
                 fn try_from(w: #k::Wire<Self>) -> #k::Result<Self> {
-                    w.decode()
+                    w.value()
                 }
             }
         }

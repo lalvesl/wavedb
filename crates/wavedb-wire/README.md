@@ -3,11 +3,19 @@
 A small, standalone **`WaveWire` codec**: turn a value into bytes and back.
 
 ```rust
-let bytes: Vec<u8> = wavedb_wire::to_wire(&value);        // T       -> Vec<u8>
-let value: T       = wavedb_wire::from_wire::<T>(&bytes)?; // Vec<u8> -> T
+use wavedb_wire::{decode, encode};
+
+let bytes: ThinSlice<u8> = encode(&value).to_bytes();       // T -> bytes, one block
+let value: T = decode(&bytes).value::<T>()?;               // bytes -> T
+let view = decode(&bytes).view::<T>()?;                    // bytes -> T::Ref, borrowed
+let wire: Wire<T> = encode(&value).wire();                 // T -> an owned buffer
 ```
 
-That is the whole job. The crate's dependencies are `thiserror` and `tools` (the
+That is the whole job, and the pipelines are the one way in and out
+(RFC 0092): there are no free `to_wire` / `from_wire` functions. A plain encoding
+is written once, straight into a `ThinSlice<u8>` of its exact length (`STACK_SIZE`
+plus `heap_size()`), with no `Vec` in between; a caller that needs a `Vec` calls
+`.to_vec()` at its edge. The crate's dependencies are `thiserror` and `tools` (the
 workspace's one `unsafe` crate, which has no dependencies of its own: it gives
 the wire `ThinSlice`) — plus `crc32fast` when the optional `validation` feature
 is on, `zstd` with the `compress` feature (on by default; below), and
@@ -47,15 +55,15 @@ same fields, each the field's view over the bytes — `&'a str` for a `String`,
 by value, nested twins for nested types.
 
 ```rust
-let p: PersonRef<'_> = wavedb_wire::view_wire::<Person>(&bytes)?; // one checked walk
+let p: PersonRef<'_> = wavedb_wire::decode(&bytes).view::<Person>()?; // one checked walk
 println!("{}", p.name);              // a &str into `bytes`, nothing allocated
 let owned: Person = p.into();       // back to owned, for a write
 ```
 
-- `view_wire` makes the walk `from_wire` makes and raises the same errors on
+- `view` makes the walk `value` makes and raises the same errors on
   the same bytes, but borrows where the decode copies, so reading the view
   afterwards cannot fail.
-- `Wire<T>` owns one buffer (`Box<[u8]>`, plus where `T` starts in it), is
+- `Wire<T>` owns one buffer (a `ThinSlice<u8>`, plus where `T` starts in it), is
   `Send + Sync` whatever `T` is, and drops as one deallocation;
   `wire.view()` checks its bytes on each call, so view once and keep the view.
 - `Wire<T>` is itself `WaveWire`, with `T`'s exact bytes: a `Vec<Wire<T>>`
@@ -66,7 +74,7 @@ let owned: Person = p.into();       // back to owned, for a write
   hold (RFC 0086: the elements' stacks sit side by side, then a column of ends,
   then the heaps). `binary_search_by` finds an element of a sorted list in
   O(log n), and `wire(i)` takes one out as a `Wire<T>` of its own: two copies,
-  nothing re-encoded, equal to `to_wire(&element)` at any depth.
+  nothing re-encoded, equal to `encode(&element).to_bytes()` at any depth.
 - A list of zero-byte elements (`Vec<()>`) counts at most 65 536, past which a
   view or a decode is `Error::UnexpectedEof`: its count is the only thing a
   forged frame could inflate.
@@ -112,11 +120,11 @@ is a flag in the stack and, when `Some`, the value's encoding in the heap. Full 
 ## Feature `validation` — crc32-framed encoding
 
 For bytes that cross an unreliable boundary (disk, transport), the `validation`
-feature adds a checked pair that frames the plain encoding with a CRC32:
+feature adds the `checked` stage that frames the plain encoding with a CRC32:
 
 ```rust
-let bytes = wavedb_wire::to_wire_checked(&value);           // [crc32 4 B LE][stack][heap]
-let value: T = wavedb_wire::from_wire_checked::<T>(&bytes)?; // verify crc, then decode
+let bytes = encode(&value).checked().to_bytes();               // [crc32 4 B LE][stack][heap]
+let value: T = decode(&bytes).checked().value::<T>()?;       // verify crc, then decode
 ```
 
 - The prefix is a little-endian `u32` CRC32 of the `[stack][heap]` payload;
@@ -124,7 +132,7 @@ let value: T = wavedb_wire::from_wire_checked::<T>(&bytes)?; // verify crc, then
   (the slot is reserved, then patched).
 - A mismatch fails as `Error::CrcMismatch { stored, computed }` **before** any
   decode; a buffer shorter than the prefix as `Error::UnexpectedEof`.
-- The two framings don't mix: plain `from_wire` on a checked buffer would read
+- The two framings don't mix: a plain `decode` on a checked buffer would read
   the CRC bytes as the value's stack. Pick one per boundary.
 - Integrity only, not identity: the CRC says the bytes weren't corrupted, not
   that they encode the `T` you asked for (that stays the caller's job).
@@ -245,7 +253,7 @@ tool's feature (the inspect binary), never part of a production build.
 
 ## What it does *not* do
 
-- **The bytes carry no type tag.** `from_wire::<T>` does not check "is this really
+- **The bytes carry no type tag.** `value::<T>` does not check "is this really
   a `T`?" — it just reads a `T` out of the buffer. Picking the right `T` is the
   caller's job; this crate only moves bytes.
 - **No validation beyond layout.** A decode fails only on a size/shape mismatch:

@@ -175,9 +175,9 @@ pub(crate) fn wire_impl(
 
             fn heap_size(&self) -> usize { #heap_size }
 
-            fn encode_stack(&self, stack: &mut ::std::vec::Vec<u8>) { #encode_stack }
+            fn encode_stack(&self, stack: &mut ::wavedb_wire::Out) { #encode_stack }
 
-            fn encode_heap(&self, heap: &mut ::std::vec::Vec<u8>) { #encode_heap }
+            fn encode_heap(&self, heap: &mut ::wavedb_wire::Out) { #encode_heap }
 
             fn decode(
         stack: &mut #k::Cursor<'_>,
