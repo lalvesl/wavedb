@@ -177,5 +177,7 @@ mod both {
 
 #[cfg(feature = "encrypt")]
 mod encrypted;
+#[cfg(feature = "encrypt-gcm")]
+mod gcm;
 #[cfg(feature = "compress-gzip")]
 mod gzip;
