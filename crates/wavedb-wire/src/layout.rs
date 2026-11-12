@@ -2,7 +2,7 @@
 //! its count, the bytes a slice needs in a heap, and encode and decode of a
 //! whole region. The view over one is [`ListRef`](crate::ListRef).
 
-use crate::{Cursor, Error, ListRef, Result, WaveWire};
+use crate::{Cursor, Error, ListRef, Out, Result, WaveWire};
 
 /// The width of one end in a list's ends column: what a list of elements
 /// with heap bytes adds for each (RFC 0086), for a budget that counts bytes.
@@ -105,9 +105,9 @@ pub fn encode<I: Iterator + Clone>(
     count: usize,
     has_heap: bool,
     has_stacks: bool,
-    stack: impl Fn(I::Item, &mut Vec<u8>),
-    body: impl Fn(I::Item, &mut Vec<u8>),
-    out: &mut Vec<u8>,
+    stack: impl Fn(I::Item, &mut Out),
+    body: impl Fn(I::Item, &mut Out),
+    out: &mut Out,
 ) {
     if has_stacks {
         for item in items.clone() {
@@ -124,12 +124,12 @@ pub fn encode<I: Iterator + Clone>(
         body(item, out);
         let end = (out.len() - heaps_at) as u32;
         let at = ends_at + i * END;
-        out[at..at + END].copy_from_slice(&end.to_le_bytes());
+        out.patch(at, &end.to_le_bytes());
     }
 }
 
 /// [`encode`] over a slice of `T`.
-pub fn encode_slice<T: WaveWire>(items: &[T], out: &mut Vec<u8>) {
+pub fn encode_slice<T: WaveWire>(items: &[T], out: &mut Out) {
     encode(
         items.iter(),
         items.len(),

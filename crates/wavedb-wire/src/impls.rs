@@ -4,7 +4,7 @@
 //! See the crate docs for the layout each family uses; the derive in
 //! `wavedb-wire-derive` composes these.
 
-use crate::{Cursor, Error, ListRef, Result, WaveWire};
+use crate::{Cursor, Error, ListRef, Out, Result, WaveWire};
 
 /// The view items of a type that is its own view.
 ///
@@ -56,10 +56,10 @@ macro_rules! wire_le {
             type Ref<'a> = Self;
             type SliceRef<'a> = ListRef<'a, Self>;
             fn heap_size(&self) -> usize { 0 }
-            fn encode_stack(&self, stack: &mut Vec<u8>) {
+            fn encode_stack(&self, stack: &mut Out) {
                 stack.extend_from_slice(&self.to_le_bytes());
             }
-            fn encode_heap(&self, _heap: &mut Vec<u8>) {}
+            fn encode_heap(&self, _heap: &mut Out) {}
             fn decode(
         stack: &mut Cursor<'_>,
         _heap: &mut Cursor<'_>,
@@ -73,8 +73,7 @@ macro_rules! wire_le {
             fn slice_heap_size(items: &[Self]) -> usize {
                 items.len() * size_of::<$t>()
             }
-            fn encode_slice(items: &[Self], heap: &mut Vec<u8>) {
-                heap.reserve(items.len() * size_of::<$t>());
+            fn encode_slice(items: &[Self], heap: &mut Out) {
                 for e in items {
                     heap.extend_from_slice(&e.to_le_bytes());
                 }
@@ -117,10 +116,10 @@ impl WaveWire for u8 {
     fn heap_size(&self) -> usize {
         0
     }
-    fn encode_stack(&self, stack: &mut Vec<u8>) {
+    fn encode_stack(&self, stack: &mut Out) {
         stack.push(*self);
     }
-    fn encode_heap(&self, _heap: &mut Vec<u8>) {}
+    fn encode_heap(&self, _heap: &mut Out) {}
     fn decode(stack: &mut Cursor<'_>, _heap: &mut Cursor<'_>) -> Result<Self> {
         stack.u8()
     }
@@ -133,7 +132,7 @@ impl WaveWire for u8 {
     fn slice_heap_size(items: &[Self]) -> usize {
         items.len()
     }
-    fn encode_slice(items: &[Self], heap: &mut Vec<u8>) {
+    fn encode_slice(items: &[Self], heap: &mut Out) {
         heap.extend_from_slice(items);
     }
     fn decode_slice(count: usize, region: &[u8]) -> Result<Vec<Self>> {
@@ -155,10 +154,10 @@ impl WaveWire for bool {
     fn heap_size(&self) -> usize {
         0
     }
-    fn encode_stack(&self, stack: &mut Vec<u8>) {
+    fn encode_stack(&self, stack: &mut Out) {
         stack.push(u8::from(*self));
     }
-    fn encode_heap(&self, _heap: &mut Vec<u8>) {}
+    fn encode_heap(&self, _heap: &mut Out) {}
     fn decode(stack: &mut Cursor<'_>, _heap: &mut Cursor<'_>) -> Result<Self> {
         match stack.u8()? {
             0 => Ok(false),
@@ -174,10 +173,10 @@ impl WaveWire for char {
     fn heap_size(&self) -> usize {
         0
     }
-    fn encode_stack(&self, stack: &mut Vec<u8>) {
+    fn encode_stack(&self, stack: &mut Out) {
         stack.extend_from_slice(&(*self as u32).to_le_bytes());
     }
-    fn encode_heap(&self, _heap: &mut Vec<u8>) {}
+    fn encode_heap(&self, _heap: &mut Out) {}
     fn decode(stack: &mut Cursor<'_>, _heap: &mut Cursor<'_>) -> Result<Self> {
         let scalar = stack.u32()?;
         Self::from_u32(scalar).ok_or(Error::InvalidChar(scalar))
@@ -192,8 +191,8 @@ impl WaveWire for () {
     fn heap_size(&self) -> usize {
         0
     }
-    fn encode_stack(&self, _stack: &mut Vec<u8>) {}
-    fn encode_heap(&self, _heap: &mut Vec<u8>) {}
+    fn encode_stack(&self, _stack: &mut Out) {}
+    fn encode_heap(&self, _heap: &mut Out) {}
     fn decode(_stack: &mut Cursor<'_>, _heap: &mut Cursor<'_>) -> Result<Self> {
         Ok(())
     }

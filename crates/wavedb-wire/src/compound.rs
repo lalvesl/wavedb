@@ -3,7 +3,7 @@
 //! views as `&str`, a `Vec<T>` as `T`'s [`SliceRef`](WaveWire::SliceRef),
 //! the rest as their members' views.
 
-use crate::{Cursor, Error, ListRef, Result, WaveWire};
+use crate::{Cursor, Error, ListRef, Out, Result, WaveWire};
 
 impl WaveWire for String {
     const STACK_SIZE: usize = size_of::<u32>(); // byte-length
@@ -14,10 +14,10 @@ impl WaveWire for String {
     fn heap_size(&self) -> usize {
         self.len()
     }
-    fn encode_stack(&self, stack: &mut Vec<u8>) {
+    fn encode_stack(&self, stack: &mut Out) {
         stack.extend_from_slice(&(self.len() as u32).to_le_bytes());
     }
-    fn encode_heap(&self, heap: &mut Vec<u8>) {
+    fn encode_heap(&self, heap: &mut Out) {
         heap.extend_from_slice(self.as_bytes());
     }
     fn decode(stack: &mut Cursor<'_>, heap: &mut Cursor<'_>) -> Result<Self> {
@@ -55,10 +55,10 @@ impl<T: WaveWire> WaveWire for Vec<T> {
     fn heap_size(&self) -> usize {
         T::slice_heap_size(self)
     }
-    fn encode_stack(&self, stack: &mut Vec<u8>) {
+    fn encode_stack(&self, stack: &mut Out) {
         stack.extend_from_slice(&(self.len() as u32).to_le_bytes());
     }
-    fn encode_heap(&self, heap: &mut Vec<u8>) {
+    fn encode_heap(&self, heap: &mut Out) {
         T::encode_slice(self, heap);
     }
     fn decode(stack: &mut Cursor<'_>, heap: &mut Cursor<'_>) -> Result<Self> {
@@ -97,12 +97,12 @@ impl<T: WaveWire, const N: usize> WaveWire for [T; N] {
     fn heap_size(&self) -> usize {
         self.iter().map(WaveWire::heap_size).sum()
     }
-    fn encode_stack(&self, stack: &mut Vec<u8>) {
+    fn encode_stack(&self, stack: &mut Out) {
         for e in self {
             e.encode_stack(stack);
         }
     }
-    fn encode_heap(&self, heap: &mut Vec<u8>) {
+    fn encode_heap(&self, heap: &mut Out) {
         for e in self {
             e.encode_heap(heap);
         }
@@ -157,8 +157,8 @@ macro_rules! wire_tuple {
             type Ref<'a> = ($($name::Ref<'a>,)+);
             type SliceRef<'a> = ListRef<'a, Self>;
             fn heap_size(&self) -> usize { 0 $(+ self.$idx.heap_size())+ }
-            fn encode_stack(&self, stack: &mut Vec<u8>) { $(self.$idx.encode_stack(stack);)+ }
-            fn encode_heap(&self, heap: &mut Vec<u8>) { $(self.$idx.encode_heap(heap);)+ }
+            fn encode_stack(&self, stack: &mut Out) { $(self.$idx.encode_stack(stack);)+ }
+            fn encode_heap(&self, heap: &mut Out) { $(self.$idx.encode_heap(heap);)+ }
             fn decode(
         stack: &mut Cursor<'_>,
         heap: &mut Cursor<'_>,

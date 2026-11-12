@@ -2,9 +2,11 @@
 //!
 //! Pure value ⇄ bytes. It knows **nothing** about `STRUCT_HASH`, the registry,
 //! `Id`, permissions, or the engine — it is just a deterministic, platform-
-//! independent codec. [`to_wire`] turns a value into a `Vec<u8>`; [`from_wire`]
-//! turns bytes back into a value of a **caller-chosen** type. There is no type
-//! tag on the bytes and no type validation on decode: `from_wire::<T>` simply
+//! independent codec. `encode(&v).to_bytes()` turns a value into a
+//! [`ThinSlice<u8>`](tools::ThinSlice); `decode(&b).value::<T>()` (or `view`, or
+//! `wire`) turns bytes back into a value of a **caller-chosen** type — the
+//! pipelines are the one way in and out (RFC 0092). There is no type
+//! tag on the bytes and no type validation on decode: `value::<T>` simply
 //! tries to read a `T` out of the buffer. The only thing that can go wrong is the
 //! buffer not lining up with the type's layout — i.e. running short of bytes
 //! ([`Error::UnexpectedEof`]) — plus the few intrinsic per-type checks (a `bool`
@@ -58,6 +60,7 @@ mod impls;
 mod map;
 mod nonzero;
 mod option;
+mod out;
 mod thin;
 // A list's layout and its view (RFC 0086), and the buffer views borrow from
 // (RFC 0076).
@@ -69,16 +72,15 @@ mod wire_codec;
 pub use layout::END_BYTES;
 pub use list::{ListIter, ListRef};
 pub use map::{MapIter, MapRef};
-pub use view::{Wire, view_wire};
+pub use out::Out;
+pub use view::Wire;
 
 // The crc32-framed encoding.
 #[cfg(feature = "validation")]
 mod checked;
 
 #[cfg(feature = "validation")]
-pub use checked::{
-    CRC_PREFIX_LEN, from_wire_checked, to_wire_checked, view_wire_checked,
-};
+pub use checked::CRC_PREFIX_LEN;
 
 // JSON of any value (feature `inspection`, RFC 0089).
 #[cfg(feature = "inspection")]
@@ -140,7 +142,7 @@ pub enum Error {
     /// A map's keys were not strictly ascending: out of order, or repeated.
     #[error("map keys not strictly ascending")]
     Unordered,
-    /// A [`from_wire_checked`] buffer's CRC32 prefix did not match its payload —
+    /// A checked buffer's CRC32 prefix did not match its payload —
     /// the bytes were corrupted or truncated in a way that still parses.
     #[cfg(feature = "validation")]
     #[error("crc mismatch: stored {stored:#010x}, computed {computed:#010x}")]
@@ -214,10 +216,10 @@ pub trait WaveWire: Sized {
     fn heap_size(&self) -> usize;
 
     /// Append exactly `STACK_SIZE` bytes to the stack buffer.
-    fn encode_stack(&self, stack: &mut Vec<u8>);
+    fn encode_stack(&self, stack: &mut Out);
 
     /// Append this value's heap payload (depth-first) to the heap buffer.
-    fn encode_heap(&self, heap: &mut Vec<u8>);
+    fn encode_heap(&self, heap: &mut Out);
 
     /// Reconstruct a value, reading `STACK_SIZE` bytes from `stack` and any
     /// payload from `heap`.
@@ -268,7 +270,7 @@ pub trait WaveWire: Sized {
     /// it, `u8` with one copy.
     ///
     /// [`slice_heap_size`]: WaveWire::slice_heap_size
-    fn encode_slice(items: &[Self], heap: &mut Vec<u8>) {
+    fn encode_slice(items: &[Self], heap: &mut Out) {
         crate::layout::encode_slice(items, heap);
     }
 
@@ -285,62 +287,14 @@ pub trait WaveWire: Sized {
     }
 }
 
-/// Serialise a value to a single `[stack][heap]` byte vector in one allocation.
-///
-/// `STACK_SIZE` (a compile-time sum over every field, including nested `WaveWire`
-/// types) plus the recursively-computed `heap_size()` give the exact final length
-/// up front. `encode_stack` appends the `STACK_SIZE`-byte stack section, then
-/// `encode_heap` appends the heap section to the same buffer — no second
-/// allocation, no concat.
-#[must_use]
-pub fn to_wire<T: WaveWire>(value: &T) -> Vec<u8> {
-    let mut buf = Vec::with_capacity(T::STACK_SIZE + value.heap_size());
-    value.encode_stack(&mut buf);
-    value.encode_heap(&mut buf);
-    debug_assert_eq!(buf.len(), T::STACK_SIZE + value.heap_size());
-    buf
-}
-
-/// Serialise two borrowed values as the tuple `(A, B)`.
-///
-/// Byte-identical to `to_wire(&(a, b))` — a tuple encodes its members' stacks
-/// in order, then their heaps in order — without requiring owned values to
-/// build the tuple.
-#[must_use]
-pub fn to_wire_pair<A: WaveWire, B: WaveWire>(a: &A, b: &B) -> Vec<u8> {
-    let mut buf = Vec::with_capacity(
-        A::STACK_SIZE + B::STACK_SIZE + a.heap_size() + b.heap_size(),
-    );
-    a.encode_stack(&mut buf);
-    b.encode_stack(&mut buf);
-    a.encode_heap(&mut buf);
-    b.encode_heap(&mut buf);
-    buf
-}
-
-/// Deserialise a value from a `[stack][heap]` byte slice.
-///
-/// No type tag is consulted — the caller picks `T`, and decode just tries to read
-/// a `T`. A buffer shorter than `T::STACK_SIZE` is the size mismatch that fails as
-/// [`Error::UnexpectedEof`].
-pub fn from_wire<T: WaveWire>(bytes: &[u8]) -> Result<T> {
-    if bytes.len() < T::STACK_SIZE {
-        return Err(Error::UnexpectedEof);
-    }
-    let (stack, heap) = bytes.split_at(T::STACK_SIZE);
-    let mut sc = Cursor::new(stack);
-    let mut hc = Cursor::new(heap);
-    T::decode(&mut sc, &mut hc)
-}
-
 #[cfg(test)]
 mod tests {
-    use super::{WaveWire, from_wire, to_wire};
+    use super::{WaveWire, decode, encode};
 
     fn roundtrip<T: WaveWire + PartialEq + core::fmt::Debug>(value: &T) {
-        let bytes = to_wire(value);
+        let bytes = encode(value).to_bytes();
         assert_eq!(bytes.len(), T::STACK_SIZE + value.heap_size());
-        let back: T = from_wire(&bytes).expect("decode");
+        let back: T = decode(&bytes).value().expect("decode");
         assert_eq!(*value, back);
     }
 
@@ -368,9 +322,12 @@ mod tests {
     /// does, so the layout is the same with or without them.
     #[test]
     fn scalar_vectors_keep_the_unit_layout() {
-        assert_eq!(to_wire(&vec![7u8, 8, 9]), [3, 0, 0, 0, 7, 8, 9]);
-        assert_eq!(to_wire(&vec![1u16, 0x0302]), [2, 0, 0, 0, 1, 0, 2, 3]);
-        assert_eq!(to_wire(&Vec::<u64>::new()), [0, 0, 0, 0]);
+        assert_eq!(encode(&vec![7u8, 8, 9]).to_bytes(), [3, 0, 0, 0, 7, 8, 9]);
+        assert_eq!(
+            encode(&vec![1u16, 0x0302]).to_bytes(),
+            [2, 0, 0, 0, 1, 0, 2, 3]
+        );
+        assert_eq!(encode(&Vec::<u64>::new()).to_bytes(), [0, 0, 0, 0]);
         roundtrip(&vec![0xA5u8; 100_000]);
         roundtrip(&vec![u64::MAX, 0, 42]);
         roundtrip(&vec![i16::MIN, -1, i16::MAX]);
@@ -383,7 +340,10 @@ mod tests {
         use super::Error;
         // 3 elements declared for a Vec<u16>, 3 bytes held.
         let bytes = [3u8, 0, 0, 0, 1, 2, 3];
-        assert_eq!(from_wire::<Vec<u16>>(&bytes), Err(Error::UnexpectedEof));
+        assert_eq!(
+            decode(&bytes).value::<Vec<u16>>(),
+            Err(Error::UnexpectedEof)
+        );
     }
 
     #[test]
@@ -407,8 +367,8 @@ mod tests {
     fn short_buffer_is_eof() {
         // The defining failure: bytes that don't match the type's size.
         use super::Error;
-        assert_eq!(from_wire::<u64>(&[0u8; 4]), Err(Error::UnexpectedEof));
-        assert_eq!(from_wire::<u32>(&[]), Err(Error::UnexpectedEof));
+        assert_eq!(decode(&[0u8; 4]).value::<u64>(), Err(Error::UnexpectedEof));
+        assert_eq!(decode(&[]).value::<u32>(), Err(Error::UnexpectedEof));
     }
 
     // ---- #[derive(WaveWire)] ------------------------------------------------
@@ -457,8 +417,8 @@ mod tests {
     #[test]
     fn derive_fieldless_enum_is_one_byte() {
         assert_eq!(FieldlessEnum::STACK_SIZE, 1);
-        assert_eq!(to_wire(&FieldlessEnum::A), vec![0]);
-        assert_eq!(to_wire(&FieldlessEnum::C), vec![2]);
+        assert_eq!(encode(&FieldlessEnum::A).to_bytes(), vec![0]);
+        assert_eq!(encode(&FieldlessEnum::C).to_bytes(), vec![2]);
         roundtrip(&FieldlessEnum::B);
     }
 
@@ -479,7 +439,7 @@ mod tests {
         // tag 9, zero payload length — no such variant.
         let bytes = [9u8, 0, 0, 0, 0];
         assert_eq!(
-            from_wire::<MixedEnum>(&bytes),
+            decode(&bytes).value::<MixedEnum>(),
             Err(super::Error::InvalidTag(9))
         );
     }
@@ -489,9 +449,7 @@ mod tests {
     #[cfg(feature = "validation")]
     mod checked {
         use super::Named;
-        use crate::{
-            CRC_PREFIX_LEN, Error, from_wire_checked, to_wire_checked,
-        };
+        use crate::{CRC_PREFIX_LEN, Error, decode, encode};
 
         #[test]
         fn roundtrips_with_crc_prefix() {
@@ -500,22 +458,22 @@ mod tests {
                 b: "wave".to_string(),
                 c: vec![1, 2, 3],
             };
-            let bytes = to_wire_checked(&v);
+            let bytes = encode(&v).checked().to_bytes();
             assert_eq!(
                 bytes.len(),
-                CRC_PREFIX_LEN + crate::to_wire(&v).len(),
+                CRC_PREFIX_LEN + crate::encode(&v).to_bytes().len(),
                 "checked buffer = crc prefix + plain encoding"
             );
-            assert_eq!(&bytes[CRC_PREFIX_LEN..], crate::to_wire(&v));
-            assert_eq!(from_wire_checked::<Named>(&bytes).unwrap(), v);
+            assert_eq!(&bytes[CRC_PREFIX_LEN..], crate::encode(&v).to_bytes());
+            assert_eq!(decode(&bytes).checked().value::<Named>().unwrap(), v);
         }
 
         #[test]
         fn tampered_payload_is_crc_mismatch() {
-            let mut bytes = to_wire_checked(&42u64);
+            let mut bytes = encode(&42u64).checked().to_bytes();
             *bytes.last_mut().unwrap() ^= 0xFF;
             assert!(matches!(
-                from_wire_checked::<u64>(&bytes),
+                decode(&bytes).checked().value::<u64>(),
                 Err(Error::CrcMismatch { .. })
             ));
         }
@@ -527,27 +485,27 @@ mod tests {
                 b: "wave".to_string(),
                 c: vec![1, 2, 3],
             };
-            let mut bytes = to_wire_checked(&v);
-            let view = crate::view_wire_checked::<Named>(&bytes).unwrap();
+            let mut bytes = encode(&v).checked().to_bytes();
+            let view = crate::decode(&bytes).checked().view::<Named>().unwrap();
             assert_eq!((view.a, view.b), (7, "wave"));
             assert_eq!(Named::from(view), v);
             *bytes.last_mut().unwrap() ^= 0xFF;
             assert!(matches!(
-                crate::view_wire_checked::<Named>(&bytes),
+                crate::decode(&bytes).checked().view::<Named>(),
                 Err(Error::CrcMismatch { .. })
             ));
             assert_eq!(
-                crate::view_wire_checked::<u64>(&[0u8; 3]),
+                crate::decode(&[0u8; 3]).checked().view::<u64>(),
                 Err(Error::UnexpectedEof)
             );
         }
 
         #[test]
         fn tampered_prefix_is_crc_mismatch() {
-            let mut bytes = to_wire_checked(&42u64);
+            let mut bytes = encode(&42u64).checked().to_bytes();
             bytes[0] ^= 0xFF;
             assert!(matches!(
-                from_wire_checked::<u64>(&bytes),
+                decode(&bytes).checked().value::<u64>(),
                 Err(Error::CrcMismatch { .. })
             ));
         }
@@ -555,13 +513,13 @@ mod tests {
         #[test]
         fn short_buffer_is_eof() {
             assert_eq!(
-                from_wire_checked::<u64>(&[0u8; 3]),
+                decode(&[0u8; 3]).checked().value::<u64>(),
                 Err(Error::UnexpectedEof)
             );
             // Prefix intact but payload truncated: crc fails first.
-            let bytes = to_wire_checked(&42u64);
+            let bytes = encode(&42u64).checked().to_bytes();
             assert!(matches!(
-                from_wire_checked::<u64>(&bytes[..bytes.len() - 1]),
+                decode(&bytes[..bytes.len() - 1]).checked().value::<u64>(),
                 Err(Error::CrcMismatch { .. })
             ));
         }
