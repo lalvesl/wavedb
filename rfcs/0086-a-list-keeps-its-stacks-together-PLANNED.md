@@ -347,6 +347,9 @@ Each is its own change after the wire's, measured on its own.
 
 ## Open questions
 
+(Question 1 settled 2026-12-03, [RFC 0092] §4: a developer's types
+choose `Vec` or `ThinSlice`.)
+
 1. **Schemas' own lists:** the engine's types hold `ThinSlice` (§6). Do a
    developer's `#[wavedb]` types keep `Vec` (the same bytes), or are they
    held to `ThinSlice` too?
@@ -362,3 +365,4 @@ compiles into client and node alike and nothing stored before is kept.
 [RFC 0003]: 0003-wavewire-wire-format.md
 [RFC 0076]: 0076-zero-copy-views-WIP.md
 [RFC 0085]: 0085-one-run-one-pack-its-tracker-at-the-end-PLANNED.md
+[RFC 0092]: 0092-one-way-in-and-out-of-the-wire-PLANNED.md

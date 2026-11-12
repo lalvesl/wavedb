@@ -106,6 +106,17 @@ durable rows A/B on x86-64. For §4, the same on wasm32 (`nix build
 - **A tag bit from the pointer's low bits.** Alignment gives `ThinEither`
   one, already its side; more would force alignment the items do not need.
 
+## Parked here
+
+- **A view without the check, from the record cache** (2026-12-03, from
+  [RFC 0092] §5). The cache could check a record's bytes once, when they
+  are written, and hand out a `T::Ref` borrowed from its log's chunk with
+  no copy and no `Result` — a type `Checked` for bytes known sound. The
+  gain is the hot read without a copy (today every read copies the record
+  into a buffer of its own); the cost is a borrow of the cache (a
+  `RefCell`) across awaits, chunks that cannot move or go while a view
+  lives, and a second, trusting walk the derive would emit.
+
 ## Open questions
 
 1. `TaggedBox` off x86-64: the byte beside the box (16 B, as now) or in the
@@ -114,3 +125,4 @@ durable rows A/B on x86-64. For §4, the same on wasm32 (`nix build
    built?
 
 [RFC 0082]: 0082-the-page-index-as-a-tree-of-bit-windows-WIP.md
+[RFC 0092]: 0092-one-way-in-and-out-of-the-wire-PLANNED.md
