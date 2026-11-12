@@ -20,7 +20,7 @@ wavedb-wire-derive.workspace = true
 # it is `thin.rs`. `tools` has no dependencies.
 tools.workspace = true
 # Only with the `validation` feature: the CRC32 behind the checked encoding
-# (`to_wire_checked` / `from_wire_checked`).
+# (the pipelines' `checked` stage).
 crc32fast = { workspace = true, optional = true }
 # Only with the `compress` feature: the zstd behind the pipelines'
 # `compress` / `decompress` stages (`encode(&v).compress()`).
@@ -46,8 +46,8 @@ serde_json = { workspace = true, optional = true }
 # client) takes the crate with `default-features = false`, as the workspace
 # does — the crates that compress turn it on.
 default = ["compress"]
-# CRC32-framed encoding: `to_wire_checked` prefixes the payload with a 4-byte
-# CRC32; `from_wire_checked` verifies it before decoding.
+# CRC32-framed encoding: `encode(&v).checked()` prefixes the payload with a 4-byte
+# CRC32; `decode(&b).checked()` verifies it before decoding.
 validation = ["dep:crc32fast"]
 # zstd stages in the pipelines: `encode(&v).compress()`,
 # `decode(&b).decompress()`. One frame, its size in its own header.

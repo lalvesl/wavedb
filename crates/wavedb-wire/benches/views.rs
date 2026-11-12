@@ -14,7 +14,7 @@ use std::hint::black_box;
 use criterion::{
     BenchmarkId, Criterion, Throughput, criterion_group, criterion_main,
 };
-use wavedb_wire::{WaveWire, Wire, from_wire, to_wire, view_wire};
+use wavedb_wire::{WaveWire, Wire, decode, encode};
 
 /// The micro workload's record (`benches/gen/src/schema.rs`): two scalars,
 /// two short strings, ~200 bytes of text.
@@ -66,21 +66,21 @@ fn doc() -> Doc {
 
 fn records(c: &mut Criterion) {
     let mut group = c.benchmark_group("record");
-    let thing = to_wire(&thing(42));
+    let thing = encode(&thing(42)).to_bytes();
     group.throughput(Throughput::Bytes(thing.len() as u64));
     group.bench_function("thing/decode", |b| {
-        b.iter(|| from_wire::<Thing>(black_box(&thing)));
+        b.iter(|| decode(black_box(&thing)).value::<Thing>());
     });
     group.bench_function("thing/view", |b| {
-        b.iter(|| view_wire::<Thing>(black_box(&thing)).map(black_box));
+        b.iter(|| decode(black_box(&thing)).view::<Thing>().map(black_box));
     });
-    let doc = to_wire(&doc());
+    let doc = encode(&doc()).to_bytes();
     group.throughput(Throughput::Bytes(doc.len() as u64));
     group.bench_function("doc/decode", |b| {
-        b.iter(|| from_wire::<Doc>(black_box(&doc)));
+        b.iter(|| decode(black_box(&doc)).value::<Doc>());
     });
     group.bench_function("doc/view", |b| {
-        b.iter(|| view_wire::<Doc>(black_box(&doc)).map(black_box));
+        b.iter(|| decode(black_box(&doc)).view::<Doc>().map(black_box));
     });
     group.finish();
 }
@@ -88,18 +88,20 @@ fn records(c: &mut Criterion) {
 fn blobs(c: &mut Criterion) {
     let mut group = c.benchmark_group("bytes");
     for size in [4 * 1024, 64 * 1024] {
-        let wire = to_wire(&vec![0xA5u8; size]);
+        let wire = encode(&vec![0xA5u8; size]).to_bytes();
         group.throughput(Throughput::Bytes(size as u64));
         group.bench_with_input(
             BenchmarkId::new("decode", size),
             &wire,
-            |b, wire| b.iter(|| from_wire::<Vec<u8>>(black_box(wire))),
+            |b, wire| b.iter(|| decode(black_box(wire)).value::<Vec<u8>>()),
         );
         group.bench_with_input(
             BenchmarkId::new("view", size),
             &wire,
             |b, wire| {
-                b.iter(|| view_wire::<Vec<u8>>(black_box(wire)).map(black_box));
+                b.iter(|| {
+                    decode(black_box(wire)).view::<Vec<u8>>().map(black_box)
+                });
             },
         );
     }
@@ -108,23 +110,28 @@ fn blobs(c: &mut Criterion) {
 
 fn lists(c: &mut Criterion) {
     let mut group = c.benchmark_group("list");
-    let numbers = to_wire(&(0..1000u32).collect::<Vec<_>>());
+    let numbers = encode(&(0..1000u32).collect::<Vec<_>>()).to_bytes();
     group.throughput(Throughput::Elements(1000));
     group.bench_function("u32x1000/decode", |b| {
-        b.iter(|| from_wire::<Vec<u32>>(black_box(&numbers)));
+        b.iter(|| decode(black_box(&numbers)).value::<Vec<u32>>());
     });
     group.bench_function("u32x1000/view", |b| {
-        b.iter(|| view_wire::<Vec<u32>>(black_box(&numbers)).map(black_box));
+        b.iter(|| {
+            decode(black_box(&numbers))
+                .view::<Vec<u32>>()
+                .map(black_box)
+        });
     });
     group.bench_function("u32x1000/view+sum", |b| {
         b.iter(|| {
-            view_wire::<Vec<u32>>(black_box(&numbers))
+            decode(black_box(&numbers))
+                .view::<Vec<u32>>()
                 .map(|l| l.iter().fold(0u32, u32::wrapping_add))
         });
     });
     group.bench_function("u32x1000/view+get", |b| {
         b.iter(|| {
-            view_wire::<Vec<u32>>(black_box(&numbers)).map(|l| {
+            decode(black_box(&numbers)).view::<Vec<u32>>().map(|l| {
                 (0..l.len())
                     .filter_map(|i| l.get(i))
                     .fold(0u32, u32::wrapping_add)
@@ -132,17 +139,23 @@ fn lists(c: &mut Criterion) {
         });
     });
     let strings =
-        to_wire(&(0..100).map(|i| format!("tag-{i:04}")).collect::<Vec<_>>());
+        encode(&(0..100).map(|i| format!("tag-{i:04}")).collect::<Vec<_>>())
+            .to_bytes();
     group.throughput(Throughput::Elements(100));
     group.bench_function("stringx100/decode", |b| {
-        b.iter(|| from_wire::<Vec<String>>(black_box(&strings)));
+        b.iter(|| decode(black_box(&strings)).value::<Vec<String>>());
     });
     group.bench_function("stringx100/view", |b| {
-        b.iter(|| view_wire::<Vec<String>>(black_box(&strings)).map(black_box));
+        b.iter(|| {
+            decode(black_box(&strings))
+                .view::<Vec<String>>()
+                .map(black_box)
+        });
     });
     group.bench_function("stringx100/view+len", |b| {
         b.iter(|| {
-            view_wire::<Vec<String>>(black_box(&strings))
+            decode(black_box(&strings))
+                .view::<Vec<String>>()
                 .map(|l| l.iter().map(str::len).sum::<usize>())
         });
     });
@@ -154,24 +167,25 @@ fn lists(c: &mut Criterion) {
 /// buffer of its own — and then each one viewed.
 fn replies(c: &mut Criterion) {
     let mut group = c.benchmark_group("reply");
-    let reply = to_wire(&(0..100).map(thing).collect::<Vec<_>>());
+    let reply = encode(&(0..100).map(thing).collect::<Vec<_>>()).to_bytes();
     group.throughput(Throughput::Elements(100));
     group.bench_function("thingx100/decode", |b| {
-        b.iter(|| from_wire::<Vec<Thing>>(black_box(&reply)));
+        b.iter(|| decode(black_box(&reply)).value::<Vec<Thing>>());
     });
     group.bench_function("thingx100/wires", |b| {
-        b.iter(|| from_wire::<Vec<Wire<Thing>>>(black_box(&reply)));
+        b.iter(|| decode(black_box(&reply)).value::<Vec<Wire<Thing>>>());
     });
     group.bench_function("thingx100/wires+view", |b| {
         b.iter(|| {
-            from_wire::<Vec<Wire<Thing>>>(black_box(&reply))
+            decode(black_box(&reply))
+                .value::<Vec<Wire<Thing>>>()
                 .map(|wires| wires.iter().filter_map(|w| w.view().ok()).count())
         });
     });
-    let wire = Wire::encode(&thing(42));
+    let wire = encode(&thing(42)).wire();
     group.throughput(Throughput::Elements(1));
     group.bench_function("thing/wire.decode", |b| {
-        b.iter(|| black_box(&wire).decode());
+        b.iter(|| black_box(&wire).value());
     });
     group.bench_function("thing/wire.view", |b| {
         b.iter(|| black_box(&wire).view().map(black_box));
