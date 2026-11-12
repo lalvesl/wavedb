@@ -269,3 +269,25 @@ fn an_over_aligned_head_keeps_the_items_after_it() {
         (1, 9, 4, 70)
     );
 }
+
+#[test]
+fn filled_and_from_slice_build_at_their_length() {
+    for len in [0_usize, 1, 5, 4096] {
+        let filled = ThinSlice::filled(len, 7u8);
+        assert_eq!(&*filled, &vec![7u8; len][..]);
+        let items: Vec<u32> = (0..len)
+            .map(|i| u32::try_from(i).unwrap_or(0) ^ 5)
+            .collect();
+        let copy = ThinSlice::from_slice(&items);
+        assert_eq!(&*copy, &items[..]);
+        assert_eq!(copy.tag(), 0);
+    }
+}
+
+#[test]
+fn a_filled_slice_is_written_in_place_and_shrinks_exactly() {
+    let mut thin = ThinSlice::filled(8, 0u8);
+    thin[..4].copy_from_slice(&[1, 2, 3, 4]);
+    thin.resize(4, 0);
+    assert_eq!(&*thin, &[1, 2, 3, 4]);
+}

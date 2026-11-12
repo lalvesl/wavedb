@@ -62,12 +62,58 @@ impl<T> ThinSlice<T> {
     pub fn from_vec(items: Vec<T>) -> Self {
         Self::with_head((), items)
     }
+
+    /// `len` copies of `fill`, in one allocation of exactly their size.
+    pub fn filled(len: usize, fill: T) -> Self
+    where
+        T: Copy,
+    {
+        // SAFETY: every one of the `len` places is written, and `T` is
+        // `Copy`: nothing to own twice.
+        unsafe {
+            Self::build(len, (), |to| {
+                for at in 0..len {
+                    to.add(at).write(fill);
+                }
+            })
+        }
+    }
+
+    /// A copy of `items` in one allocation of exactly their size.
+    pub fn from_slice(items: &[T]) -> Self
+    where
+        T: Copy,
+    {
+        // SAFETY: the `len` items are copied bitwise, and `T` is `Copy`.
+        unsafe {
+            Self::build(items.len(), (), |to| {
+                ptr::copy_nonoverlapping(items.as_ptr(), to, items.len());
+            })
+        }
+    }
 }
 
 impl<T, H> ThinSlice<T, H> {
     /// `head` and the items of `items`, moved into a block of their own.
     pub fn with_head(head: H, mut items: Vec<T>) -> Self {
         let len = items.len();
+        // SAFETY: the items move over bitwise and the vector forgets them,
+        // so each is owned once.
+        unsafe {
+            Self::build(len, head, |to| {
+                ptr::copy_nonoverlapping(items.as_ptr(), to, len);
+                items.set_len(0);
+            })
+        }
+    }
+
+    /// A block of `len` items, `init` writing every one of them.
+    ///
+    /// # Safety
+    ///
+    /// `init` writes all `len` items at the pointer it is given, each
+    /// owned once from then on.
+    unsafe fn build(len: usize, head: H, init: impl FnOnce(*mut T)) -> Self {
         let (block, offset) = layout::<T, H>(len);
         // SAFETY: `block` holds the header, so it is never zero-sized.
         let base = unsafe { alloc(block) };
@@ -76,8 +122,7 @@ impl<T, H> ThinSlice<T, H> {
         };
         let raw = base.cast::<Header<H>>();
         // SAFETY: a fresh block laid out by `layout`: the header at its
-        // start, room for `len` items at `offset`. The items move over
-        // bitwise and the vector forgets them, so each is owned once.
+        // start, room for `len` items at `offset`, which `init` fills.
         unsafe {
             raw.write(Header {
                 len,
@@ -85,9 +130,7 @@ impl<T, H> ThinSlice<T, H> {
                 tag: 0,
                 head,
             });
-            let to = base.as_ptr().add(offset).cast::<T>();
-            ptr::copy_nonoverlapping(items.as_ptr(), to, len);
-            items.set_len(0);
+            init(base.as_ptr().add(offset).cast::<T>());
         }
         let mut me = Self {
             raw,
