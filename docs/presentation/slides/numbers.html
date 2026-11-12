@@ -1,0 +1,17 @@
+<section id="numbers" class="dark foot">
+<div class="head">
+<p class="eyebrow rise">Números · bench micro</p>
+<h2 class="rise" style="--i:1">Mais de 40× menos IO que o Postgres</h2>
+</div>
+<p class="soft rise" style="--i:2; margin-bottom:24px">Requisições de escrita ao disco a cada 1000 inserts, todos em modo relaxed. Escala linear.</p>
+<div class="chart">
+<div class="crow"><p class="clabel hi">wavedb / multi</p><div><div class="cbar-w slide" style="width:9px; --i:3"></div></div><p class="cval hi">0,48</p></div>
+<div class="crow"><p class="clabel hi">wavedb / single</p><div><div class="cbar-w slide" style="width:13px; --i:4"></div></div><p class="cval hi">0,75</p></div>
+<div class="crow"><p class="clabel hi">wavedb / object</p><div><div class="cbar-w slide" style="width:30px; --i:5"></div></div><p class="cval hi">1,7</p></div>
+<div class="crow"><p class="clabel">Valkey</p><div><div class="cbar slide" style="width:63px; --i:6"></div></div><p class="cval">3,6</p></div>
+<div class="crow"><p class="clabel">PostgreSQL</p><div><div class="cbar slide" style="width:368px; --i:7"></div></div><p class="cval">21</p></div>
+<div class="crow"><p class="clabel">MySQL</p><div><div class="cbar slide" style="width:1000px; --i:8"></div></div><p class="cval">57</p></div>
+</div>
+<p class="footer">Fonte: bench micro, tier small, 2026-12-04 · SSD SATA com LUKS + XFS · commit 640546e · IO = requisições ao dispositivo (io.stat do cgroup).</p>
+<aside>Os números do último bench, no mesmo disco e na mesma gaiola de cgroup para todos. No modo relaxed o WaveDB faz 0,48 requisição de escrita a cada mil inserts; o Postgres faz 21, ou seja, mais de 40 vezes mais. A escala é linear de propósito: as barras do WaveDB quase não aparecem. O próximo slide mostra onde ainda perdemos.</aside>
+</section>

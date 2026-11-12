@@ -1,0 +1,98 @@
+<section id="perf" class="dark foot">
+<div class="head" style="margin-bottom:24px">
+<p class="eyebrow rise">Benchmarks · velocidade</p>
+<h2 class="rise" style="--i:1">WaveDB contra SQLite, PostgreSQL e MySQL</h2>
+</div>
+<div class="two" style="row-gap:28px">
+<div class="stack" style="gap:8px">
+<p class="bytes-l">insert/s</p>
+<div class="host" style="width:816px; height:262px">
+<svg style="position:absolute; left:0; top:0" width="816" height="262" viewBox="0 0 816 262" aria-label="insert/s: SQLite 4.336, PostgreSQL 11.562, MySQL 6.569, wavedb/single 23.158, wavedb/multi 93.480">
+<rect x="200" y="6" width="16" height="36" rx="5" fill="#5D7C96"><animate attributeName="width" values="0;0;16" dur="0.80s" begin="0s"/></rect>
+<rect x="200" y="58" width="42" height="36" rx="5" fill="#5D7C96"><animate attributeName="width" values="0;0;42" dur="0.92s" begin="0s"/></rect>
+<rect x="200" y="110" width="24" height="36" rx="5" fill="#5D7C96"><animate attributeName="width" values="0;0;24" dur="1.04s" begin="0s"/></rect>
+<rect x="200" y="162" width="84" height="36" rx="5" fill="#5EE0D0"><animate attributeName="width" values="0;0;84" dur="1.16s" begin="0s"/></rect>
+<rect x="200" y="214" width="340" height="36" rx="5" fill="#FF8A65"><animate attributeName="width" values="0;0;340" dur="1.28s" begin="0s"/></rect>
+</svg>
+<p class="vl" style="left:0; top:8px; width:190px; color:#B9D3DA">SQLite</p>
+<p class="vl" style="left:228px; top:8px; width:260px; color:#B9D3DA">4.336</p>
+<p class="vl" style="left:0; top:60px; width:190px; color:#B9D3DA">PostgreSQL</p>
+<p class="vl" style="left:254px; top:60px; width:260px; color:#B9D3DA">11.562</p>
+<p class="vl" style="left:0; top:112px; width:190px; color:#B9D3DA">MySQL</p>
+<p class="vl" style="left:236px; top:112px; width:260px; color:#B9D3DA">6.569</p>
+<p class="vl" style="left:0; top:164px; width:190px; color:#5EE0D0">wavedb/single</p>
+<p class="vl" style="left:296px; top:164px; width:260px; color:#5EE0D0">23.158 · 2×</p>
+<p class="vl" style="left:0; top:216px; width:190px; color:#FF8A65">wavedb/multi</p>
+<p class="vl" style="left:552px; top:216px; width:260px; color:#FF8A65">93.480 · 8,1×</p>
+</div>
+</div>
+<div class="stack" style="gap:8px">
+<p class="bytes-l">read_hot/s</p>
+<div class="host" style="width:816px; height:262px">
+<svg style="position:absolute; left:0; top:0" width="816" height="262" viewBox="0 0 816 262" aria-label="read_hot/s: SQLite 109.747, PostgreSQL 21.867, MySQL 14.219, wavedb/single 561.663, wavedb/multi 1.955.239">
+<rect x="200" y="6" width="19" height="36" rx="5" fill="#5D7C96"><animate attributeName="width" values="0;0;19" dur="0.90s" begin="0s"/></rect>
+<rect x="200" y="58" width="4" height="36" rx="5" fill="#5D7C96"><animate attributeName="width" values="0;0;4" dur="1.02s" begin="0s"/></rect>
+<rect x="200" y="110" width="3" height="36" rx="5" fill="#5D7C96"><animate attributeName="width" values="0;0;3" dur="1.14s" begin="0s"/></rect>
+<rect x="200" y="162" width="98" height="36" rx="5" fill="#5EE0D0"><animate attributeName="width" values="0;0;98" dur="1.26s" begin="0s"/></rect>
+<rect x="200" y="214" width="340" height="36" rx="5" fill="#FF8A65"><animate attributeName="width" values="0;0;340" dur="1.38s" begin="0s"/></rect>
+</svg>
+<p class="vl" style="left:0; top:8px; width:190px; color:#B9D3DA">SQLite</p>
+<p class="vl" style="left:231px; top:8px; width:260px; color:#B9D3DA">109.747</p>
+<p class="vl" style="left:0; top:60px; width:190px; color:#B9D3DA">PostgreSQL</p>
+<p class="vl" style="left:216px; top:60px; width:260px; color:#B9D3DA">21.867</p>
+<p class="vl" style="left:0; top:112px; width:190px; color:#B9D3DA">MySQL</p>
+<p class="vl" style="left:215px; top:112px; width:260px; color:#B9D3DA">14.219</p>
+<p class="vl" style="left:0; top:164px; width:190px; color:#5EE0D0">wavedb/single</p>
+<p class="vl" style="left:310px; top:164px; width:260px; color:#5EE0D0">561.663 · 5,1×</p>
+<p class="vl" style="left:0; top:216px; width:190px; color:#FF8A65">wavedb/multi</p>
+<p class="vl" style="left:552px; top:216px; width:260px; color:#FF8A65">1.955.239 · 17,8×</p>
+</div>
+</div>
+<div class="stack" style="gap:8px">
+<p class="bytes-l">read_disk/s</p>
+<div class="host" style="width:816px; height:262px">
+<svg style="position:absolute; left:0; top:0" width="816" height="262" viewBox="0 0 816 262" aria-label="read_disk/s: SQLite 19.614, PostgreSQL 11.081, MySQL 10.550, wavedb/single 110.754, wavedb/multi 293.003">
+<rect x="200" y="6" width="23" height="36" rx="5" fill="#5D7C96"><animate attributeName="width" values="0;0;23" dur="1.00s" begin="0s"/></rect>
+<rect x="200" y="58" width="13" height="36" rx="5" fill="#5D7C96"><animate attributeName="width" values="0;0;13" dur="1.12s" begin="0s"/></rect>
+<rect x="200" y="110" width="12" height="36" rx="5" fill="#5D7C96"><animate attributeName="width" values="0;0;12" dur="1.24s" begin="0s"/></rect>
+<rect x="200" y="162" width="129" height="36" rx="5" fill="#5EE0D0"><animate attributeName="width" values="0;0;129" dur="1.36s" begin="0s"/></rect>
+<rect x="200" y="214" width="340" height="36" rx="5" fill="#FF8A65"><animate attributeName="width" values="0;0;340" dur="1.48s" begin="0s"/></rect>
+</svg>
+<p class="vl" style="left:0; top:8px; width:190px; color:#B9D3DA">SQLite</p>
+<p class="vl" style="left:235px; top:8px; width:260px; color:#B9D3DA">19.614</p>
+<p class="vl" style="left:0; top:60px; width:190px; color:#B9D3DA">PostgreSQL</p>
+<p class="vl" style="left:225px; top:60px; width:260px; color:#B9D3DA">11.081</p>
+<p class="vl" style="left:0; top:112px; width:190px; color:#B9D3DA">MySQL</p>
+<p class="vl" style="left:224px; top:112px; width:260px; color:#B9D3DA">10.550</p>
+<p class="vl" style="left:0; top:164px; width:190px; color:#5EE0D0">wavedb/single</p>
+<p class="vl" style="left:341px; top:164px; width:260px; color:#5EE0D0">110.754 · 5,6×</p>
+<p class="vl" style="left:0; top:216px; width:190px; color:#FF8A65">wavedb/multi</p>
+<p class="vl" style="left:552px; top:216px; width:260px; color:#FF8A65">293.003 · 14,9×</p>
+</div>
+</div>
+<div class="stack" style="gap:8px">
+<p class="bytes-l">update/s</p>
+<div class="host" style="width:816px; height:262px">
+<svg style="position:absolute; left:0; top:0" width="816" height="262" viewBox="0 0 816 262" aria-label="update/s: SQLite 6.516, PostgreSQL 15.046, MySQL 5.228, wavedb/single 8.478, wavedb/multi 16.524">
+<rect x="200" y="6" width="134" height="36" rx="5" fill="#5D7C96"><animate attributeName="width" values="0;0;134" dur="1.10s" begin="0s"/></rect>
+<rect x="200" y="58" width="310" height="36" rx="5" fill="#5D7C96"><animate attributeName="width" values="0;0;310" dur="1.22s" begin="0s"/></rect>
+<rect x="200" y="110" width="108" height="36" rx="5" fill="#5D7C96"><animate attributeName="width" values="0;0;108" dur="1.34s" begin="0s"/></rect>
+<rect x="200" y="162" width="174" height="36" rx="5" fill="#5EE0D0"><animate attributeName="width" values="0;0;174" dur="1.46s" begin="0s"/></rect>
+<rect x="200" y="214" width="340" height="36" rx="5" fill="#FF8A65"><animate attributeName="width" values="0;0;340" dur="1.58s" begin="0s"/></rect>
+</svg>
+<p class="vl" style="left:0; top:8px; width:190px; color:#B9D3DA">SQLite</p>
+<p class="vl" style="left:346px; top:8px; width:260px; color:#B9D3DA">6.516</p>
+<p class="vl" style="left:0; top:60px; width:190px; color:#B9D3DA">PostgreSQL</p>
+<p class="vl" style="left:522px; top:60px; width:260px; color:#B9D3DA">15.046</p>
+<p class="vl" style="left:0; top:112px; width:190px; color:#B9D3DA">MySQL</p>
+<p class="vl" style="left:320px; top:112px; width:260px; color:#B9D3DA">5.228</p>
+<p class="vl" style="left:0; top:164px; width:190px; color:#5EE0D0">wavedb/single</p>
+<p class="vl" style="left:386px; top:164px; width:260px; color:#5EE0D0">8.478 · 0,6×</p>
+<p class="vl" style="left:0; top:216px; width:190px; color:#FF8A65">wavedb/multi</p>
+<p class="vl" style="left:552px; top:216px; width:260px; color:#FF8A65">16.524 · 1,1×</p>
+</div>
+</div>
+</div>
+<p class="footer">Modo relaxed · × = contra o melhor dos outros três na fase. SQLite e single: embarcados, 1 thread; multi: nó com 4 workers no processo; PostgreSQL e MySQL: servidores por socket unix. Bench micro, 200 000 registros, 2026-12-04, 640546e.</p>
+<aside>Quatro fases, cinco sistemas, todos no modo relaxed, mesmo disco e mesma gaiola de 500 MB. O × compara cada WaveDB com o melhor dos outros três naquela fase. Insert: o single faz o dobro do Postgres, o multi oito vezes. Leitura quente: 5 vezes o SQLite com uma thread, quase 18 com quatro. Leitura de disco: 5,6 e 15 vezes. O update é a exceção: o Postgres faz 15 mil por segundo, o single fica em 8,5 mil e o multi só empata, porque a âncora ainda reescreve a página inteira. Lembrar que Postgres e MySQL pagam uma ida e volta de socket por operação.</aside>
+</section>
