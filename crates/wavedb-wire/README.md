@@ -12,7 +12,8 @@ workspace's one `unsafe` crate, which has no dependencies of its own: it gives
 the wire `ThinSlice`) — plus `crc32fast` when the optional `validation` feature
 is on, `zstd` with the `compress` feature (on by default; below), and
 `aes-gcm-siv` with the `encrypt` feature (off by default; below), and
-`flate2` with the `compress-gzip` feature (off by default; below).
+`flate2` with the `compress-gzip` feature (off by default; below), and
+`aes-gcm` with the `encrypt-gcm` feature (off by default; below).
 
 ## The trait and the derive
 
@@ -207,6 +208,28 @@ let value: T = decode(&bytes).checked().decompress_gzip().value()?;
   never `UnexpectedEof`); the output is allocated once from the trailer's
   size and checked against the length that came out.
 - The wasm build (`wavedb-wasm`) turns this feature on and never `compress`.
+
+### The `encrypt-gcm` feature (RFC 0091 section 3)
+
+Off by default; adds `aes-gcm` (RustCrypto, pure Rust) and `zeroize`. The
+browser's WebCrypto has AES-GCM and not GCM-SIV, so a second cipher, named
+by its algorithm, with the same frame `[nonce 12 B][ciphertext][tag 16 B]`,
+the same `EncryptionKey` and `Nonce`, and the same place in the order:
+
+```rust
+let bytes = encode(&value).compress_gzip().encrypt_gcm(&key, nonce).checked().to_bytes()?;
+let value: T = decode(&bytes).checked().decrypt_gcm(&key).decompress_gzip().value()?;
+```
+
+- **One cipher a pipeline**: `.encrypt()` with `.encrypt_gcm()` (or
+  `decrypt` with `decrypt_gcm`) does not compile; a GCM frame read as GCM-SIV
+  (or the reverse) is `Error::Decrypt`. Disk, the object store and the node
+  stay on `encrypt` (GCM-SIV).
+- **GCM is not nonce-misuse resistant.** A nonce repeated under one key leaks
+  the keystream and lets an attacker forge: draw a fresh random 96-bit nonce
+  for every write (the browser's `crypto.getRandomValues`).
+- Ends as after `decrypt`; failures are `Error::Decrypt` / `Error::Encrypt`.
+- The wasm build (`wavedb-wasm`) turns this feature on and never `encrypt`.
 
 ## Feature `inspection` — JSON of any value
 

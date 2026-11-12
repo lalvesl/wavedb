@@ -1,9 +1,9 @@
-# RFC 0091 — A gzip stage for the browser
+# RFC 0091 — The browser's stages: gzip and AES-GCM
 
 - **Status:** Implemented (opened 2026-12-03, built the same day)
 - **Builds on:** [RFC 0090] (the stages of the wire's pipelines and their
   order), the pipelines of `wavedb-wire` (`docs/wire_format.md`)
-- **Crates:** `wavedb-wire` (feature `compress-gzip`), then `wavedb-wasm`
+- **Crates:** `wavedb-wire` (features `compress-gzip`, `encrypt-gcm`), then `wavedb-wasm`
 - **Code:** `crates/wavedb-wire/src/pipe/` (a stage beside
   `zip.rs`), `crates/wavedb-wire/Cargo.toml`, `docs/wire_format.md`
 
@@ -14,7 +14,9 @@ A second compression stage, gzip, behind a feature `compress-gzip`:
 zstd's place in the stage order — compress, encrypt, crc32 — and a
 pipeline compresses with one or the other, never both. The wasm build
 compresses with gzip alone: zstd in wasm is not dependable yet, and gzip is
-what the browser itself speaks (`CompressionStream("gzip")`).
+what the browser itself speaks (`CompressionStream("gzip")`). A third,
+AES-256-GCM, joins them in §3: the browser's cipher, beside RFC 0090's
+GCM-SIV.
 
 ## Design
 
@@ -39,14 +41,51 @@ what the browser itself speaks (`CompressionStream("gzip")`).
 
 ### §2 The browser
 
-`wavedb-wasm` builds `wavedb-wire` with `compress-gzip` and without
-`compress`; zstd stays off its tree. The browser's own APIs
-(`CompressionStream`) are a later step.
+`wavedb-wasm` builds `wavedb-wire` with `compress-gzip` and `encrypt-gcm`
+(§3) and without `compress` and `encrypt`; zstd and GCM-SIV stay off its
+tree. The browser's own APIs (`CompressionStream`, the WebCrypto) are a
+later step.
+
+### §3 A second cipher: AES-256-GCM
+
+The browser encrypts through the WebCrypto, which has AES-GCM and not
+GCM-SIV. So a second cipher, behind a feature `encrypt-gcm`, named by its
+algorithm as `compress_gzip` is by its codec:
+
+```
+encode(&v).compress_gzip().encrypt_gcm(&key, nonce).checked().to_bytes()?
+decode(&b).checked().decrypt_gcm(&key).decompress_gzip().value::<T>()?
+```
+
+- **The same frame and the same place** as RFC 0090: `[nonce 12 B]
+  [ciphertext][tag 16 B]`, no associated data; compress → encrypt → crc32,
+  whatever the order of the calls. The key is the same `EncryptionKey`, the
+  nonce the same `Nonce`.
+- **One cipher a pipeline**: the encryption type-state names the cipher
+  (`On` is GCM-SIV, `Gcm` is GCM), so `encrypt` with `encrypt_gcm`, or
+  `decrypt` with `decrypt_gcm`, on one chain do not compile.
+- **Disk, the object store and every node-side use stay on `encrypt`**
+  (GCM-SIV). GCM is for what the browser stores in IndexedDB, its own format
+  that is never a node's page.
+- **The nonce is the caller's, and it must be fresh.** GCM is **not**
+  nonce-misuse resistant: a nonce repeated under one key leaks the keystream
+  and lets an attacker forge. Every write draws a new random 96-bit nonce
+  (the browser's `crypto.getRandomValues`); the API says so. (GCM-SIV makes a
+  repeat harmless, GCM does not.)
+- **Pure Rust for now:** RustCrypto's `aes-gcm` (MIT/Apache-2.0) and
+  `zeroize`, so the stage runs and tests natively and in wasm. A GCM frame
+  and a GCM-SIV frame do not decrypt as each other (`Error::Decrypt`).
+- Errors and terminals are RFC 0090's: `Error::Decrypt` / `Error::Encrypt`;
+  `value`, `wire`, `bytes` after the decrypt, no `view`; `verify()` ignores
+  the cipher.
 
 ## Not in this RFC
 
-Using gzip on the node (pages stay zstd); dictionaries; levels beyond a
-default and an `_at(level)` twin, if `compress_at` has one.
+Using gzip or GCM on the node (pages stay zstd and GCM-SIV); dictionaries;
+levels beyond a default and an `_at(level)` twin; **binding the stages to
+the browser's own APIs**: the WebCrypto (`SubtleCrypto`, async) and
+`CompressionStream` / `DecompressionStream`, which will replace these pure
+Rust bodies in the browser build behind the same frames; associated data.
 
 [RFC 0090]: 0090-an-encrypt-stage-in-the-wire-pipelines.md
 
@@ -73,7 +112,26 @@ default and an `_at(level)` twin, if `compress_at` has one.
   so "a size past `u32`" cannot occur; instead a size no deflate stream
   could fill (over 1032 times the frame) is refused before allocating, and
   the length that came out is checked.
-- `wavedb-wasm` takes `wavedb-wire` with `compress-gzip` (wasm32 target
-  dependency) and never `compress`; `cargo tree` shows `miniz_oxide` and no
-  `zstd` there. Nothing in the browser build calls a pipeline yet: the
-  feature is what the later IndexedDB and `CompressionStream` work builds on.
+- `wavedb-wasm` takes `wavedb-wire` with `compress-gzip` and `encrypt-gcm`
+  (wasm32 target dependency) and never `compress` or `encrypt`; `cargo tree`
+  shows `miniz_oxide` and `aes-gcm` there, and no `zstd` nor `aes-gcm-siv`.
+  Nothing in the browser build calls a pipeline yet: the features are what
+  the later IndexedDB, `CompressionStream` and WebCrypto work builds on.
+
+### Built: AES-256-GCM (§3)
+
+- Feature `encrypt-gcm` (off by default): `aes-gcm` 0.11 (`aes`, `alloc`;
+  the RustCrypto family of `aes-gcm-siv`) and `zeroize`, a workspace
+  dependency. `pipe/gcm.rs` beside `pipe/siv.rs` (RFC 0090's cipher moved out
+  of `crypt.rs`, which keeps what both share: `EncryptionKey`, `Nonce`,
+  sizes).
+- `Encode::encrypt_gcm(&key, nonce)` and `Decode::decrypt_gcm(&key)`, any
+  position, once. The encryption type-state is `Off`, `On` (GCM-SIV) or the
+  new `Gcm`; the sealed trait `Cipher` (`encrypt`/`decrypt`) is implemented
+  by `On` and `Gcm`, and the encrypting `to_bytes` and the decrypting
+  `bytes` are written once over it. `compile_fail` doc tests on `Cipher`
+  cover SIV with GCM in both orders, encode and decode.
+- The frame is RFC 0090's; a test checks the ciphertext and tag equal
+  RustCrypto's own `Aes256Gcm`. A GCM frame under `decrypt` (and a SIV
+  frame under `decrypt_gcm`) is `Error::Decrypt`.
+- The nonce warning is on `encrypt_gcm`, on `Nonce` and on `Cipher`.

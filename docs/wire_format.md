@@ -240,8 +240,18 @@ read:  crc32 → decrypt → decompress → [stack][heap]
   nonce travels in the frame, so a reader needs only the key. A frame that
   does not authenticate (wrong key, damaged bytes, shorter than 28 bytes)
   is `Error::Decrypt`.
+- **The browser's cipher** (feature `encrypt-gcm`, RFC 0091 §3) is
+  AES-256-GCM, with the frame, the key and the place in the order of the
+  encrypted frame above: `encode(&v).encrypt_gcm(&k, n)` /
+  `decode(&b).decrypt_gcm(&k)`. The WebCrypto has GCM and not GCM-SIV; disk
+  and object store stay on `encrypt`. **GCM is not nonce-misuse
+  resistant**: a nonce repeated under one key leaks the keystream and lets
+  an attacker forge, so the caller draws a fresh random 96-bit nonce for
+  every write. **One cipher a pipeline**, as one codec: `encrypt` with
+  `encrypt_gcm` does not compile, and a frame of one cipher under the other
+  is `Error::Decrypt`.
 - **What each pipeline ends in:** `value`, `wire` and `bytes` after
-  `decompress`, `decompress_gzip` or `decrypt`; `view` only with neither (their bytes are new,
+  `decompress`, `decompress_gzip`, `decrypt` or `decrypt_gcm`; `view` only with neither (their bytes are new,
   with nothing to borrow from). `to_bytes` returns a `Result` when it
   compresses or encrypts.
 
