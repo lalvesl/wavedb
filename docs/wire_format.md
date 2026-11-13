@@ -70,7 +70,7 @@ T length-only:         [end₀ end₁ … endₙ₋₁: u32 LE][heap₀ heap₁ 
   relative to the region it is in, so nesting a list inside another moves
   bytes without changing any.
 - **Element `i`** is its stack at `i × STACK_SIZE` and its heap between two
-  ends: O(1). `stackᵢ ++ heapᵢ` is exactly `to_wire(&elementᵢ)`, so an element
+  ends: O(1). `stackᵢ ++ heapᵢ` is exactly `encode(&elementᵢ).to_bytes()`, so an element
   can be taken out as a `Wire<T>` in two copies and nothing rewritten, at any
   depth.
 - **Encoding** writes every part where it ends up (the ends column is reserved
@@ -90,7 +90,7 @@ T length-only:         [end₀ end₁ … endₙ₋₁: u32 LE][heap₀ heap₁ 
   element's view rebuilds its stack from its heap's length (a length that
   does not divide by the element width is `Error::UnexpectedEof`), and
   `wire(i)` writes that stack before the heap, so it still equals
-  `to_wire(&element)`. A `Vec<Vec<String>>` is not length-only: its inner
+  `encode(&element).to_bytes()`. A `Vec<Vec<String>>` is not length-only: its inner
   list has ends of its own, so the outer keeps its counts as stacks.
 
 A list of 3 `Row { id: u64, name: String }` inside `Page { hash: u64, rows:
@@ -177,6 +177,12 @@ when `Some`, whatever `T` is, so its `HEAP` is `true`: a list of options keeps
 its ends column and is still O(1) by index.
 
 ## Framing: checked, compressed and encrypted
+
+The pipelines are the only way in and out of the wire (RFC 0092): `to_bytes()` and
+`bytes()` give a `ThinSlice<u8>`, `value`, `view` and `wire` read, and a `Wire<T>`
+reads with `value()` and `view()`. A plain or checked encoding knows its length
+before it is written (`STACK_SIZE` plus `heap_size()`, plus 4) and is written once
+into a block of that length; a compressed or encrypted one costs one copy.
 
 A boundary may wrap a value's `[stack][heap]` in three stages, named by the
 writer and by the reader alike (`encode(&v)…`, `decode(&b)…`) and recorded
