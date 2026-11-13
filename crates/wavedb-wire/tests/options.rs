@@ -4,7 +4,7 @@
 
 use std::num::NonZeroU64;
 
-use wavedb_wire::{Error, WaveWire, from_wire, to_wire, view_wire};
+use wavedb_wire::{Error, WaveWire, decode, encode};
 
 const fn le32(n: u32) -> [u8; 4] {
     n.to_le_bytes()
@@ -36,20 +36,20 @@ fn an_option_has_heap_whatever_its_type_is() {
 
 #[test]
 fn an_option_is_a_flag_and_the_values_encoding_in_the_heap() {
-    assert_eq!(to_wire(&None::<u64>), [0]);
-    assert_eq!(to_wire(&Some(5u64)), concat(&[&[1], &le64(5)]));
+    assert_eq!(encode(&None::<u64>).to_bytes(), [0]);
+    assert_eq!(encode(&Some(5u64)).to_bytes(), concat(&[&[1], &le64(5)]));
     assert_eq!(
-        to_wire(&Some("hi".to_string())),
+        encode(&Some("hi".to_string())).to_bytes(),
         concat(&[&[1], &le32(2), b"hi"])
     );
-    assert_eq!(to_wire(&None::<String>), [0]);
+    assert_eq!(encode(&None::<String>).to_bytes(), [0]);
 }
 
 /// A list of options keeps an ends column, and reads any element in O(1).
 #[test]
 fn a_list_of_options_has_ends_and_reads_by_index() {
     let list = vec![Some(1u64), None, Some(3)];
-    let bytes = to_wire(&list);
+    let bytes = encode(&list).to_bytes();
     assert_eq!(
         bytes,
         concat(&[
@@ -62,15 +62,15 @@ fn a_list_of_options_has_ends_and_reads_by_index() {
             &le64(3), // the heaps
         ])
     );
-    assert_eq!(from_wire::<Vec<Option<u64>>>(&bytes), Ok(list));
-    let view = view_wire::<Vec<Option<u64>>>(&bytes).expect("view");
+    assert_eq!(decode(&bytes).value::<Vec<Option<u64>>>(), Ok(list));
+    let view = decode(&bytes).view::<Vec<Option<u64>>>().expect("view");
     assert_eq!(
         (view.get(2), view.get(1), view.get(0)),
         (Some(Some(3)), Some(None), Some(Some(1)))
     );
     let strings = vec![Some("a".to_string()), None, Some(String::new())];
     assert_eq!(
-        from_wire::<Vec<Option<String>>>(&to_wire(&strings)),
+        decode(&encode(&strings).to_bytes()).value::<Vec<Option<String>>>(),
         Ok(strings)
     );
 }
@@ -78,16 +78,16 @@ fn a_list_of_options_has_ends_and_reads_by_index() {
 #[test]
 fn an_option_of_a_non_zero_follows_the_general_rule() {
     let five = NonZeroU64::new(5);
-    assert_eq!(to_wire(&five), concat(&[&[1], &le64(5)]));
-    assert_eq!(to_wire(&None::<NonZeroU64>), [0]);
-    assert_eq!(from_wire::<Option<NonZeroU64>>(&[0]), Ok(None));
+    assert_eq!(encode(&five).to_bytes(), concat(&[&[1], &le64(5)]));
+    assert_eq!(encode(&None::<NonZeroU64>).to_bytes(), [0]);
+    assert_eq!(decode(&[0]).value::<Option<NonZeroU64>>(), Ok(None));
     assert_eq!(
-        from_wire::<Option<NonZeroU64>>(&concat(&[&[1], &le64(5)])),
+        decode(&concat(&[&[1], &le64(5)])).value::<Option<NonZeroU64>>(),
         Ok(five)
     );
     // A zero under a `Some` flag is the number's fault.
     assert_eq!(
-        from_wire::<Option<NonZeroU64>>(&concat(&[&[1], &[0; 8]])),
+        decode(&concat(&[&[1], &[0; 8]])).value::<Option<NonZeroU64>>(),
         Err(Error::Zero)
     );
 }
@@ -96,27 +96,33 @@ fn an_option_of_a_non_zero_follows_the_general_rule() {
 fn a_non_zero_is_a_fixed_width_number() {
     assert!(!heap::<NonZeroU64>());
     assert_eq!(<NonZeroU64 as WaveWire>::STACK_SIZE, 8);
-    assert_eq!(to_wire(&NonZeroU64::new(9)), concat(&[&[1], &le64(9)]));
+    assert_eq!(
+        encode(&NonZeroU64::new(9)).to_bytes(),
+        concat(&[&[1], &le64(9)])
+    );
     let nine = NonZeroU64::new(9).expect("9");
-    assert_eq!(to_wire(&nine), le64(9));
-    assert_eq!(from_wire::<NonZeroU64>(&le64(9)), Ok(nine));
+    assert_eq!(encode(&nine).to_bytes(), le64(9));
+    assert_eq!(decode(&le64(9)).value::<NonZeroU64>(), Ok(nine));
 }
 
 #[test]
 fn a_zero_non_zero_is_zero_fault() {
-    assert_eq!(from_wire::<NonZeroU64>(&[0; 8]), Err(Error::Zero));
-    assert_eq!(view_wire::<NonZeroU64>(&[0; 8]), Err(Error::Zero));
+    assert_eq!(decode(&[0; 8]).value::<NonZeroU64>(), Err(Error::Zero));
+    assert_eq!(decode(&[0; 8]).view::<NonZeroU64>(), Err(Error::Zero));
     assert_eq!(
-        from_wire::<Vec<NonZeroU64>>(&concat(&[&le32(1), &[0; 8]])),
+        decode(&concat(&[&le32(1), &[0; 8]])).value::<Vec<NonZeroU64>>(),
         Err(Error::Zero)
     );
 }
 
 #[test]
 fn a_flag_that_is_neither_zero_nor_one_is_an_invalid_bool() {
-    assert_eq!(from_wire::<Option<u8>>(&[2, 7]), Err(Error::InvalidBool(2)));
     assert_eq!(
-        view_wire::<Option<String>>(&[9]),
+        decode(&[2, 7]).value::<Option<u8>>(),
+        Err(Error::InvalidBool(2))
+    );
+    assert_eq!(
+        decode(&[9]).view::<Option<String>>(),
         Err(Error::InvalidBool(9))
     );
 }
