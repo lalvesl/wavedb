@@ -3,7 +3,7 @@
 
 use std::collections::BTreeMap;
 
-use wavedb_wire::{Error, WaveWire, from_wire, to_wire, view_wire};
+use wavedb_wire::{Error, WaveWire, decode, encode};
 
 const fn le32(n: u32) -> [u8; 4] {
     n.to_le_bytes()
@@ -20,7 +20,11 @@ fn columns<K: WaveWire + Clone, V: WaveWire + Clone>(
 ) -> Vec<u8> {
     let keys: Vec<K> = pairs.iter().map(|(k, _)| k.clone()).collect();
     let values: Vec<V> = pairs.iter().map(|(_, v)| v.clone()).collect();
-    [to_wire(&keys), to_wire(&values)[4..].to_vec()].concat()
+    [
+        encode(&keys).to_bytes().to_vec(),
+        encode(&values).to_bytes()[4..].to_vec(),
+    ]
+    .concat()
 }
 
 const fn anchor(n: u8) -> [u8; 16] {
@@ -42,7 +46,7 @@ fn a_map_of_fixed_keys_to_byte_strings_is_its_page_body_columns() {
     ]
     .into_iter()
     .collect();
-    let bytes = to_wire(&map);
+    let bytes = encode(&map).to_bytes();
     let keys = concat(&[&anchor(1), &anchor(2), &anchor(9)]);
     let ends = concat(&[&le32(3), &le32(3), &le32(5)]);
     let data = [1u8, 2, 3, 7, 7];
@@ -50,7 +54,10 @@ fn a_map_of_fixed_keys_to_byte_strings_is_its_page_body_columns() {
     // The columns' own bytes, as the page body spends them: 16 a key, 4 an
     // end, and the data; the map adds only its count.
     assert_eq!(bytes.len(), 4 + 16 * 3 + 4 * 3 + data.len());
-    assert_eq!(from_wire::<BTreeMap<[u8; 16], Vec<u8>>>(&bytes), Ok(map));
+    assert_eq!(
+        decode(&bytes).value::<BTreeMap<[u8; 16], Vec<u8>>>(),
+        Ok(map)
+    );
 }
 
 #[test]
@@ -62,7 +69,7 @@ fn a_map_of_byte_strings_to_byte_strings_is_two_ends_and_two_byte_runs() {
     ]
     .into_iter()
     .collect();
-    let bytes = to_wire(&map);
+    let bytes = encode(&map).to_bytes();
     assert_eq!(
         bytes,
         concat(&[
@@ -77,7 +84,10 @@ fn a_map_of_byte_strings_to_byte_strings_is_two_ends_and_two_byte_runs() {
             &[9, 9, 5], // value bytes
         ])
     );
-    assert_eq!(from_wire::<BTreeMap<Vec<u8>, Vec<u8>>>(&bytes), Ok(map));
+    assert_eq!(
+        decode(&bytes).value::<BTreeMap<Vec<u8>, Vec<u8>>>(),
+        Ok(map)
+    );
 }
 
 fn pages() -> BTreeMap<[u8; 16], Vec<u8>> {
@@ -89,8 +99,10 @@ fn pages() -> BTreeMap<[u8; 16], Vec<u8>> {
 #[test]
 fn a_map_is_read_by_key_and_a_miss_is_none() {
     let map = pages();
-    let bytes = to_wire(&map);
-    let view = view_wire::<BTreeMap<[u8; 16], Vec<u8>>>(&bytes).expect("view");
+    let bytes = encode(&map).to_bytes();
+    let view = decode(&bytes)
+        .view::<BTreeMap<[u8; 16], Vec<u8>>>()
+        .expect("view");
     assert_eq!(view.len(), 50);
     for (k, v) in &map {
         assert_eq!(view.get(k), Some(v.as_slice()));
@@ -106,8 +118,10 @@ fn a_map_is_read_by_key_and_a_miss_is_none() {
 
 #[test]
 fn a_map_is_read_by_a_range_of_keys() {
-    let bytes = to_wire(&pages());
-    let view = view_wire::<BTreeMap<[u8; 16], Vec<u8>>>(&bytes).expect("view");
+    let bytes = encode(&pages()).to_bytes();
+    let view = decode(&bytes)
+        .view::<BTreeMap<[u8; 16], Vec<u8>>>()
+        .expect("view");
     let from = anchor(10);
     let to = anchor(20);
     let keys: Vec<_> = view.range(from..to).map(|(k, _)| k[15]).collect();
@@ -120,11 +134,13 @@ fn a_map_is_read_by_a_range_of_keys() {
 #[test]
 fn a_value_out_of_a_map_is_its_own_encoding() {
     let map = pages();
-    let bytes = to_wire(&map);
-    let view = view_wire::<BTreeMap<[u8; 16], Vec<u8>>>(&bytes).expect("view");
+    let bytes = encode(&map).to_bytes();
+    let view = decode(&bytes)
+        .view::<BTreeMap<[u8; 16], Vec<u8>>>()
+        .expect("view");
     for (i, v) in map.values().enumerate() {
         let out = view.wire(i).expect("in range");
-        assert_eq!(out.bytes(), to_wire(v).as_slice(), "{i}");
+        assert_eq!(out.bytes(), encode(v).to_bytes().as_slice(), "{i}");
     }
     assert!(view.wire(50).is_none());
     // A value with heap of its own (a list of strings) too.
@@ -135,12 +151,20 @@ fn a_value_out_of_a_map_is_its_own_encoding() {
     ]
     .into_iter()
     .collect();
-    let bytes = to_wire(&nested);
-    let view = view_wire::<BTreeMap<u64, Vec<String>>>(&bytes).expect("view");
+    let bytes = encode(&nested).to_bytes();
+    let view = decode(&bytes)
+        .view::<BTreeMap<u64, Vec<String>>>()
+        .expect("view");
     for (i, v) in nested.values().enumerate() {
-        assert_eq!(view.wire(i).expect("in range").bytes(), to_wire(v));
+        assert_eq!(
+            view.wire(i).expect("in range").bytes(),
+            encode(v).to_bytes()
+        );
     }
-    assert_eq!(from_wire::<BTreeMap<u64, Vec<String>>>(&bytes), Ok(nested));
+    assert_eq!(
+        decode(&bytes).value::<BTreeMap<u64, Vec<String>>>(),
+        Ok(nested)
+    );
 }
 
 #[test]
@@ -151,27 +175,29 @@ fn keys_out_of_order_or_repeated_are_unordered() {
     ] {
         let bytes = columns(&pairs);
         assert_eq!(
-            from_wire::<BTreeMap<[u8; 16], Vec<u8>>>(&bytes),
+            decode(&bytes).value::<BTreeMap<[u8; 16], Vec<u8>>>(),
             Err(Error::Unordered)
         );
         assert_eq!(
-            view_wire::<BTreeMap<[u8; 16], Vec<u8>>>(&bytes).map(|_| ()),
+            decode(&bytes)
+                .view::<BTreeMap<[u8; 16], Vec<u8>>>()
+                .map(|_| ()),
             Err(Error::Unordered)
         );
     }
     let strings = vec![("b".to_string(), 1u8), ("a".to_string(), 2)];
     assert_eq!(
-        from_wire::<BTreeMap<String, u8>>(&columns(&strings)),
+        decode(&columns(&strings)).value::<BTreeMap<String, u8>>(),
         Err(Error::Unordered)
     );
 }
 
 #[test]
 fn a_cut_or_inflated_map_is_eof() {
-    let bytes = to_wire(&pages());
+    let bytes = encode(&pages()).to_bytes();
     for cut in [0, 3, 4, 40, bytes.len() - 1] {
         assert_eq!(
-            from_wire::<BTreeMap<[u8; 16], Vec<u8>>>(&bytes[..cut]),
+            decode(&bytes[..cut]).value::<BTreeMap<[u8; 16], Vec<u8>>>(),
             Err(Error::UnexpectedEof),
             "cut at {cut}"
         );
@@ -179,7 +205,7 @@ fn a_cut_or_inflated_map_is_eof() {
     // A count the columns cannot hold.
     let inflated = concat(&[&le32(1_000_000), &bytes[4..]]);
     assert_eq!(
-        from_wire::<BTreeMap<[u8; 16], Vec<u8>>>(&inflated),
+        decode(&inflated).value::<BTreeMap<[u8; 16], Vec<u8>>>(),
         Err(Error::UnexpectedEof)
     );
 }
@@ -187,9 +213,11 @@ fn a_cut_or_inflated_map_is_eof() {
 #[test]
 fn an_empty_map_is_its_count() {
     let map = BTreeMap::<[u8; 16], Vec<u8>>::new();
-    assert_eq!(to_wire(&map), le32(0));
-    let bytes = to_wire(&map);
-    let view = view_wire::<BTreeMap<[u8; 16], Vec<u8>>>(&bytes).expect("view");
+    assert_eq!(encode(&map).to_bytes(), le32(0));
+    let bytes = encode(&map).to_bytes();
+    let view = decode(&bytes)
+        .view::<BTreeMap<[u8; 16], Vec<u8>>>()
+        .expect("view");
     assert!(view.is_empty());
     assert_eq!(view.get(&anchor(1)), None);
 }

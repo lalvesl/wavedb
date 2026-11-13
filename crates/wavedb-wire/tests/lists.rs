@@ -4,7 +4,7 @@
 
 use std::cmp::Ordering;
 
-use wavedb_wire::{ListRef, WaveWire, Wire, from_wire, to_wire, view_wire};
+use wavedb_wire::{ListRef, WaveWire, Wire, decode, encode};
 
 #[derive(WaveWire, PartialEq, Eq, Debug, Clone)]
 struct Row {
@@ -79,39 +79,39 @@ fn a_list_of_rows_is_stacks_then_ends_then_heaps() {
         b"bcd", // heaps
     ]);
     assert_eq!(expected.len(), 64);
-    let bytes = to_wire(&page());
+    let bytes = encode(&page()).to_bytes();
     assert_eq!(bytes, expected);
-    assert_eq!(from_wire::<Page>(&bytes), Ok(page()));
+    assert_eq!(decode(&bytes).value::<Page>(), Ok(page()));
 }
 
 /// `rows.wire(1)`: bytes 24–35 then 61–63, the 15 bytes of the row alone.
 #[test]
 fn an_element_out_of_a_list_is_its_own_encoding() {
-    let bytes = to_wire(&page());
-    let p = view_wire::<Page>(&bytes).expect("view");
+    let bytes = encode(&page()).to_bytes();
+    let p = decode(&bytes).view::<Page>().expect("view");
     let out: Wire<Row> = p.rows.wire(1).expect("row 1");
     assert_eq!(
         out.bytes(),
         concat(&[&bytes[24..36], &bytes[61..64]]).as_slice()
     );
     assert_eq!(out.bytes().len(), 15);
-    assert_eq!(out.bytes(), to_wire(&row(20, "bcd")).as_slice());
-    assert_eq!(out.decode(), Ok(row(20, "bcd")));
+    assert_eq!(out.bytes(), encode(&row(20, "bcd")).to_bytes().as_slice());
+    assert_eq!(out.value(), Ok(row(20, "bcd")));
     assert_eq!(p.rows.wire(3).map(|_| ()), None);
     // The last row has an empty heap: its stack alone.
     let last = p.rows.wire(2).expect("row 2");
-    assert_eq!(last.bytes(), to_wire(&row(30, "")).as_slice());
+    assert_eq!(last.bytes(), encode(&row(30, "")).to_bytes().as_slice());
 }
 
 #[test]
 fn a_list_of_fixed_elements_has_no_ends() {
-    assert_eq!(to_wire(&vec![7u8, 8, 9]), [3, 0, 0, 0, 7, 8, 9]);
-    assert_eq!(to_wire(&vec![true, false]), [2, 0, 0, 0, 1, 0]);
+    assert_eq!(encode(&vec![7u8, 8, 9]).to_bytes(), [3, 0, 0, 0, 7, 8, 9]);
+    assert_eq!(encode(&vec![true, false]).to_bytes(), [2, 0, 0, 0, 1, 0]);
     // A struct of numbers only: stacks at a fixed stride.
-    let bytes = to_wire(&vec![Pair(1, 2), Pair(3, 4)]);
+    let bytes = encode(&vec![Pair(1, 2), Pair(3, 4)]).to_bytes();
     assert_eq!(bytes, [2, 0, 0, 0, 1, 0, 0, 0, 2, 3, 0, 0, 0, 4]);
     assert_eq!(
-        from_wire::<Vec<Pair>>(&bytes),
+        decode(&bytes).value::<Vec<Pair>>(),
         Ok(vec![Pair(1, 2), Pair(3, 4)])
     );
 }
@@ -125,8 +125,9 @@ fn any_element_of_a_long_list_reads_alike() {
     let rows: Vec<Row> = (0..1000u64)
         .map(|i| row(i, &"x".repeat((i % 17) as usize)))
         .collect();
-    let bytes = to_wire(&rows);
-    let list: ListRef<'_, Row> = view_wire::<Vec<Row>>(&bytes).expect("view");
+    let bytes = encode(&rows).to_bytes();
+    let list: ListRef<'_, Row> =
+        decode(&bytes).view::<Vec<Row>>().expect("view");
     assert_eq!(list.len(), 1000);
     for i in [999, 500, 0, 1, 998, 123] {
         let r = list.get(i).expect("in range");
@@ -143,16 +144,16 @@ fn any_element_of_a_long_list_reads_alike() {
 fn a_sorted_list_is_binary_searched() {
     let rows: Vec<Row> =
         (0..100u64).map(|i| row(i * 2, &i.to_string())).collect();
-    let bytes = to_wire(&rows);
-    let list = view_wire::<Vec<Row>>(&bytes).expect("view");
+    let bytes = encode(&rows).to_bytes();
+    let list = decode(&bytes).view::<Vec<Row>>().expect("view");
     let find = |id: u64| list.binary_search_by(|r| r.id.cmp(&id));
     assert_eq!(find(0), Ok(0));
     assert_eq!(find(98), Ok(49));
     assert_eq!(find(198), Ok(99));
     assert_eq!(find(99), Err(50), "between 98 and 100");
     assert_eq!(find(1000), Err(100), "past the end");
-    let empty = to_wire(&Vec::<Row>::new());
-    let none = view_wire::<Vec<Row>>(&empty).expect("view");
+    let empty = encode(&Vec::<Row>::new()).to_bytes();
+    let none = decode(&empty).view::<Vec<Row>>().expect("view");
     assert_eq!(none.binary_search_by(|_| Ordering::Less), Err(0));
     // A probe sees the element's string, borrowed.
     let by_name =
@@ -181,9 +182,12 @@ fn foo() -> Foo {
 
 #[test]
 fn nested_lists_come_back_and_each_part_is_the_same_bytes() {
-    let bytes = to_wire(&foo());
-    assert_eq!(from_wire::<Foo>(&bytes), Ok(foo()));
-    assert_eq!(Foo::from(view_wire::<Foo>(&bytes).expect("view")), foo());
+    let bytes = encode(&foo()).to_bytes();
+    assert_eq!(decode(&bytes).value::<Foo>(), Ok(foo()));
+    assert_eq!(
+        Foo::from(decode(&bytes).view::<Foo>().expect("view")),
+        foo()
+    );
 }
 
 /// An element out at any depth is what the element alone encodes as, so
@@ -191,19 +195,22 @@ fn nested_lists_come_back_and_each_part_is_the_same_bytes() {
 #[test]
 fn an_element_at_depth_is_its_standalone_encoding() {
     let value = foo();
-    let bytes = to_wire(&value);
-    let f = view_wire::<Foo>(&bytes).expect("view");
+    let bytes = encode(&value).to_bytes();
+    let f = decode(&bytes).view::<Foo>().expect("view");
     for (i, page) in value.pages.iter().enumerate() {
         let out = f.pages.wire(i).expect("page");
-        assert_eq!(out.bytes(), to_wire(page).as_slice(), "page {i}");
-        assert_eq!(out.decode().as_ref(), Ok(page));
+        assert_eq!(out.bytes(), encode(page).to_bytes().as_slice(), "page {i}");
+        assert_eq!(out.value().as_ref(), Ok(page));
     }
     // A row two levels down.
     let inner = f.pages.get(2).expect("page 2");
     let row = inner.rows.wire(0).expect("row");
-    assert_eq!(row.bytes(), to_wire(&value.pages[2].rows[0]).as_slice());
+    assert_eq!(
+        row.bytes(),
+        encode(&value.pages[2].rows[0]).to_bytes().as_slice()
+    );
     // And the page's whole region is the same inside as out.
-    let alone = to_wire(&value.pages[2]);
-    let twin = view_wire::<Page>(&alone).expect("view");
+    let alone = encode(&value.pages[2]).to_bytes();
+    let twin = decode(&alone).view::<Page>().expect("view");
     assert_eq!(twin.rows.bytes(), inner.rows.bytes());
 }
