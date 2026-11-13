@@ -32,12 +32,15 @@ pub enum PermissionRef {
 mod tests {
     use super::PermissionRef;
     use crate::u48::U48;
-    use crate::wire::{WaveWire, from_wire, to_wire};
+    use crate::wire::{WaveWire, decode, encode};
 
     fn roundtrip(value: &PermissionRef) {
-        let bytes = to_wire(value);
+        let bytes = encode(value).to_bytes();
         assert_eq!(bytes.len(), PermissionRef::STACK_SIZE + value.heap_size());
-        assert_eq!(from_wire::<PermissionRef>(&bytes).expect("decode"), *value);
+        assert_eq!(
+            decode(&bytes).value::<PermissionRef>().expect("decode"),
+            *value
+        );
     }
 
     #[test]
@@ -55,6 +58,6 @@ mod tests {
     fn bad_tag_rejected() {
         // tag 9, zero payload length.
         let bytes = [9u8, 0, 0, 0, 0];
-        assert!(from_wire::<PermissionRef>(&bytes).is_err());
+        assert!(decode(&bytes).value::<PermissionRef>().is_err());
     }
 }

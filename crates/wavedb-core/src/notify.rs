@@ -26,6 +26,7 @@ use crate::id::Id;
 use crate::local_id::LocalId;
 use crate::metadata::Metadata;
 use crate::u48::U48;
+use crate::wire::ThinSlice;
 
 /// What a mutation did to its record.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -58,7 +59,7 @@ pub struct Mutation {
     /// node's authoritative chain data instead of minting its own.
     pub meta: Option<Metadata>,
     /// The record's new body wire bytes (empty for a removal).
-    pub body: Vec<u8>,
+    pub body: ThinSlice<u8>,
 }
 
 #[cfg(test)]
@@ -78,7 +79,7 @@ mod tests {
     use crate::store::{Store, Write};
     use crate::traits::{NonUniqueStruct, Shape, WaveDbStruct};
     use crate::u48::U48;
-    use crate::wire::{WaveWire, to_wire};
+    use crate::wire::{WaveWire, encode};
 
     /// A store overriding `note_mutation` — what the node's event-routing
     /// wrapper does, minus the routing.
@@ -189,9 +190,9 @@ mod tests {
                 assert_eq!(m.id, id);
             }
             assert_eq!(noted[0].kind, MutationKind::Saved);
-            assert_eq!(noted[0].body, to_wire(&note("hi")));
+            assert_eq!(noted[0].body, encode(&note("hi")).to_bytes());
             assert_eq!(noted[1].kind, MutationKind::Saved);
-            assert_eq!(noted[1].body, to_wire(&note("edited")));
+            assert_eq!(noted[1].body, encode(&note("edited")).to_bytes());
             let MutationKind::Removed(removed_at) = noted[2].kind else {
                 panic!("a remove notes a removal");
             };
@@ -230,7 +231,7 @@ mod tests {
                 "the event names the fixed anchor"
             );
             assert_eq!(noted[0].kind, MutationKind::Saved);
-            assert_eq!(noted[0].body, to_wire(&profile));
+            assert_eq!(noted[0].body, encode(&profile).to_bytes());
         });
     }
 

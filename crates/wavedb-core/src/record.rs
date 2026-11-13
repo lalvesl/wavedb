@@ -38,7 +38,7 @@ use crate::metadata::Metadata;
 use crate::store::Store;
 use crate::traits::Shape;
 use crate::u48::U48;
-use crate::wire::{WaveWire, Wire, from_wire, to_wire};
+use crate::wire::{ThinSlice, WaveWire, Wire, decode, encode};
 
 // The plan-time read view and the minting half live in their own modules;
 // re-exported so the established `crate::record::*` paths still resolve.
@@ -59,7 +59,7 @@ pub(crate) fn encode_envelope<V: crate::wire::WaveWire>(
     value: &V,
 ) -> Vec<u8> {
     let mut out = hash.to_le_bytes().to_vec();
-    out.extend_from_slice(&to_wire(value));
+    out.extend_from_slice(&encode(value).to_bytes());
     out
 }
 
@@ -80,7 +80,7 @@ pub(crate) fn decode_envelope<V: crate::wire::WaveWire>(
     if got != hash {
         return Err(Error::UnknownStructHash(got));
     }
-    Ok(from_wire::<V>(&bytes[ENVELOPE_PREFIX..])?)
+    Ok(decode(&bytes[ENVELOPE_PREFIX..]).value::<V>()?)
 }
 
 // ---- Record envelope (Metadata-carrying) ----------------------------------------
@@ -92,7 +92,7 @@ pub(crate) fn encode_record<V: WaveWire>(
     meta: &Metadata,
     value: &V,
 ) -> Vec<u8> {
-    encode_record_raw(hash, meta, &to_wire(value))
+    encode_record_raw(hash, meta, &encode(value).to_bytes())
 }
 
 /// [`encode_record`] over already-encoded body bytes — what archiving uses to
@@ -102,7 +102,7 @@ pub(crate) fn encode_record_raw(
     meta: &Metadata,
     body: &[u8],
 ) -> Vec<u8> {
-    let meta_bytes = to_wire(meta);
+    let meta_bytes = encode(meta).to_bytes();
     let mut out =
         Vec::with_capacity(RECORD_PREFIX + meta_bytes.len() + body.len());
     out.extend_from_slice(&hash.to_le_bytes());
@@ -138,7 +138,7 @@ pub(crate) fn split_record(
         .checked_add(u32::from_le_bytes(len_bytes) as usize)
         .filter(|&end| end <= bytes.len())
         .ok_or(Error::Wire(wavedb_wire::Error::UnexpectedEof))?;
-    let meta = from_wire::<Metadata>(&bytes[RECORD_PREFIX..meta_end])?;
+    let meta = decode(&bytes[RECORD_PREFIX..meta_end]).value::<Metadata>()?;
     Ok((meta, &bytes[meta_end..]))
 }
 
@@ -154,7 +154,7 @@ pub(crate) fn wire_record<V: WaveWire>(
 ) -> Result<(Metadata, Wire<V>)> {
     let (meta, body) = split_record(hash, &bytes)?;
     let start = bytes.len() - body.len();
-    Ok((meta, Wire::new(bytes.into_boxed_slice(), start)))
+    Ok((meta, Wire::new(ThinSlice::from_vec(bytes), start)))
 }
 
 /// Decode a stored record into its [`Metadata`] and typed body.
@@ -166,7 +166,7 @@ pub(crate) fn decode_record<V: WaveWire>(
     bytes: &[u8],
 ) -> Result<(Metadata, V)> {
     let (meta, body) = split_record(hash, bytes)?;
-    Ok((meta, from_wire::<V>(body)?))
+    Ok((meta, decode(body).value::<V>()?))
 }
 
 // ---- The version chain -----------------------------------------------------------

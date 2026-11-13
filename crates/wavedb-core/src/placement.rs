@@ -22,7 +22,7 @@
 
 use crate::expose::{Addressing, Command};
 use crate::traits::UniqueStruct;
-use crate::wire::from_wire;
+use crate::wire::decode;
 use crate::{LocalId, U48};
 
 /// Shards a database is created with unless told otherwise (RFC 0067).
@@ -81,11 +81,10 @@ impl Owner {
         payload: &[u8],
     ) -> Self {
         let pivot = match (addressing, command) {
-            (Some(Addressing::Collection), Command::Changes) => {
-                from_wire::<(Option<LocalId>, Option<u64>)>(payload)
-                    .ok()
-                    .and_then(|(pivot, _)| pivot)
-            }
+            (Some(Addressing::Collection), Command::Changes) => decode(payload)
+                .value::<(Option<LocalId>, Option<u64>)>()
+                .ok()
+                .and_then(|(pivot, _)| pivot),
             (
                 Some(Addressing::Collection),
                 Command::Get
@@ -95,7 +94,7 @@ impl Owner {
                 | Command::All
                 | Command::Listed
                 | Command::ListLen,
-            ) => from_wire::<LocalId>(payload).ok(),
+            ) => decode(payload).value::<LocalId>().ok(),
             _ => None,
         };
         pivot.map_or(
@@ -271,7 +270,7 @@ mod tests {
     fn a_command_is_owned_by_the_pivot_it_names() {
         use crate::Id;
         use crate::expose::{Addressing, Command};
-        use crate::wire::{to_wire, to_wire_pair};
+        use crate::wire::encode;
 
         let (p, tenant) = (pivot(42), U48::from(9u32));
         let id = Id::new(77, tenant, false, 3);
@@ -283,14 +282,14 @@ mod tests {
 
         let body = String::from("a value with a heap");
         let payloads = [
-            (Command::Get, to_wire(&(p, id))),
-            (Command::Insert, to_wire_pair(&p, &body)),
-            (Command::Update, to_wire(&(p, id, body.clone()))),
-            (Command::Remove, to_wire(&(p, id))),
-            (Command::All, to_wire(&p)),
-            (Command::Listed, to_wire(&(p, 0u32, 0u64, 10u32))),
-            (Command::ListLen, to_wire(&(p, 0u32))),
-            (Command::Changes, to_wire(&(Some(p), Some(5u64)))),
+            (Command::Get, encode(&(p, id)).to_bytes()),
+            (Command::Insert, encode(&(p, body.clone())).to_bytes()),
+            (Command::Update, encode(&(p, id, body)).to_bytes()),
+            (Command::Remove, encode(&(p, id)).to_bytes()),
+            (Command::All, encode(&p).to_bytes()),
+            (Command::Listed, encode(&(p, 0u32, 0u64, 10u32)).to_bytes()),
+            (Command::ListLen, encode(&(p, 0u32)).to_bytes()),
+            (Command::Changes, encode(&(Some(p), Some(5u64))).to_bytes()),
         ];
         for (command, payload) in &payloads {
             assert_eq!(
@@ -308,9 +307,9 @@ mod tests {
             );
             assert_eq!(of(None, *command, payload), fallback);
         }
-        let no_pivot = to_wire(&(None::<LocalId>, None::<u64>));
+        let no_pivot = encode(&(None::<LocalId>, None::<u64>)).to_bytes();
         assert_eq!(of(col, Command::Changes, &no_pivot), fallback);
         assert_eq!(of(col, Command::Get, &[1, 2]), fallback, "short payload");
-        assert_eq!(of(col, Command::Save, &to_wire(&p)), fallback);
+        assert_eq!(of(col, Command::Save, &encode(&p).to_bytes()), fallback);
     }
 }
