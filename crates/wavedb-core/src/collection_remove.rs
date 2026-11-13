@@ -101,7 +101,7 @@ impl<T: NonUniqueStruct> Collection<T> {
             id,
             kind: MutationKind::Removed(removed_at),
             meta: None,
-            body: Vec::new(),
+            body: crate::wire::ThinSlice::default(),
         });
         Ok(true)
     }

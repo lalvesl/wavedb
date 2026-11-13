@@ -23,7 +23,7 @@ use crate::local_id::LocalId;
 use crate::store::Store;
 use crate::traits::NonUniqueStruct;
 use crate::u48::U48;
-use crate::wire::to_wire;
+use crate::wire::encode;
 
 impl<T: NonUniqueStruct> Collection<T> {
     /// Bootstrap this collection **at the given `pivot`** (a node-minted
@@ -75,7 +75,7 @@ impl<T: NonUniqueStruct> Collection<T> {
             // No `PartialEq` bound on record types — unchanged is decided on
             // the wire bytes, the identity the store actually holds.
             Anchor::Living(_, existing)
-                if to_wire(&existing) == to_wire(value) =>
+                if encode(&existing).to_bytes() == encode(value).to_bytes() =>
             {
                 Ok(())
             }
@@ -115,7 +115,8 @@ impl<T: NonUniqueStruct> Collection<T> {
         let (anchor, current) = self.anchor_read(store, id).await?;
         match anchor {
             Anchor::Living(existing, body)
-                if existing == meta && to_wire(&body) == to_wire(value) =>
+                if existing == meta
+                    && encode(&body).to_bytes() == encode(value).to_bytes() =>
             {
                 Ok(())
             }
@@ -261,7 +262,7 @@ mod tests {
                 .unwrap();
             let versions: Vec<(crate::metadata::Metadata, Item)> = cache_col
                 .history(&cache, id)
-                .map_ok(|(a, w)| (a, w.decode().unwrap()))
+                .map_ok(|(a, w)| (a, w.value().unwrap()))
                 .try_collect()
                 .await
                 .unwrap();
@@ -296,7 +297,7 @@ mod tests {
 
             let walked: Vec<(Id, Item)> = col
                 .all(&cache)
-                .map_ok(|(a, w)| (a, w.decode().unwrap()))
+                .map_ok(|(a, w)| (a, w.value().unwrap()))
                 .try_collect()
                 .await
                 .unwrap();
@@ -314,7 +315,7 @@ mod tests {
                     0,
                     crate::index::Bound::Exact("blue".key_bytes()),
                 )
-                .map_ok(|(a, w)| (a, w.decode().unwrap()))
+                .map_ok(|(a, w)| (a, w.value().unwrap()))
                 .try_collect()
                 .await
                 .unwrap();
@@ -337,7 +338,7 @@ mod tests {
             col.adopt(&store, id, &item("red", 1)).await.unwrap();
             let versions: Vec<(crate::metadata::Metadata, Item)> = col
                 .history(&store, id)
-                .map_ok(|(a, w)| (a, w.decode().unwrap()))
+                .map_ok(|(a, w)| (a, w.value().unwrap()))
                 .try_collect()
                 .await
                 .unwrap();
@@ -347,7 +348,7 @@ mod tests {
             col.adopt(&store, id, &item("blue", 1)).await.unwrap();
             let versions: Vec<(crate::metadata::Metadata, Item)> = col
                 .history(&store, id)
-                .map_ok(|(a, w)| (a, w.decode().unwrap()))
+                .map_ok(|(a, w)| (a, w.value().unwrap()))
                 .try_collect()
                 .await
                 .unwrap();
@@ -358,7 +359,7 @@ mod tests {
                     0,
                     crate::index::Bound::Exact("red".key_bytes()),
                 )
-                .map_ok(|(a, w)| (a, w.decode().unwrap()))
+                .map_ok(|(a, w)| (a, w.value().unwrap()))
                 .try_collect()
                 .await
                 .unwrap();

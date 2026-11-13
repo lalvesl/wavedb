@@ -250,7 +250,7 @@ mod tests {
                 get_unique::<Settings, _>(&store, tenant())
                     .await
                     .unwrap()
-                    .map(|w| w.decode().unwrap()),
+                    .map(|w| w.value().unwrap()),
                 None
             );
             save_unique(&store, tenant(), &Settings { volume: 3 })
@@ -263,7 +263,7 @@ mod tests {
                 get_unique::<Settings, _>(&store, tenant())
                     .await
                     .unwrap()
-                    .map(|w| w.decode().unwrap()),
+                    .map(|w| w.value().unwrap()),
                 Some(Settings { volume: 7 })
             );
             // A different tenant sees nothing.
@@ -271,7 +271,7 @@ mod tests {
                 get_unique::<Settings, _>(&store, U48::from(TENANT + 1))
                     .await
                     .unwrap()
-                    .map(|w| w.decode().unwrap()),
+                    .map(|w| w.value().unwrap()),
                 None
             );
         });
@@ -291,7 +291,7 @@ mod tests {
 
             let walked: Vec<(crate::id::Id, Doc)> = col
                 .all(&store)
-                .map_ok(|(a, w)| (a, w.decode().unwrap()))
+                .map_ok(|(a, w)| (a, w.value().unwrap()))
                 .try_collect()
                 .await
                 .unwrap();
@@ -312,7 +312,7 @@ mod tests {
                 col.get(&store, b)
                     .await
                     .unwrap()
-                    .map(|w| w.decode().unwrap()),
+                    .map(|w| w.value().unwrap()),
                 Some(Doc { n: 22 })
             );
 
@@ -321,7 +321,7 @@ mod tests {
             assert!(!col.remove(&store, b).await.unwrap(), "already dead");
             let after: Vec<(crate::id::Id, Doc)> = col
                 .all(&store)
-                .map_ok(|(a, w)| (a, w.decode().unwrap()))
+                .map_ok(|(a, w)| (a, w.value().unwrap()))
                 .try_collect()
                 .await
                 .unwrap();
@@ -333,7 +333,7 @@ mod tests {
                 col.get(&store, b)
                     .await
                     .unwrap()
-                    .map(|w| w.decode().unwrap()),
+                    .map(|w| w.value().unwrap()),
                 Some(Doc { n: 22 }),
                 "removed record bytes must survive"
             );
@@ -359,7 +359,7 @@ mod tests {
             let reopened = Collection::<Doc>::at(pivot, tenant());
             let walked: Vec<(crate::id::Id, Doc)> = reopened
                 .all(&store)
-                .map_ok(|(a, w)| (a, w.decode().unwrap()))
+                .map_ok(|(a, w)| (a, w.value().unwrap()))
                 .try_collect()
                 .await
                 .unwrap();
@@ -380,7 +380,7 @@ mod tests {
             }
             let empty: Vec<(crate::id::Id, Doc)> = reopened
                 .all(&store)
-                .map_ok(|(a, w)| (a, w.decode().unwrap()))
+                .map_ok(|(a, w)| (a, w.value().unwrap()))
                 .try_collect()
                 .await
                 .unwrap();
@@ -405,7 +405,7 @@ mod tests {
 
             let versions: Vec<(crate::metadata::Metadata, Doc)> = col
                 .history(&store, id)
-                .map_ok(|(a, w)| (a, w.decode().unwrap()))
+                .map_ok(|(a, w)| (a, w.value().unwrap()))
                 .try_collect()
                 .await
                 .unwrap();
@@ -447,7 +447,7 @@ mod tests {
                 col.get(&store, id)
                     .await
                     .unwrap()
-                    .map(|w| w.decode().unwrap()),
+                    .map(|w| w.value().unwrap()),
                 Some(Doc { n: 3 })
             );
         });
@@ -463,7 +463,7 @@ mod tests {
             // Never saved: empty history, no error.
             let none: Vec<(crate::metadata::Metadata, Settings)> =
                 unique_history(&store, tenant())
-                    .map_ok(|(a, w)| (a, w.decode().unwrap()))
+                    .map_ok(|(a, w)| (a, w.value().unwrap()))
                     .try_collect()
                     .await
                     .unwrap();
@@ -478,12 +478,12 @@ mod tests {
                 get_unique::<Settings, _>(&store, tenant())
                     .await
                     .unwrap()
-                    .map(|w| w.decode().unwrap()),
+                    .map(|w| w.value().unwrap()),
                 Some(Settings { volume: 3 })
             );
             let versions: Vec<(crate::metadata::Metadata, Settings)> =
                 unique_history(&store, tenant())
-                    .map_ok(|(a, w)| (a, w.decode().unwrap()))
+                    .map_ok(|(a, w)| (a, w.value().unwrap()))
                     .try_collect()
                     .await
                     .unwrap();
@@ -648,12 +648,12 @@ mod tests {
                 col.get(&store, id)
                     .await
                     .unwrap()
-                    .map(|w| w.decode().unwrap()),
+                    .map(|w| w.value().unwrap()),
                 Some(Doc { n: 2 })
             );
             let versions: Vec<(crate::metadata::Metadata, Doc)> = col
                 .history(&store, id)
-                .map_ok(|(a, w)| (a, w.decode().unwrap()))
+                .map_ok(|(a, w)| (a, w.value().unwrap()))
                 .try_collect()
                 .await
                 .unwrap();
@@ -786,7 +786,7 @@ mod tests {
             assert!(!meta.is_live(), "a plain save silently revived a record");
             let walked: Vec<(crate::id::Id, Doc)> = col
                 .all(&store)
-                .map_ok(|(a, w)| (a, w.decode().unwrap()))
+                .map_ok(|(a, w)| (a, w.value().unwrap()))
                 .try_collect()
                 .await
                 .unwrap();
@@ -968,7 +968,7 @@ mod tests {
                 col.get(&store, slot)
                     .await
                     .unwrap()
-                    .map(|w| w.decode().unwrap()),
+                    .map(|w| w.value().unwrap()),
                 Some(Doc { n: 1 }),
                 "the superseded version resolves at the derived slot"
             );

@@ -31,7 +31,7 @@ use crate::notify::{Mutation, MutationKind};
 use crate::record::{SavePlan, keyed_id, plan_chained_save_over};
 use crate::store::Store;
 use crate::traits::NonUniqueStruct;
-use crate::wire::to_wire;
+use crate::wire::encode;
 
 impl<T: NonUniqueStruct> Collection<T> {
     /// The content-derived anchor of `value` under this collection's
@@ -120,7 +120,7 @@ impl<T: NonUniqueStruct> Collection<T> {
             id,
             kind: MutationKind::Saved,
             meta: Some(live_meta),
-            body: to_wire(value),
+            body: encode(value).to_bytes(),
         });
         Ok(())
     }
@@ -142,7 +142,7 @@ mod tests {
     use crate::permission::PermissionRef;
     use crate::traits::{NonUniqueStruct, Shape, WaveDbStruct};
     use crate::u48::U48;
-    use crate::wire::{WaveWire, from_wire, to_wire};
+    use crate::wire::{WaveWire, decode, encode};
 
     // Hand-rolled fixture of what `#[wavedb(NonUnique)]` with
     // `#[wavedb::key(realm, login)]` + `#[wavedb::pivot(tag)]` generates
@@ -168,8 +168,8 @@ mod tests {
             }
         }
         fn natural_key(&self) -> Option<u64> {
-            let mut bytes = to_wire(&self.realm);
-            bytes.extend_from_slice(&to_wire(&self.login));
+            let mut bytes = encode(&self.realm).to_bytes().to_vec();
+            bytes.extend_from_slice(&encode(&self.login).to_bytes());
             Some(crate::natural_key_hash(&bytes))
         }
     }
@@ -199,7 +199,7 @@ mod tests {
         tag: &str,
     ) -> Vec<(Id, Cred)> {
         col.search_by(store, 0, Bound::Exact(tag.key_bytes()))
-            .map_ok(|(a, w)| (a, w.decode().unwrap()))
+            .map_ok(|(a, w)| (a, w.value().unwrap()))
             .try_collect()
             .await
             .unwrap()
@@ -222,14 +222,14 @@ mod tests {
             // archived and chained, never overwritten.
             let walked: Vec<(Id, Cred)> = col
                 .all(&store)
-                .map_ok(|(a, w)| (a, w.decode().unwrap()))
+                .map_ok(|(a, w)| (a, w.value().unwrap()))
                 .try_collect()
                 .await
                 .unwrap();
             assert_eq!(walked, vec![(a, cred("ada", "new"))]);
             let versions: Vec<(Metadata, Cred)> = col
                 .history(&store, a)
-                .map_ok(|(a, w)| (a, w.decode().unwrap()))
+                .map_ok(|(a, w)| (a, w.value().unwrap()))
                 .try_collect()
                 .await
                 .unwrap();
@@ -265,7 +265,7 @@ mod tests {
             assert!(matches!(err, Error::KeyMismatch(id) if id == a));
             let versions: Vec<(Metadata, Cred)> = col
                 .history(&store, a)
-                .map_ok(|(a, w)| (a, w.decode().unwrap()))
+                .map_ok(|(a, w)| (a, w.value().unwrap()))
                 .try_collect()
                 .await
                 .unwrap();
@@ -315,7 +315,7 @@ mod tests {
                 .unwrap();
             let walked: Vec<(Id, Cred)> = cache_col
                 .all(&cache)
-                .map_ok(|(a, w)| (a, w.decode().unwrap()))
+                .map_ok(|(a, w)| (a, w.value().unwrap()))
                 .try_collect()
                 .await
                 .unwrap();
@@ -359,7 +359,7 @@ mod tests {
             assert!(col.remove(&store, id).await.unwrap());
             let walked: Vec<(Id, Cred)> = col
                 .all(&store)
-                .map_ok(|(a, w)| (a, w.decode().unwrap()))
+                .map_ok(|(a, w)| (a, w.value().unwrap()))
                 .try_collect()
                 .await
                 .unwrap();
@@ -374,7 +374,7 @@ mod tests {
             assert_eq!(back, id, "same key, same anchor, through death");
             let walked: Vec<(Id, Cred)> = col
                 .all(&store)
-                .map_ok(|(a, w)| (a, w.decode().unwrap()))
+                .map_ok(|(a, w)| (a, w.value().unwrap()))
                 .try_collect()
                 .await
                 .unwrap();
@@ -385,7 +385,7 @@ mod tests {
             assert!(live_meta.is_live(), "the revived anchor still reads dead");
             let tags: Vec<String> = col
                 .history(&store, id)
-                .map_ok(|(a, w)| (a, w.decode().unwrap()))
+                .map_ok(|(a, w)| (a, w.value().unwrap()))
                 .try_collect::<Vec<(Metadata, Cred)>>()
                 .await
                 .unwrap()
@@ -413,7 +413,7 @@ mod tests {
                 panic!("changes answers values");
             };
             let changes: Vec<crate::expose::Change> =
-                items.iter().map(|b| from_wire(b).unwrap()).collect();
+                items.iter().map(|b| decode(b).value().unwrap()).collect();
             assert!(matches!(changes[0], crate::expose::Change::Cursor(_)));
             assert!(matches!(
                 changes[1],

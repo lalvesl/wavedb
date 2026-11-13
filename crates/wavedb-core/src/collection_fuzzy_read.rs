@@ -124,7 +124,7 @@ impl<T: NonUniqueStruct> Collection<T> {
             // Scored on the decoded fields, answered as the record's bytes —
             // what every read returns (RFC 0076).
             let (_, wire) = wire_record::<T>(T::STRUCT_HASH, bytes)?;
-            let value = wire.decode()?;
+            let value = wire.value()?;
             if let Some(scored) = Self::score(&value, index, &text, mode) {
                 hits.push(Scored {
                     item: (id, wire),
