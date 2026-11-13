@@ -1,7 +1,7 @@
 //! The fault each corruption of a list raises (RFC 0086 §2): a view and a
 //! decode refuse the same bytes with the same error.
 
-use wavedb_wire::{Error, ListRef, WaveWire, from_wire, to_wire, view_wire};
+use wavedb_wire::{Error, ListRef, WaveWire, decode, encode};
 
 #[derive(WaveWire, PartialEq, Eq, Debug, Clone)]
 struct Row {
@@ -26,12 +26,12 @@ fn concat(parts: &[&[u8]]) -> Vec<u8> {
 
 /// `["a", "bc"]` as a `Vec<Text>`: count, stacks (lengths), ends, heaps.
 fn strings() -> Vec<u8> {
-    let bytes = to_wire(&vec![Text("a".into()), Text("bc".into())]);
+    let bytes = encode(&vec![Text("a".into()), Text("bc".into())]).to_bytes();
     assert_eq!(
         bytes,
         concat(&[&le32(2), &le32(1), &le32(2), &le32(1), &le32(3), b"abc"])
     );
-    bytes
+    bytes.to_vec()
 }
 
 /// The region of `strings()` with its ends replaced.
@@ -48,7 +48,7 @@ fn an_end_past_the_region_is_eof() {
         Err(Error::UnexpectedEof)
     );
     assert_eq!(
-        wavedb_wire::from_wire::<Vec<Text>>(&concat(&[&le32(2), &region])),
+        wavedb_wire::decode(&concat(&[&le32(2), &region])).value::<Vec<Text>>(),
         Err(Error::UnexpectedEof)
     );
 }
@@ -83,7 +83,7 @@ fn an_element_that_does_not_use_up_its_heap_is_eof() {
         Err(Error::UnexpectedEof)
     );
     assert_eq!(
-        from_wire::<Vec<Text>>(&concat(&[&le32(2), &region])),
+        decode(&concat(&[&le32(2), &region])).value::<Vec<Text>>(),
         Err(Error::UnexpectedEof)
     );
 }
@@ -95,7 +95,7 @@ fn an_element_that_needs_more_than_its_heap_is_eof() {
     let mut region = strings_with_ends(2, 3, b"abc");
     region[..4].copy_from_slice(&le32(2));
     assert_eq!(
-        from_wire::<Vec<Text>>(&concat(&[&le32(2), &region])),
+        decode(&concat(&[&le32(2), &region])).value::<Vec<Text>>(),
         Err(Error::UnexpectedEof)
     );
 }
@@ -104,27 +104,29 @@ fn an_element_that_needs_more_than_its_heap_is_eof() {
 fn a_region_that_holds_no_room_for_its_count_is_eof() {
     // Count 1000, a few bytes.
     assert_eq!(
-        from_wire::<Vec<Text>>(&le32(1000)),
+        decode(&le32(1000)).value::<Vec<Text>>(),
         Err(Error::UnexpectedEof)
     );
     assert_eq!(
-        view_wire::<Vec<u64>>(&concat(&[&le32(1000), &[0; 16]])).map(|_| ()),
+        decode(&concat(&[&le32(1000), &[0; 16]]))
+            .view::<Vec<u64>>()
+            .map(|_| ()),
         Err(Error::UnexpectedEof)
     );
     assert_eq!(
-        from_wire::<Vec<Row>>(&concat(&[&le32(u32::MAX), &[0; 40]])),
+        decode(&concat(&[&le32(u32::MAX), &[0; 40]])).value::<Vec<Row>>(),
         Err(Error::UnexpectedEof)
     );
     // Whole stacks but no ends.
     assert_eq!(
-        from_wire::<Vec<Text>>(&concat(&[&le32(2), &[0; 8]])),
+        decode(&concat(&[&le32(2), &[0; 8]])).value::<Vec<Text>>(),
         Err(Error::UnexpectedEof)
     );
     // A cut-off buffer.
     let bytes = strings();
     for cut in 4..bytes.len() {
         assert_eq!(
-            from_wire::<Vec<Text>>(&bytes[..cut]),
+            decode(&bytes[..cut]).value::<Vec<Text>>(),
             Err(Error::UnexpectedEof),
             "cut at {cut}"
         );
@@ -136,15 +138,20 @@ fn a_bad_element_deep_in_a_list_keeps_its_own_fault() {
     let mut bytes = strings();
     let last = bytes.len() - 1;
     bytes[last] = 0xFF;
-    assert_eq!(from_wire::<Vec<Text>>(&bytes), Err(Error::Utf8));
-    assert_eq!(view_wire::<Vec<Text>>(&bytes).map(|_| ()), Err(Error::Utf8));
+    assert_eq!(decode(&bytes).value::<Vec<Text>>(), Err(Error::Utf8));
+    assert_eq!(
+        decode(&bytes).view::<Vec<Text>>().map(|_| ()),
+        Err(Error::Utf8)
+    );
     // A bad bool in a list of fixed elements.
     assert_eq!(
-        from_wire::<Vec<bool>>(&concat(&[&le32(2), &[1, 5]])),
+        decode(&concat(&[&le32(2), &[1, 5]])).value::<Vec<bool>>(),
         Err(Error::InvalidBool(5))
     );
     assert_eq!(
-        view_wire::<Vec<bool>>(&concat(&[&le32(2), &[1, 5]])).map(|_| ()),
+        decode(&concat(&[&le32(2), &[1, 5]]))
+            .view::<Vec<bool>>()
+            .map(|_| ()),
         Err(Error::InvalidBool(5))
     );
 }
@@ -153,7 +160,7 @@ fn a_bad_element_deep_in_a_list_keeps_its_own_fault() {
 fn a_parent_takes_only_the_region_its_count_derives() {
     // A parent takes exactly the region its slot derives; what follows is its own.
     let bytes = concat(&[&le32(2), &[1, 2], &[9, 9]]);
-    assert_eq!(from_wire::<Vec<u8>>(&bytes), Ok(vec![1, 2]));
+    assert_eq!(decode(&bytes).value::<Vec<u8>>(), Ok(vec![1, 2]));
     // But a list handed a region of another size refuses it.
     assert_eq!(
         ListRef::<u16>::view(2, &[1, 2, 3, 4, 5]).map(|_| ()),
@@ -169,17 +176,17 @@ struct Marker;
 #[test]
 fn a_list_of_units_past_its_bound_is_eof() {
     let past = le32(65_537);
-    assert_eq!(from_wire::<Vec<()>>(&past), Err(Error::UnexpectedEof));
+    assert_eq!(decode(&past).value::<Vec<()>>(), Err(Error::UnexpectedEof));
     assert_eq!(
-        view_wire::<Vec<()>>(&past).map(|_| ()),
+        decode(&past).view::<Vec<()>>().map(|_| ()),
         Err(Error::UnexpectedEof)
     );
     assert_eq!(
-        from_wire::<Vec<Marker>>(&le32(u32::MAX)),
+        decode(&le32(u32::MAX)).value::<Vec<Marker>>(),
         Err(Error::UnexpectedEof)
     );
     assert_eq!(
-        view_wire::<Vec<Marker>>(&le32(u32::MAX)).map(|_| ()),
+        decode(&le32(u32::MAX)).view::<Vec<Marker>>().map(|_| ()),
         Err(Error::UnexpectedEof)
     );
     assert_eq!(
@@ -191,14 +198,17 @@ fn a_list_of_units_past_its_bound_is_eof() {
 #[test]
 fn a_list_of_units_at_its_bound_reads() {
     let at = le32(65_536);
-    assert_eq!(from_wire::<Vec<()>>(&at).map(|v| v.len()), Ok(65_536));
-    assert_eq!(view_wire::<Vec<()>>(&at).map(|v| v.len()), Ok(65_536));
-    assert_eq!(from_wire::<Vec<Marker>>(&le32(0)), Ok(vec![]));
+    assert_eq!(decode(&at).value::<Vec<()>>().map(|v| v.len()), Ok(65_536));
+    assert_eq!(decode(&at).view::<Vec<()>>().map(|v| v.len()), Ok(65_536));
+    assert_eq!(decode(&le32(0)).value::<Vec<Marker>>(), Ok(vec![]));
 }
 
 /// The bound is for units alone: a list of numbers is bounded by its bytes.
 #[test]
 fn a_long_list_of_numbers_is_not_bounded_by_the_unit_cap() {
     let numbers = vec![1u8; 70_000];
-    assert_eq!(from_wire::<Vec<u8>>(&to_wire(&numbers)), Ok(numbers));
+    assert_eq!(
+        decode(&encode(&numbers).to_bytes()).value::<Vec<u8>>(),
+        Ok(numbers)
+    );
 }

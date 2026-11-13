@@ -7,7 +7,9 @@
 //! check its decode makes — to learn where its bytes end, then keeps a copy
 //! of exactly those.
 
-use crate::{Cursor, ListRef, Result, WaveWire, Wire};
+use tools::ThinSlice;
+
+use crate::{Cursor, ListRef, Out, Result, WaveWire, Wire};
 
 impl<T: WaveWire> WaveWire for Wire<T> {
     const STACK_SIZE: usize = T::STACK_SIZE;
@@ -24,14 +26,14 @@ impl<T: WaveWire> WaveWire for Wire<T> {
     /// The body's first `STACK_SIZE` bytes — zero-padded should the body be
     /// short of them, which only bytes no view would accept can be, so the
     /// stack is always the size the format promises.
-    fn encode_stack(&self, stack: &mut Vec<u8>) {
+    fn encode_stack(&self, stack: &mut Out) {
         let body = self.body();
         let own = body.len().min(T::STACK_SIZE);
         stack.extend_from_slice(&body[..own]);
         stack.resize(stack.len() + (T::STACK_SIZE - own), 0);
     }
 
-    fn encode_heap(&self, heap: &mut Vec<u8>) {
+    fn encode_heap(&self, heap: &mut Out) {
         heap.extend_from_slice(self.body().get(T::STACK_SIZE..).unwrap_or(&[]));
     }
 
@@ -49,7 +51,7 @@ impl<T: WaveWire> WaveWire for Wire<T> {
     }
 
     fn from_ref(r: T::Ref<'_>) -> Self {
-        Self::encode(&T::from_ref(r))
+        Self::new(crate::out::plain(&T::from_ref(r)), 0)
     }
 
     fn view_slice(count: usize, region: &[u8]) -> Result<ListRef<'_, Self>> {
@@ -67,10 +69,10 @@ fn own<T: WaveWire>(
     mut stack: Cursor<'_>,
     mut heap: Cursor<'_>,
     heap_end: usize,
-) -> Result<Box<[u8]>> {
+) -> Result<ThinSlice<u8>> {
     let heap_len = heap_end - heap.pos();
-    let mut bytes = Vec::with_capacity(T::STACK_SIZE + heap_len);
+    let mut bytes = Out::with_len(T::STACK_SIZE + heap_len);
     bytes.extend_from_slice(stack.take(T::STACK_SIZE)?);
     bytes.extend_from_slice(heap.take(heap_len)?);
-    Ok(bytes.into_boxed_slice())
+    Ok(bytes.finish())
 }
