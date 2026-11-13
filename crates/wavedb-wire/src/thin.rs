@@ -5,7 +5,7 @@
 
 use tools::ThinSlice;
 
-use crate::{Cursor, ListRef, Result, WaveWire};
+use crate::{Cursor, ListRef, Out, Result, WaveWire};
 
 impl<T: WaveWire> WaveWire for ThinSlice<T> {
     const STACK_SIZE: usize = size_of::<u32>(); // element count
@@ -17,10 +17,10 @@ impl<T: WaveWire> WaveWire for ThinSlice<T> {
     fn heap_size(&self) -> usize {
         T::slice_heap_size(self)
     }
-    fn encode_stack(&self, stack: &mut Vec<u8>) {
+    fn encode_stack(&self, stack: &mut Out) {
         stack.extend_from_slice(&(self.len() as u32).to_le_bytes());
     }
-    fn encode_heap(&self, heap: &mut Vec<u8>) {
+    fn encode_heap(&self, heap: &mut Out) {
         T::encode_slice(self, heap);
     }
     fn decode(stack: &mut Cursor<'_>, heap: &mut Cursor<'_>) -> Result<Self> {

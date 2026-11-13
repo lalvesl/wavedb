@@ -1,21 +1,30 @@
-//! Borrowed views over wire bytes (RFC 0076): [`view_wire`], and [`Wire`], the
-//! owned buffer every view borrows from. A `Vec`'s view is [`ListRef`](crate::ListRef).
+//! Borrowed views over wire bytes (RFC 0076): [`Wire`], the owned buffer
+//! every view borrows from. A `Vec`'s view is [`ListRef`](crate::ListRef).
 //!
 //! A view is built in one walk, the walk [`decode`](WaveWire::decode) makes,
 //! and keeps references where the decode would copy. Every check happens in
-//! that walk, so reading a view afterwards cannot fail.
+//! that walk, so reading a view afterwards cannot fail (RFC 0092 section
+//! 5: `view` and `value` return a `Result`, whoever hands the bytes over).
 
 use core::fmt;
 use core::marker::PhantomData;
 
-use crate::{Cursor, Error, Result, WaveWire, from_wire};
+use tools::ThinSlice;
 
-/// View a `[stack][heap]` buffer as `T`'s borrowed twin, the counterpart of
-/// [`from_wire`]: the same walk and the same checks, nothing copied.
-///
-/// # Errors
-/// Every error [`from_wire`] raises on the same bytes.
-pub fn view_wire<T: WaveWire>(bytes: &[u8]) -> Result<T::Ref<'_>> {
+use crate::{Cursor, Error, Result, WaveWire};
+
+/// `bytes` read as a `T`: the owned value, copying what a view borrows.
+pub fn value_of<T: WaveWire>(bytes: &[u8]) -> Result<T> {
+    if bytes.len() < T::STACK_SIZE {
+        return Err(Error::UnexpectedEof);
+    }
+    let (stack, heap) = bytes.split_at(T::STACK_SIZE);
+    T::decode(&mut Cursor::new(stack), &mut Cursor::new(heap))
+}
+
+/// `bytes` viewed as `T`'s borrowed twin: the same walk and the same
+/// checks as [`value_of`], nothing copied.
+pub fn view_of<T: WaveWire>(bytes: &[u8]) -> Result<T::Ref<'_>> {
     if bytes.len() < T::STACK_SIZE {
         return Err(Error::UnexpectedEof);
     }
@@ -23,19 +32,23 @@ pub fn view_wire<T: WaveWire>(bytes: &[u8]) -> Result<T::Ref<'_>> {
     T::view(&mut Cursor::new(stack), &mut Cursor::new(heap))
 }
 
-/// An owned buffer holding a `T`'s encoding, which its views borrow from.
+/// An owned buffer holding a `T`'s plain `[stack][heap]` encoding, which
+/// its views borrow from.
 ///
 /// - **One allocation, one drop**, whatever `T` holds: a `String` field is
-///   a range of the buffer, not an allocation of its own.
+///   a range of the buffer, not an allocation of its own. The buffer is a
+///   [`ThinSlice<u8>`]: one word, sized exactly, never grown.
 /// - **`Send` and `Sync` whatever `T` is**: it holds bytes, and claims no `T`.
 /// - **[`view`](Self::view) checks the bytes on every call** — a view is
 ///   only handed out over bytes just checked — so view once and keep the
 ///   view.
 ///
 /// `start` is where `T`'s encoding begins, past any envelope the buffer
-/// carries before it (a stored record's head, say).
+/// carries before it (a stored record's head, say). Out of a value it is
+/// made by `encode(&v).wire()`, which exists on a plain chain alone: the
+/// buffer holds the plain encoding, no stage's frame.
 pub struct Wire<T> {
-    bytes: Box<[u8]>,
+    bytes: ThinSlice<u8>,
     start: usize,
     _type: PhantomData<fn() -> T>,
 }
@@ -43,7 +56,7 @@ pub struct Wire<T> {
 impl<T: WaveWire> Wire<T> {
     /// Hold `bytes`, `T`'s encoding starting at `start`.
     #[must_use]
-    pub const fn new(bytes: Box<[u8]>, start: usize) -> Self {
+    pub const fn new(bytes: ThinSlice<u8>, start: usize) -> Self {
         Self {
             bytes,
             start,
@@ -51,27 +64,21 @@ impl<T: WaveWire> Wire<T> {
         }
     }
 
-    /// Encode `value` into a buffer of its own.
-    #[must_use]
-    pub fn encode(value: &T) -> Self {
-        Self::new(crate::to_wire(value).into_boxed_slice(), 0)
-    }
-
     /// The borrowed twin, checked.
     ///
     /// # Errors
-    /// Every error [`from_wire`] raises on the same bytes; `start` past the
+    /// Every error a decode of the same bytes raises; `start` past the
     /// buffer's end is [`Error::UnexpectedEof`].
     pub fn view(&self) -> Result<T::Ref<'_>> {
-        view_wire::<T>(self.body())
+        view_of::<T>(self.body())
     }
 
     /// The owned value, decoded: every copy a view saves.
     ///
     /// # Errors
     /// As [`view`](Self::view).
-    pub fn decode(&self) -> Result<T> {
-        from_wire(self.body())
+    pub fn value(&self) -> Result<T> {
+        value_of(self.body())
     }
 
     /// The whole buffer, envelope included.
@@ -82,7 +89,7 @@ impl<T: WaveWire> Wire<T> {
 
     /// The buffer back, and where `T` starts in it.
     #[must_use]
-    pub fn into_parts(self) -> (Box<[u8]>, usize) {
+    pub fn into_parts(self) -> (ThinSlice<u8>, usize) {
         (self.bytes, self.start)
     }
 
@@ -93,14 +100,14 @@ impl<T: WaveWire> Wire<T> {
         self.bytes.get(self.start..).unwrap_or_default()
     }
 
-    /// `T`'s encoding as a `Vec`, to hand on: the buffer itself when there
-    /// is no envelope, a copy of the body otherwise.
+    /// `T`'s encoding in a block of its own, to hand on: the buffer itself
+    /// when there is no envelope, a copy of the body otherwise.
     #[must_use]
-    pub fn into_body(self) -> Vec<u8> {
+    pub fn into_body(self) -> ThinSlice<u8> {
         if self.start == 0 {
-            return self.bytes.into_vec();
+            return self.bytes;
         }
-        self.body().to_vec()
+        ThinSlice::from_slice(self.body())
     }
 }
 
