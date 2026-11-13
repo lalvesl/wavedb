@@ -11,7 +11,7 @@ use crate::local_id::LocalId;
 use crate::record;
 use crate::store::Store;
 use crate::traits::WaveDbStruct;
-use crate::wire::to_wire;
+use crate::wire::encode;
 
 /// The record at `id` as its body wire bytes, when it belongs to the
 /// collection `pivot` — the NonUnique `Get` step.
@@ -39,7 +39,7 @@ where
     if meta.pivot_id != Some(pivot) {
         return Ok(Reply::Value(None));
     }
-    Ok(Reply::Value(Some(to_wire(&value))))
+    Ok(Reply::Value(Some(encode(&value).to_bytes())))
 }
 
 /// Refuse unless the record at `id` belongs to the collection `pivot` — the

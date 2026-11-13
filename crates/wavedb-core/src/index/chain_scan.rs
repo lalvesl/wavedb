@@ -13,7 +13,7 @@ use futures::Stream;
 
 use crate::error::Result;
 use crate::store::{Span, Store};
-use crate::wire::{WaveWire, from_wire};
+use crate::wire::{WaveWire, decode};
 
 use super::chain::Chain;
 use super::sec_key::SecKey;
@@ -140,7 +140,7 @@ impl<P: WaveWire + Clone> Chain<P> {
         );
         let mut entries = Vec::with_capacity(found.len());
         for (key, bytes) in found {
-            entries.push((self.sec_key(&key)?, from_wire(&bytes)?));
+            entries.push((self.sec_key(&key)?, decode(&bytes).value()?));
         }
         Ok((entries, next))
     }

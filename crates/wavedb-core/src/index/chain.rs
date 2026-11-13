@@ -31,11 +31,20 @@ use crate::error::{Error, Result};
 use crate::id::Id;
 use crate::local_id::LocalId;
 use crate::store::{Span, Store, Write, successor};
-use crate::wire::{WaveWire, from_wire, to_wire};
+use crate::wire::{WaveWire, decode, encode};
 
 use super::IndexKey;
 use super::lane::Lane;
 use super::sec_key::SecKey;
+
+/// `payload`'s bytes as the store takes them, a `Vec`: an id-only chain
+/// (`()`) writes none, and allocates nothing for it.
+fn entry_bytes<P: WaveWire>(payload: &P) -> Vec<u8> {
+    if P::STACK_SIZE == 0 && !P::HEAP {
+        return Vec::new();
+    }
+    encode(payload).to_bytes().to_vec()
+}
 
 /// Bytes before an entry's own key: the owner's `Id`, then the declaration.
 pub const PREFIX: usize = 17;
@@ -137,7 +146,7 @@ impl<P: WaveWire> Chain<P> {
     /// there.
     #[must_use]
     pub fn insert(&self, key: &SecKey, payload: &P) -> Write {
-        Write::Set(self.lane, self.entry_key(key), to_wire(payload))
+        Write::Set(self.lane, self.entry_key(key), entry_bytes(payload))
     }
 
     /// The write taking `key` out — whether or not it was there.
@@ -153,7 +162,7 @@ impl<P: WaveWire> Chain<P> {
     /// ([`Error::PresenceMismatch`]), so say it only when it is known.
     #[must_use]
     pub fn insert_new(&self, key: &SecKey, payload: &P) -> Write {
-        Write::SetNew(self.lane, self.entry_key(key), to_wire(payload))
+        Write::SetNew(self.lane, self.entry_key(key), entry_bytes(payload))
     }
 
     /// The write taking `key` out, **asserting the chain holds it** (RFC 0087
@@ -217,7 +226,7 @@ impl<P: WaveWire> Chain<P> {
     ) -> Result<Option<P>> {
         self.entry(store, key)
             .await?
-            .map(|bytes| from_wire(&bytes).map_err(Into::into))
+            .map(|bytes| decode(&bytes).value().map_err(Into::into))
             .transpose()
     }
 
@@ -277,7 +286,7 @@ impl<P: WaveWire> Chain<P> {
         for (key, bytes) in
             store.scan(self.lane, &self.span(usize::MAX)).await?
         {
-            out.push((self.sec_key(&key)?, from_wire(&bytes)?));
+            out.push((self.sec_key(&key)?, decode(&bytes).value()?));
         }
         Ok(out)
     }

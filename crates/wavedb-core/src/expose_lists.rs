@@ -75,7 +75,7 @@ where
         .await?;
     Ok(Reply::Values(
         page.into_iter()
-            .map(|(id, meta, body)| framed(&(id, meta), body))
+            .map(|(id, meta, body)| framed((id, meta), body))
             .collect(),
     ))
 }

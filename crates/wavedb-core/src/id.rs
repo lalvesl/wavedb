@@ -112,7 +112,7 @@ impl fmt::Debug for Id {
 mod tests {
     use super::Id;
     use crate::u48::U48;
-    use crate::wire::{from_wire, to_wire};
+    use crate::wire::{decode, encode};
 
     #[test]
     fn field_roundtrip() {
@@ -145,8 +145,8 @@ mod tests {
     #[test]
     fn wire_roundtrip() {
         let id = Id::new(42, U48::from(9u32), false, 3);
-        let bytes = to_wire(&id);
+        let bytes = encode(&id).to_bytes();
         assert_eq!(bytes.len(), 16);
-        assert_eq!(from_wire::<Id>(&bytes), Ok(id));
+        assert_eq!(decode(&bytes).value::<Id>(), Ok(id));
     }
 }

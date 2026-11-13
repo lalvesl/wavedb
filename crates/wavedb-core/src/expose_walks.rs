@@ -11,7 +11,7 @@ use crate::record;
 use crate::store::Store;
 use crate::traits::{NonUniqueStruct, WaveDbStruct};
 use crate::u48::U48;
-use crate::wire::Wire;
+use crate::wire::{ThinSlice, Wire};
 
 /// Walk a NonUnique collection newest-first and buffer each record
 /// as the wire pair `(Id, T)` — the shared tail of the generated `All` step.
@@ -48,7 +48,7 @@ where
     // default).
     col.check_pivot(store).await?;
     let mut keys = Box::pin(col.recency_chain().scan_back(store));
-    let mut items: Vec<Vec<u8>> = Vec::new();
+    let mut items: Vec<ThinSlice<u8>> = Vec::new();
     while let Some((key, ())) = keys.try_next().await? {
         let rec = key.rec.to_id(col.tenant());
         let bytes = store
@@ -57,7 +57,7 @@ where
             .ok_or(crate::Error::RecordMissing(rec))?;
         let (meta, body) =
             crate::record::wire_record::<T>(T::STRUCT_HASH, bytes)?;
-        items.push(framed(&(rec, meta), body));
+        items.push(framed((rec, meta), body));
     }
     Ok(Reply::Values(items))
 }
@@ -87,7 +87,7 @@ where
             .await?;
     let entries = versions
         .into_iter()
-        .map(|(meta, body)| framed(&meta, body))
+        .map(|(meta, body)| framed(meta, body))
         .collect();
     Ok(Reply::Values(entries))
 }

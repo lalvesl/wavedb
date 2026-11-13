@@ -22,7 +22,7 @@ use crate::route::Route;
 use crate::store::Store;
 use crate::traits::WaveDbStruct;
 use crate::u48::U48;
-use crate::wire::{WaveWire, from_wire};
+use crate::wire::{ThinSlice, WaveWire, decode};
 
 // The 15-bit salt guard is part of this module's surface — the `expose_*`
 // macros emit `::wavedb_core::expose::SaltGuard` — but lives in its own file
@@ -98,7 +98,7 @@ pub enum Command {
 #[derive(Debug, Clone, PartialEq, Eq, WaveWire)]
 pub enum Reply {
     /// A `Get`'s result: the record's body wire bytes (`None` = absent).
-    Value(Option<Vec<u8>>),
+    Value(Option<ThinSlice<u8>>),
     /// An `Insert`'s minted record identity.
     Inserted(Id),
     /// A `Remove`'s outcome (`false` = was not in the living set).
@@ -107,9 +107,9 @@ pub enum Reply {
     Done,
     /// An `All` walk's results: each record's body wire bytes, most
     /// recently written first.
-    Values(Vec<Vec<u8>>),
+    Values(Vec<ThinSlice<u8>>),
     /// A `#[server]` function's wire-encoded return value.
-    Returned(Vec<u8>),
+    Returned(ThinSlice<u8>),
     /// A `ListLen`'s answer: how many living records the list holds.
     Count(u64),
 }
@@ -251,7 +251,7 @@ pub trait Exposure {
 /// # Errors
 /// [`Error::Wire`] when the bytes are not a valid `T`.
 pub fn decode_check<T: WaveDbStruct>(bytes: &[u8]) -> Result<()> {
-    from_wire::<T>(bytes)?;
+    decode(bytes).value::<T>()?;
     Ok(())
 }
 
@@ -270,7 +270,7 @@ where
         // the client checks it when it views it (RFC 0076).
         Some(bytes) => {
             let (_, body) = record::split_record(T::STRUCT_HASH, &bytes)?;
-            Ok(Reply::Value(Some(body.to_vec())))
+            Ok(Reply::Value(Some(ThinSlice::from_slice(body))))
         }
         None => Ok(Reply::Value(None)),
     }
@@ -279,7 +279,7 @@ where
 #[cfg(test)]
 mod tests {
     use super::{Command, decode_check};
-    use crate::wire::{from_wire, to_wire};
+    use crate::wire::{ThinSlice, decode, encode};
 
     #[test]
     fn command_roundtrips_on_the_wire() {
@@ -290,7 +290,10 @@ mod tests {
             Command::Update,
             Command::Remove,
         ] {
-            assert_eq!(from_wire::<Command>(&to_wire(&c)).unwrap(), c);
+            assert_eq!(
+                decode(&encode(&c).to_bytes()).value::<Command>().unwrap(),
+                c
+            );
         }
     }
 
@@ -302,12 +305,15 @@ mod tests {
 
         for r in [
             Reply::Value(None),
-            Reply::Value(Some(vec![1, 2, 3])),
+            Reply::Value(Some(ThinSlice::from_slice(&[1, 2, 3]))),
             Reply::Inserted(Id::new(7, U48::from(9u32), false, 3)),
             Reply::Removed(true),
             Reply::Done,
         ] {
-            assert_eq!(from_wire::<Reply>(&to_wire(&r)).unwrap(), r);
+            assert_eq!(
+                decode(&encode(&r).to_bytes()).value::<Reply>().unwrap(),
+                r
+            );
         }
     }
 
@@ -327,7 +333,9 @@ mod tests {
             type PivotId = ();
         }
 
-        assert!(decode_check::<Probe>(&to_wire(&Probe { n: 4 })).is_ok());
+        assert!(
+            decode_check::<Probe>(&encode(&Probe { n: 4 }).to_bytes()).is_ok()
+        );
         assert!(decode_check::<Probe>(&[1, 2]).is_err());
     }
 }
