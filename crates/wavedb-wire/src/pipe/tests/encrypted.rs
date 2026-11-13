@@ -1,7 +1,6 @@
 use super::{Page, page};
 use crate::{
     EncryptionKey, Error, NONCE_LEN, Nonce, OVERHEAD, TAG_LEN, decode, encode,
-    to_wire,
 };
 
 fn key() -> EncryptionKey {
@@ -15,7 +14,7 @@ fn nonce() -> Nonce {
 #[test]
 fn an_encrypted_frame_is_nonce_ciphertext_tag() {
     let p = page();
-    let plain = to_wire(&p);
+    let plain = encode(&p).to_bytes();
     let bytes = encode(&p).encrypt(&key(), nonce()).to_bytes().unwrap();
     assert_eq!(bytes.len(), plain.len() + OVERHEAD);
     assert_eq!(&bytes[..NONCE_LEN], nonce().as_bytes());
@@ -77,9 +76,7 @@ fn a_frame_of_nothing_but_nonce_and_tag_is_authenticated_first() {
 #[cfg(feature = "validation")]
 mod checked {
     use super::{Page, key, nonce, page};
-    use crate::{
-        CRC_PREFIX_LEN, Error, NONCE_LEN, OVERHEAD, decode, encode, to_wire,
-    };
+    use crate::{CRC_PREFIX_LEN, Error, NONCE_LEN, OVERHEAD, decode, encode};
 
     #[test]
     fn the_crc_is_outside_the_frame_and_any_order_is_the_same_bytes() {
@@ -90,7 +87,10 @@ mod checked {
         let b = encode(&p).checked().encrypt(&k, nonce()).to_bytes();
         let (a, b) = (a.unwrap(), b.unwrap());
         assert_eq!(a, b);
-        assert_eq!(a.len(), to_wire(&p).len() + OVERHEAD + CRC_PREFIX_LEN);
+        assert_eq!(
+            a.len(),
+            encode(&p).to_bytes().len() + OVERHEAD + CRC_PREFIX_LEN
+        );
         assert_eq!(&a[CRC_PREFIX_LEN..], frame.as_slice());
         assert_eq!(
             &a[CRC_PREFIX_LEN..CRC_PREFIX_LEN + NONCE_LEN],
@@ -132,7 +132,7 @@ mod checked {
         assert_eq!(decode(&bytes).checked().verify(), Ok(()));
         assert_eq!(
             bytes.len(),
-            to_wire(&page()).len() + OVERHEAD + CRC_PREFIX_LEN
+            encode(&page()).to_bytes().len() + OVERHEAD + CRC_PREFIX_LEN
         );
         bytes[CRC_PREFIX_LEN + 5] ^= 1;
         assert!(matches!(
@@ -153,9 +153,7 @@ mod checked {
 #[cfg(feature = "compress")]
 mod compressed {
     use super::{Page, key, nonce, page};
-    use crate::{
-        EncryptionKey, Error, NONCE_LEN, OVERHEAD, decode, encode, to_wire,
-    };
+    use crate::{EncryptionKey, Error, NONCE_LEN, OVERHEAD, decode, encode};
 
     #[test]
     fn the_frame_is_encrypted_around_the_zstd_frame() {
@@ -167,12 +165,12 @@ mod compressed {
         let bytes = bytes.unwrap();
         assert_eq!(bytes, swapped.unwrap());
         assert_eq!(bytes.len(), zstd.len() + OVERHEAD);
-        assert!(bytes.len() < to_wire(&p).len());
+        assert!(bytes.len() < encode(&p).to_bytes().len());
         assert_eq!(&bytes[..NONCE_LEN], nonce().as_bytes());
         let read = decode(&bytes).decrypt(&k).decompress();
         assert_eq!(read.value::<Page>().unwrap(), p);
         let read = decode(&bytes).decompress().decrypt(&k);
-        assert_eq!(read.bytes().unwrap(), to_wire(&p));
+        assert_eq!(read.bytes().unwrap(), encode(&p).to_bytes());
     }
 
     #[test]
@@ -221,7 +219,7 @@ mod compressed {
             let read = decode(bytes).checked().decrypt(&secret).decompress();
             assert_eq!(read.value::<Page>().unwrap(), value);
             let read = decode(bytes).decompress().decrypt(&secret).checked();
-            assert_eq!(read.wire::<Page>().unwrap().decode().unwrap(), value);
+            assert_eq!(read.wire::<Page>().unwrap().value().unwrap(), value);
         }
     }
 }

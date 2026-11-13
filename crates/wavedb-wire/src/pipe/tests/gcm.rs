@@ -4,7 +4,6 @@ use aes_gcm::{Aes256Gcm, Key};
 use super::{Page, page};
 use crate::{
     EncryptionKey, Error, NONCE_LEN, Nonce, OVERHEAD, TAG_LEN, decode, encode,
-    to_wire,
 };
 
 fn key() -> EncryptionKey {
@@ -18,7 +17,7 @@ fn nonce() -> Nonce {
 #[test]
 fn a_gcm_frame_is_nonce_ciphertext_tag_of_plain_aes_gcm() {
     let p = page();
-    let plain = to_wire(&p);
+    let plain = encode(&p).to_bytes();
     let bytes = encode(&p).encrypt_gcm(&key(), nonce()).to_bytes().unwrap();
     assert_eq!(bytes.len(), plain.len() + OVERHEAD);
     assert_eq!(&bytes[..NONCE_LEN], nonce().as_bytes());
@@ -171,9 +170,7 @@ mod checked {
 #[cfg(feature = "compress-gzip")]
 mod gzipped {
     use super::{Page, key, nonce, page};
-    use crate::{
-        EncryptionKey, Error, NONCE_LEN, OVERHEAD, decode, encode, to_wire,
-    };
+    use crate::{EncryptionKey, Error, NONCE_LEN, OVERHEAD, decode, encode};
 
     #[test]
     fn the_frame_is_gcm_around_the_gzip_member() {
@@ -195,7 +192,7 @@ mod gzipped {
         let read = decode(&a).decrypt_gcm(&k).decompress_gzip();
         assert_eq!(read.value::<Page>().unwrap(), p);
         let read = decode(&a).decompress_gzip().decrypt_gcm(&k);
-        assert_eq!(read.bytes().unwrap(), to_wire(&p));
+        assert_eq!(read.bytes().unwrap(), encode(&p).to_bytes());
     }
 
     #[test]
@@ -259,7 +256,7 @@ mod gzipped {
                 .decompress_gzip()
                 .decrypt_gcm(&secret)
                 .checked();
-            assert_eq!(read.wire::<Page>().unwrap().decode().unwrap(), value);
+            assert_eq!(read.wire::<Page>().unwrap().value().unwrap(), value);
             assert_eq!(decode(bytes).checked().verify(), Ok(()));
         }
     }

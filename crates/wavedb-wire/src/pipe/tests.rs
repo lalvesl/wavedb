@@ -1,4 +1,4 @@
-use crate::{WaveWire, decode, encode, to_wire};
+use crate::{WaveWire, decode, encode};
 
 #[derive(Debug, Clone, PartialEq, Eq, WaveWire)]
 struct Page {
@@ -19,9 +19,9 @@ fn page() -> Page {
 fn a_plain_pipeline_is_the_plain_encoding() {
     let p = page();
     let bytes = encode(&p).to_bytes();
-    assert_eq!(bytes, to_wire(&p));
+    assert_eq!(bytes, encode(&p).to_bytes());
     assert_eq!(decode(&bytes).value::<Page>().unwrap(), p);
-    assert_eq!(decode(&bytes).wire::<Page>().unwrap().decode().unwrap(), p);
+    assert_eq!(decode(&bytes).wire::<Page>().unwrap().value().unwrap(), p);
 }
 
 #[test]
@@ -36,13 +36,13 @@ fn a_plain_view_borrows_the_bytes() {
 #[cfg(feature = "validation")]
 mod checked {
     use super::{Page, page};
-    use crate::{Error, decode, encode, to_wire_checked};
+    use crate::{Error, decode, encode};
 
     #[test]
     fn a_checked_pipeline_is_the_checked_encoding() {
         let p = page();
         let bytes = encode(&p).checked().to_bytes();
-        assert_eq!(bytes, to_wire_checked(&p));
+        assert_eq!(bytes, encode(&p).checked().to_bytes());
         assert_eq!(decode(&bytes).checked().value::<Page>().unwrap(), p);
         assert_eq!(decode(&bytes).checked().view::<Page>().unwrap().id, 7);
     }
@@ -82,17 +82,21 @@ mod checked {
 #[cfg(feature = "compress")]
 mod compressed {
     use super::{Page, page};
-    use crate::{Error, LEVEL, decode, encode, to_wire};
+    use crate::{Error, LEVEL, decode, encode};
 
     #[test]
     fn a_compressed_pipeline_is_one_zstd_frame_and_nothing_else() {
         let p = page();
         let bytes = encode(&p).compress().to_bytes().unwrap();
-        let frame = zstd::bulk::compress(&to_wire(&p), LEVEL).unwrap();
+        let frame =
+            zstd::bulk::compress(&encode(&p).to_bytes(), LEVEL).unwrap();
         assert_eq!(bytes, frame, "no flag, no length, no algorithm beside it");
-        assert!(bytes.len() < to_wire(&p).len());
+        assert!(bytes.len() < encode(&p).to_bytes().len());
         assert_eq!(decode(&bytes).decompress().value::<Page>().unwrap(), p);
-        assert_eq!(decode(&bytes).decompress().bytes().unwrap(), to_wire(&p));
+        assert_eq!(
+            decode(&bytes).decompress().bytes().unwrap(),
+            encode(&p).to_bytes()
+        );
     }
 
     #[test]
@@ -181,3 +185,20 @@ mod encrypted;
 mod gcm;
 #[cfg(feature = "compress-gzip")]
 mod gzip;
+
+#[test]
+fn a_plain_encoding_is_one_block_of_its_exact_length() {
+    let p = page();
+    let bytes = encode(&p).to_bytes();
+    assert_eq!(bytes.len(), Page::STACK_SIZE + p.heap_size());
+}
+
+#[test]
+fn a_value_goes_into_a_wire_buffer_and_back_either_way() {
+    let p = page();
+    let w = encode(&p).wire();
+    assert_eq!(w.bytes(), &encode(&p).to_bytes()[..]);
+    assert_eq!(w.view().unwrap().id, p.id);
+    assert_eq!(w.value().unwrap(), p);
+    assert_eq!(Page::try_from(w).unwrap(), p);
+}

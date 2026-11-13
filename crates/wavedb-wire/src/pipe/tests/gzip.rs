@@ -5,7 +5,7 @@ use flate2::read::GzDecoder;
 use flate2::write::GzEncoder;
 
 use super::{Page, page};
-use crate::{Error, GZIP_LEVEL, decode, encode, to_wire};
+use crate::{Error, GZIP_LEVEL, decode, encode};
 
 const MAGIC: [u8; 3] = [0x1f, 0x8b, 0x08];
 
@@ -20,15 +20,23 @@ fn a_gzip_pipeline_is_one_plain_gzip_member_and_nothing_else() {
     let p = page();
     let bytes = encode(&p).compress_gzip().to_bytes().unwrap();
     assert_eq!(bytes[..3], MAGIC, "the gzip magic and the deflate method");
-    assert!(bytes.len() < to_wire(&p).len());
-    assert_eq!(gunzip(&bytes), to_wire(&p), "flate2's own reader agrees");
+    assert!(bytes.len() < encode(&p).to_bytes().len());
+    assert_eq!(
+        gunzip(&bytes),
+        encode(&p).to_bytes(),
+        "flate2's own reader agrees"
+    );
     let trailer = bytes[bytes.len() - 4..].try_into().unwrap();
     let size = u32::from_le_bytes(trailer);
-    assert_eq!(size as usize, to_wire(&p).len(), "ISIZE is the size");
+    assert_eq!(
+        size as usize,
+        encode(&p).to_bytes().len(),
+        "ISIZE is the size"
+    );
     assert_eq!(decode(&bytes).decompress_gzip().value::<Page>().unwrap(), p);
     assert_eq!(
         decode(&bytes).decompress_gzip().bytes().unwrap(),
-        to_wire(&p)
+        encode(&p).to_bytes()
     );
 }
 
@@ -36,7 +44,7 @@ fn a_gzip_pipeline_is_one_plain_gzip_member_and_nothing_else() {
 fn a_member_flate2_wrote_decodes() {
     let p = page();
     let mut encoder = GzEncoder::new(Vec::new(), Compression::best());
-    encoder.write_all(&to_wire(&p)).unwrap();
+    encoder.write_all(&encode(&p).to_bytes()).unwrap();
     let theirs = encoder.finish().unwrap();
     assert_eq!(
         decode(&theirs).decompress_gzip().value::<Page>().unwrap(),
@@ -69,7 +77,7 @@ fn a_level_is_the_writers_and_a_wild_one_is_clamped() {
         );
     }
     let stored = encode(&p).compress_gzip_at(0).to_bytes().unwrap();
-    assert!(stored.len() > to_wire(&p).len(), "level 0 stores");
+    assert!(stored.len() > encode(&p).to_bytes().len(), "level 0 stores");
     let clamped = encode(&p).compress_gzip_at(99).to_bytes().unwrap();
     assert_eq!(clamped, encode(&p).compress_gzip_at(9).to_bytes().unwrap());
 }
@@ -205,7 +213,6 @@ mod encrypted {
     use super::{MAGIC, Page, page};
     use crate::{
         EncryptionKey, Error, NONCE_LEN, Nonce, OVERHEAD, decode, encode,
-        to_wire,
     };
 
     fn key() -> EncryptionKey {
@@ -231,7 +238,7 @@ mod encrypted {
         let read = decode(&a).decrypt(&k).decompress_gzip();
         assert_eq!(read.value::<Page>().unwrap(), p);
         let read = decode(&a).decompress_gzip().decrypt(&k);
-        assert_eq!(read.bytes().unwrap(), to_wire(&p));
+        assert_eq!(read.bytes().unwrap(), encode(&p).to_bytes());
     }
 
     #[test]
@@ -291,7 +298,7 @@ mod encrypted {
             assert_eq!(read.value::<Page>().unwrap(), value);
             let read =
                 decode(bytes).decompress_gzip().decrypt(&secret).checked();
-            assert_eq!(read.wire::<Page>().unwrap().decode().unwrap(), value);
+            assert_eq!(read.wire::<Page>().unwrap().value().unwrap(), value);
             assert_eq!(decode(bytes).checked().verify(), Ok(()));
         }
     }
