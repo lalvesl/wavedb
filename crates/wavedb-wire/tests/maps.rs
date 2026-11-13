@@ -2,7 +2,7 @@
 
 use std::collections::BTreeMap;
 
-use wavedb_wire::{Error, MapRef, WaveWire, from_wire, to_wire, view_wire};
+use wavedb_wire::{Error, MapRef, WaveWire, decode, encode};
 
 /// A map's bytes built by hand from entries in the order given (sorted or
 /// not): the count, the keys' list region, then the values'.
@@ -11,7 +11,11 @@ fn columns<K: WaveWire + Clone, V: WaveWire + Clone>(
 ) -> Vec<u8> {
     let keys: Vec<K> = pairs.iter().map(|(k, _)| k.clone()).collect();
     let values: Vec<V> = pairs.iter().map(|(_, v)| v.clone()).collect();
-    [to_wire(&keys), to_wire(&values)[4..].to_vec()].concat()
+    [
+        encode(&keys).to_bytes().to_vec(),
+        encode(&values).to_bytes()[4..].to_vec(),
+    ]
+    .concat()
 }
 
 const fn le32(n: u32) -> [u8; 4] {
@@ -51,7 +55,7 @@ fn a_map_has_heap_bytes_whatever_it_holds() {
 #[test]
 fn a_map_is_its_keys_then_its_values() {
     let m = map();
-    let bytes = to_wire(&m);
+    let bytes = encode(&m).to_bytes();
     assert_eq!(
         bytes,
         [
@@ -70,15 +74,19 @@ fn a_map_is_its_keys_then_its_values() {
         ]
         .concat()
     );
-    assert_eq!(from_wire::<BTreeMap<u64, String>>(&bytes), Ok(m.clone()));
+    assert_eq!(
+        decode(&bytes).value::<BTreeMap<u64, String>>(),
+        Ok(m.clone())
+    );
     assert_eq!(m.heap_size(), bytes.len() - 4);
 }
 
 #[test]
 fn a_map_is_read_by_key() {
-    let bytes = to_wire(&map());
-    let v: MapRef<'_, u64, String> =
-        view_wire::<BTreeMap<u64, String>>(&bytes).expect("view");
+    let bytes = encode(&map()).to_bytes();
+    let v: MapRef<'_, u64, String> = decode(&bytes)
+        .view::<BTreeMap<u64, String>>()
+        .expect("view");
     assert_eq!(v.len(), 4);
     assert_eq!(v.get(&30), Some("thirty"));
     assert_eq!(v.get(&20), Some(""));
@@ -96,8 +104,11 @@ fn a_map_is_read_by_key() {
     assert_eq!(v.search_by(|k| k.cmp(&25)), Err(2));
     // A value out as its own buffer.
     let out = v.wire(2).expect("entry 2");
-    assert_eq!(out.bytes(), to_wire(&"thirty".to_string()).as_slice());
-    assert_eq!(out.decode(), Ok("thirty".to_string()));
+    assert_eq!(
+        out.bytes(),
+        encode(&"thirty".to_string()).to_bytes().as_slice()
+    );
+    assert_eq!(out.value(), Ok("thirty".to_string()));
     assert!(v.wire(4).is_none());
     assert_eq!(BTreeMap::from_ref(v), map());
     assert_eq!(
@@ -108,8 +119,10 @@ fn a_map_is_read_by_key() {
 
 #[test]
 fn a_map_is_read_by_a_range_of_keys() {
-    let bytes = to_wire(&map());
-    let v = view_wire::<BTreeMap<u64, String>>(&bytes).expect("view");
+    let bytes = encode(&map()).to_bytes();
+    let v = decode(&bytes)
+        .view::<BTreeMap<u64, String>>()
+        .expect("view");
     let keys = |it: wavedb_wire::MapIter<'_, u64, String>| {
         it.map(|(k, _)| k).collect::<Vec<_>>()
     };
@@ -129,18 +142,22 @@ fn a_map_of_strings_to_rows_is_read_by_str() {
         .enumerate()
         .map(|(i, k)| (k.to_string(), row(i as u64, k)))
         .collect();
-    let bytes = to_wire(&m);
-    let v = view_wire::<BTreeMap<String, Row>>(&bytes).expect("view");
+    let bytes = encode(&m).to_bytes();
+    let v = decode(&bytes)
+        .view::<BTreeMap<String, Row>>()
+        .expect("view");
     assert_eq!(v.get("c").map(|r| (r.id, r.name)), Some((3, "c")));
     assert_eq!(v.get("z").map(|r| r.id), None);
-    assert_eq!(from_wire::<BTreeMap<String, Row>>(&bytes), Ok(m));
+    assert_eq!(decode(&bytes).value::<BTreeMap<String, Row>>(), Ok(m));
 }
 
 #[test]
 fn an_empty_map_is_a_zero_count() {
-    let bytes = to_wire(&BTreeMap::<u64, String>::new());
+    let bytes = encode(&BTreeMap::<u64, String>::new()).to_bytes();
     assert_eq!(bytes, le32(0));
-    let v = view_wire::<BTreeMap<u64, String>>(&bytes).expect("view");
+    let v = decode(&bytes)
+        .view::<BTreeMap<u64, String>>()
+        .expect("view");
     assert!(v.is_empty());
     assert_eq!(v.get(&1), None);
 }
@@ -158,11 +175,11 @@ fn keys_out_of_order_or_repeated_are_unordered() {
     ] {
         let bytes = columns(&pairs);
         assert_eq!(
-            from_wire::<BTreeMap<u64, String>>(&bytes),
+            decode(&bytes).value::<BTreeMap<u64, String>>(),
             Err(Error::Unordered)
         );
         assert_eq!(
-            view_wire::<BTreeMap<u64, String>>(&bytes).map(|_| ()),
+            decode(&bytes).view::<BTreeMap<u64, String>>().map(|_| ()),
             Err(Error::Unordered)
         );
     }

@@ -5,7 +5,7 @@ use std::cell::Cell;
 use std::collections::BTreeMap;
 
 use wavedb_wire::{
-    Cursor, Error, ListRef, Result, WaveWire, from_wire, to_wire, view_wire,
+    Cursor, Error, ListRef, Out, Result, WaveWire, decode, encode,
 };
 
 thread_local! {
@@ -25,10 +25,10 @@ impl WaveWire for Name {
     fn heap_size(&self) -> usize {
         self.0.heap_size()
     }
-    fn encode_stack(&self, stack: &mut Vec<u8>) {
+    fn encode_stack(&self, stack: &mut Out) {
         self.0.encode_stack(stack);
     }
-    fn encode_heap(&self, heap: &mut Vec<u8>) {
+    fn encode_heap(&self, heap: &mut Out) {
         self.0.encode_heap(heap);
     }
     fn decode(stack: &mut Cursor<'_>, heap: &mut Cursor<'_>) -> Result<Self> {
@@ -59,7 +59,11 @@ fn columns<K: WaveWire + Clone, V: WaveWire + Clone>(
 ) -> Vec<u8> {
     let keys: Vec<K> = pairs.iter().map(|(k, _)| k.clone()).collect();
     let values: Vec<V> = pairs.iter().map(|(_, v)| v.clone()).collect();
-    [to_wire(&keys), to_wire(&values)[4..].to_vec()].concat()
+    [
+        encode(&keys).to_bytes().to_vec(),
+        encode(&values).to_bytes()[4..].to_vec(),
+    ]
+    .concat()
 }
 
 fn owned() -> usize {
@@ -71,14 +75,14 @@ fn a_map_is_viewed_without_turning_a_key_into_an_owned_value() {
     let map: BTreeMap<Name, u64> = (0..200u64)
         .map(|i| (Name(format!("key-{i:04}")), i))
         .collect();
-    let bytes = to_wire(&map);
+    let bytes = encode(&map).to_bytes();
     let before = owned();
-    let view = view_wire::<BTreeMap<Name, u64>>(&bytes).expect("view");
+    let view = decode(&bytes).view::<BTreeMap<Name, u64>>().expect("view");
     assert_eq!(view.len(), 200);
     assert_eq!(view.get("key-0123"), Some(123));
     assert_eq!(owned(), before, "the check and a lookup decoded no key");
     // The owned decode reads keys by `decode`, not `from_ref`, either.
-    assert_eq!(from_wire::<BTreeMap<Name, u64>>(&bytes), Ok(map));
+    assert_eq!(decode(&bytes).value::<BTreeMap<Name, u64>>(), Ok(map));
     assert_eq!(owned(), before);
 }
 
@@ -87,7 +91,9 @@ fn keys_out_of_order_are_found_on_the_views_alone() {
     let pairs = vec![(Name("b".into()), 1u64), (Name("a".into()), 2)];
     let before = owned();
     assert_eq!(
-        view_wire::<BTreeMap<Name, u64>>(&columns(&pairs)).map(|_| ()),
+        decode(&columns(&pairs))
+            .view::<BTreeMap<Name, u64>>()
+            .map(|_| ()),
         Err(Error::Unordered)
     );
     assert_eq!(owned(), before);
@@ -147,8 +153,8 @@ where
     for<'k> K::Ref<'k>: Ord,
     V: WaveWire,
 {
-    let bytes = to_wire(map);
-    let Ok(view) = view_wire::<BTreeMap<K, V>>(&bytes) else {
+    let bytes = encode(map).to_bytes();
+    let Ok(view) = decode(&bytes).view::<BTreeMap<K, V>>() else {
         return false;
     };
     let in_order = view.iter().map(|(k, _)| k).is_sorted();
@@ -165,14 +171,17 @@ fn byte_keys_are_viewed_found_and_checked() {
         [(vec![1, 2], 7), (vec![1, 2, 3], 8), (vec![9], 9)]
             .into_iter()
             .collect();
-    let bytes = to_wire(&map);
-    let view = view_wire::<BTreeMap<Vec<u8>, u32>>(&bytes).expect("view");
+    let bytes = encode(&map).to_bytes();
+    let view = decode(&bytes)
+        .view::<BTreeMap<Vec<u8>, u32>>()
+        .expect("view");
     assert_eq!(view.get(&[1u8, 2][..]), Some(7));
     assert_eq!(view.get(&[1u8, 2, 3][..]), Some(8));
     assert_eq!(view.get(&[1u8][..]), None);
     let out_of_order = vec![(vec![2u8], 1u32), (vec![1u8], 2)];
     assert_eq!(
-        view_wire::<BTreeMap<Vec<u8>, u32>>(&columns(&out_of_order))
+        decode(&columns(&out_of_order))
+            .view::<BTreeMap<Vec<u8>, u32>>()
             .map(|_| ()),
         Err(Error::Unordered)
     );
