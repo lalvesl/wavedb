@@ -35,7 +35,8 @@ use crate::placement::Owner;
 use crate::store::Store;
 use crate::traits::{NonUniqueStruct, UniqueStruct, WaveDbStruct};
 use crate::u48::U48;
-use crate::wire::{Wire, from_wire};
+use crate::wire::ThinSlice;
+use crate::wire::{Wire, decode};
 
 /// One operation of a [`DbHandle`], as data. Bodies are wire bytes.
 ///
@@ -45,7 +46,7 @@ use crate::wire::{Wire, from_wire};
 pub enum NodeOp {
     GetUnique,
     SaveUnique {
-        body: Vec<u8>,
+        body: ThinSlice<u8>,
         durable: bool,
     },
     UniqueHistory,
@@ -57,7 +58,7 @@ pub enum NodeOp {
     },
     Insert {
         pivot: LocalId,
-        body: Vec<u8>,
+        body: ThinSlice<u8>,
         durable: bool,
     },
     GetRecord {
@@ -67,7 +68,7 @@ pub enum NodeOp {
     Update {
         pivot: LocalId,
         id: Id,
-        body: Vec<u8>,
+        body: ThinSlice<u8>,
         durable: bool,
     },
     Remove {
@@ -167,13 +168,13 @@ impl NodeOp {
 #[derive(Debug, Clone, PartialEq)]
 pub enum NodeReply {
     Done,
-    Value(Option<Vec<u8>>),
+    Value(Option<ThinSlice<u8>>),
     Inserted(Id),
     Removed(bool),
     Count(u64),
-    Values(Vec<Vec<u8>>),
-    Versions(Vec<(Metadata, Vec<u8>)>),
-    Scored(Vec<Scored<(Id, Vec<u8>)>>),
+    Values(Vec<ThinSlice<u8>>),
+    Versions(Vec<(Metadata, ThinSlice<u8>)>),
+    Scored(Vec<Scored<(Id, ThinSlice<u8>)>>),
 }
 
 /// The refusal for an operation the type's shape does not have.
@@ -205,7 +206,7 @@ where
             Ok(NodeReply::Value(value.map(Wire::into_body)))
         }
         NodeOp::SaveUnique { body, .. } => {
-            db.save_unique(&from_wire::<T>(&body)?).await?;
+            db.save_unique(&decode(&body).value::<T>()?).await?;
             Ok(NodeReply::Done)
         }
         NodeOp::UniqueHistory => {
@@ -245,7 +246,7 @@ where
             NodeReply::Done
         }
         NodeOp::Insert { pivot, body, .. } => NodeReply::Inserted(
-            db.insert(pivot, &from_wire::<T>(&body)?).await?,
+            db.insert(pivot, &decode(&body).value::<T>()?).await?,
         ),
         NodeOp::GetRecord { pivot, id } => {
             let value = db.get_record::<T>(pivot, id).await?;
@@ -254,7 +255,7 @@ where
         NodeOp::Update {
             pivot, id, body, ..
         } => {
-            db.update(pivot, id, &from_wire::<T>(&body)?).await?;
+            db.update(pivot, id, &decode(&body).value::<T>()?).await?;
             NodeReply::Done
         }
         NodeOp::Remove { pivot, id, .. } => {

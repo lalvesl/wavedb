@@ -15,7 +15,7 @@ wavedb_wire::if_inspection! {
     use wavedb_wire::serde_json;
 
     use crate::traits::WaveDbStruct;
-    use crate::wire::{WaveWire, from_wire};
+    use crate::wire::{WaveWire, decode};
 
     /// Why a body did not reach the writer.
     #[derive(Debug)]
@@ -47,7 +47,7 @@ wavedb_wire::if_inspection! {
         bytes: &[u8],
         out: &mut W,
     ) -> Result<(), WriteError> {
-        let value = from_wire::<T>(bytes)
+        let value = decode(bytes).value::<T>()
             .map_err(|e| WriteError::Decode(e.to_string()))?;
         serde_json::to_writer(out, &value).map_err(|e| {
             if e.is_io() {

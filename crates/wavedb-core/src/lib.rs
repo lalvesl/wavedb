@@ -112,4 +112,4 @@ pub use traits::{
     NonUniqueStruct, PivotHandle, Shape, UniqueStruct, WaveDbStruct,
 };
 pub use u48::U48;
-pub use wire::{Cursor, WaveWire, from_wire, to_wire};
+pub use wire::{Cursor, WaveWire, decode, encode};

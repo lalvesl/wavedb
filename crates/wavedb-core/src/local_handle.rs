@@ -333,7 +333,7 @@ mod tests {
                 db.get_unique::<Settings>()
                     .await
                     .unwrap()
-                    .map(|w| w.decode().unwrap()),
+                    .map(|w| w.value().unwrap()),
                 None
             );
             db.save_unique(&Settings { volume: 3 }).await.unwrap();
@@ -342,13 +342,13 @@ mod tests {
                 db.get_unique::<Settings>()
                     .await
                     .unwrap()
-                    .map(|w| w.decode().unwrap()),
+                    .map(|w| w.value().unwrap()),
                 Some(Settings { volume: 7 })
             );
 
             let versions: Vec<(crate::metadata::Metadata, Settings)> = db
                 .unique_history()
-                .map_ok(|(a, w)| (a, w.decode().unwrap()))
+                .map_ok(|(a, w)| (a, w.value().unwrap()))
                 .try_collect()
                 .await
                 .unwrap();
@@ -365,7 +365,7 @@ mod tests {
                     .get_unique::<Settings>()
                     .await
                     .unwrap()
-                    .map(|w| w.decode().unwrap()),
+                    .map(|w| w.value().unwrap()),
                 None
             );
             assert_eq!(other.tenant(), U48::from(8u32));
@@ -388,7 +388,7 @@ mod tests {
 
             let walked: Vec<Note> = db
                 .all::<Note>(pivot)
-                .map_ok(|w| w.decode().unwrap())
+                .map_ok(|w| w.value().unwrap())
                 .try_collect()
                 .await
                 .unwrap();
@@ -403,7 +403,7 @@ mod tests {
                 db.get_record::<Note>(pivot, b)
                     .await
                     .unwrap()
-                    .map(|w| w.decode().unwrap()),
+                    .map(|w| w.value().unwrap()),
                 Some(note("blue", 22))
             );
 
@@ -414,7 +414,7 @@ mod tests {
                     0,
                     crate::index::Bound::Exact("red".key_bytes()),
                 )
-                .map_ok(|w| w.decode().unwrap())
+                .map_ok(|w| w.value().unwrap())
                 .try_collect()
                 .await
                 .unwrap();
@@ -424,7 +424,7 @@ mod tests {
             assert!(!db.remove::<Note>(pivot, a).await.unwrap());
             let after: Vec<Note> = db
                 .all::<Note>(pivot)
-                .map_ok(|w| w.decode().unwrap())
+                .map_ok(|w| w.value().unwrap())
                 .try_collect()
                 .await
                 .unwrap();
@@ -433,7 +433,7 @@ mod tests {
                 db.get_record::<Note>(pivot, a)
                     .await
                     .unwrap()
-                    .map(|w| w.decode().unwrap()),
+                    .map(|w| w.value().unwrap()),
                 Some(note("red", 1)),
                 "removed record bytes survive (history)"
             );
@@ -470,7 +470,7 @@ mod tests {
                 db.get_unique::<Settings>()
                     .await
                     .unwrap()
-                    .map(|w| w.decode().unwrap()),
+                    .map(|w| w.value().unwrap()),
                 Some(Settings { volume: 2 })
             );
         });
@@ -485,10 +485,11 @@ mod tests {
             let store = MemStore::default();
             let db = LocalHandle::new(&store, tenant());
             let pivot = db.create_pivot::<Note>().await.unwrap();
-            let body = crate::wire::to_wire(&Note {
+            let body = crate::wire::encode(&Note {
                 label: "red".into(),
                 n: 1,
-            });
+            })
+            .to_bytes();
             for durable in [false, true] {
                 let op = NodeOp::Insert {
                     pivot,

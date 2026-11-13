@@ -100,7 +100,7 @@ mod tests {
     use super::LocalId;
     use crate::id::Id;
     use crate::u48::U48;
-    use crate::wire::{WaveWire, from_wire, to_wire};
+    use crate::wire::{WaveWire, decode, encode};
 
     #[test]
     fn stack_size_is_10() {
@@ -139,9 +139,9 @@ mod tests {
             LocalId::new(u64::MAX, true, 0x7FFF),
             LocalId::new(1, false, 3),
         ] {
-            let bytes = to_wire(&lid);
+            let bytes = encode(&lid).to_bytes();
             assert_eq!(bytes.len(), 10);
-            assert_eq!(from_wire::<LocalId>(&bytes), Ok(lid));
+            assert_eq!(decode(&bytes).value::<LocalId>(), Ok(lid));
         }
     }
 

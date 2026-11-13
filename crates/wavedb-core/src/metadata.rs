@@ -13,7 +13,7 @@
 //! (see `crate::record`'s slot derivation), so a `u64` names a version
 //! and no link ever needs repointing after the fact.
 
-use wavedb_wire::{Cursor, WaveWire};
+use wavedb_wire::{Cursor, Out, WaveWire};
 
 use crate::local_id::LocalId;
 use crate::permission::PermissionRef;
@@ -61,7 +61,7 @@ impl WaveWire for Succession {
     fn heap_size(&self) -> usize {
         0
     }
-    fn encode_stack(&self, stack: &mut Vec<u8>) {
+    fn encode_stack(&self, stack: &mut Out) {
         let (tag, instant) = match self {
             Self::CreatedAt(t) => (0u8, *t),
             Self::Next(t) => (1u8, *t),
@@ -69,7 +69,7 @@ impl WaveWire for Succession {
         stack.push(tag);
         stack.extend_from_slice(&instant.to_le_bytes());
     }
-    fn encode_heap(&self, _heap: &mut Vec<u8>) {}
+    fn encode_heap(&self, _heap: &mut Out) {}
     fn decode(
         stack: &mut Cursor<'_>,
         _heap: &mut Cursor<'_>,
@@ -157,12 +157,12 @@ mod tests {
     use crate::local_id::LocalId;
     use crate::permission::PermissionRef;
     use crate::u48::U48;
-    use crate::wire::{WaveWire, from_wire, to_wire};
+    use crate::wire::{WaveWire, decode, encode};
 
     fn roundtrip(m: &Metadata) {
-        let bytes = to_wire(m);
+        let bytes = encode(m).to_bytes();
         assert_eq!(bytes.len(), Metadata::STACK_SIZE + m.heap_size());
-        assert_eq!(from_wire::<Metadata>(&bytes).expect("decode"), *m);
+        assert_eq!(decode(&bytes).value::<Metadata>().expect("decode"), *m);
     }
 
     #[test]
@@ -218,15 +218,15 @@ mod tests {
         let m = Metadata::default();
         assert_eq!(Metadata::STACK_SIZE, 27);
         assert_eq!(m.heap_size(), 0);
-        assert_eq!(to_wire(&m).len(), 27);
+        assert_eq!(encode(&m).to_bytes().len(), 27);
     }
 
     #[test]
     fn succession_is_nine_fixed_bytes() {
         for s in [Succession::CreatedAt(7), Succession::Next(u64::MAX)] {
-            let bytes = to_wire(&s);
+            let bytes = encode(&s).to_bytes();
             assert_eq!(bytes.len(), 9);
-            assert_eq!(from_wire::<Succession>(&bytes), Ok(s));
+            assert_eq!(decode(&bytes).value::<Succession>(), Ok(s));
             assert_eq!(
                 s.instant(),
                 if s == Succession::CreatedAt(7) {
@@ -240,10 +240,10 @@ mod tests {
 
     #[test]
     fn succession_bad_tag_is_invalid_tag() {
-        let mut bytes = to_wire(&Succession::CreatedAt(1));
+        let mut bytes = encode(&Succession::CreatedAt(1)).to_bytes();
         bytes[0] = 9;
         assert_eq!(
-            from_wire::<Succession>(&bytes),
+            decode(&bytes).value::<Succession>(),
             Err(wavedb_wire::Error::InvalidTag(9))
         );
     }
