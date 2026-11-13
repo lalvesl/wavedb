@@ -595,3 +595,639 @@ it; the code is `0b3d284`. Same `-3b94` NVMe lane and peer versions as above.
 
 Rows: every digest in the tables above (`row`), under
 `benches/results/rows/intel-r-core-tm-i5-8300h-cpu-2-30ghz-4c-2300mhz-500m-adata-legend-850-lite-crypt512-btrfs-3b94/`.
+
+## `2026-11-26T16-42Z` · intel-r-core-tm-i5-8300h-cpu-2-30ghz-4c-2300mhz-500m-kingston-sa400s3-crypt4096-xfs-f947 · `0b3d284` **(dirty tree)**
+
+`micro` and `shop`, `smoke` tier (every row records 200 000 live records /
+50.8 MB logical), caged (500 MB, 4 CPUs), clock pinned at 2.3 GHz, `forced`,
+dirty tree, every system (28 rows). On the dedicated SATA disk (KINGSTON
+SA400S3, LUKS2 4096, XFS), the `-f947` lane. The `postgres durable` and
+`postgres relaxed` `shop` rows are missing: no record was written.
+Peer versions: SQLite `3.53.3`, PostgreSQL `18.6`, MySQL `8.4.11`, MongoDB
+`8.2.12`, Valkey `9.1.2`.
+
+### micro
+
+| system | durability | code | row | insert/s | read_hot/s | read_cold/s | update/s | KiB/insert | KiB/update | peak MB | compacted MB |
+|---|---|---|---|---:|---:|---:|---:|---:|---:|---:|---:|
+| mongodb/- | durable | — | 8319670c | 616.3 | 5478.6 | 5445 | 353.5 | 4.5 | 846.8 | 266 | 240.3 |
+| mongodb/- | relaxed | — | 1040a83f | 5439 | 5504.2 | 5557.8 | 2341.6 | 0.5 | 10.3 | 264 | 258.5 |
+| mysql/- | durable | — | 4d9ececf | 687.7 | 14238.9 | 11041.6 | 565.3 | 10.3 | 39.8 | 290 | 280.8 |
+| mysql/- | relaxed | — | b2ee7a89 | 8305.5 | 14092 | 11081.4 | 5432.6 | 2 | 7.8 | 290 | 280.8 |
+| postgres/- | durable | — | cc852642 | 760.5 | 22768.9 | 21470.5 | 755.8 | 895.7 | 912.9 | 230 | 208.3 |
+| postgres/- | relaxed | — | 4b8a2e8f | 11799.2 | 22312.2 | 20999.3 | 15592.2 | 1.9 | 0.7 | 283 | 243.9 |
+| sqlite/- | durable | — | d76b982f | 762.2 | 110576.7 | 111340 | 750 | 15.3 | 20.8 | 68 | 56.8 |
+| sqlite/- | relaxed | — | cbc1e72b | 11522.2 | 110327.1 | 111211.4 | 7756.9 | 11.3 | 16.8 | 68 | 56.8 |
+| valkey/- | durable | — | 35545653 | 423 | 43567.1 | 43706.9 | 410.6 | 4.4 | 4.5 | 223 | 45.4 |
+| valkey/- | relaxed | — | 35f8c9ea | 22283.6 | 44409.8 | 43437.7 | 14485.3 | 0.4 | 0.5 | 223 | 45.4 |
+| wavedb/multi | durable | `0b3d284` | 86763b37 | 554.2 | 486787.8 | 166337.3 | 309 | 7.7 | 23 | 2759 | 84.7 |
+| wavedb/multi | relaxed | `0b3d284` | 609f81ed | 43522.9 | 1990217.3 | 792476.7 | 10535.9 | 0.1 | 1.5 | 92 | 16 |
+| wavedb/object | durable | `0b3d284` | 1ec8e454 | 232.8 | 150045.6 | 42840.3 | 109.9 | 7 | 18.3 | 2360 | 85.5 |
+| wavedb/object | relaxed | `0b3d284` | 6be58fb5 | 12687.5 | 554833.8 | 226362.2 | 1264.9 | 0.1 | 2.9 | 173 | 24.5 |
+| wavedb/single | durable | `0b3d284` | 12919510 | 291.8 | 173883.6 | 51058 | 234.1 | 6.4 | 19.7 | 2321 | 83.8 |
+| wavedb/single | relaxed | `0b3d284` | 9dfc7263 | 11014.7 | 582520.1 | 232984.5 | 2864.6 | 0.1 | 3.2 | 186 | 30.7 |
+
+### shop
+
+| system | durability | code | row | signup/s | checkout/s | profile/s | order_page/s | order_detail/s | KiB/checkout | peak MB | compacted MB |
+|---|---|---|---|---:|---:|---:|---:|---:|---:|---:|---:|
+| mongodb/- | durable | — | 0ce3e936 | 173.1 | 143.4 | 4356.5 | 1312.1 | 565.6 | 12.2 | 337 | 337.4 |
+| mongodb/- | relaxed | — | 15956971 | 2662.9 | 508.7 | 4358.2 | 1387.5 | 637 | 8.8 | 337 | 337.3 |
+| mysql/- | durable | — | a63fc331 | 747.9 | 504.8 | 13771.2 | 3158.2 | 1984.2 | 18.6 | 359 | 345.8 |
+| mysql/- | relaxed | — | e3c00723 | 8565.6 | 2621 | 13467.6 | 3064.2 | 1777.2 | 1.1 | 359 | 345.8 |
+| sqlite/- | durable | — | 8c6c547f | 382.7 | 316.8 | 145524.4 | 24130.8 | 22227.2 | 25.9 | 47 | 44.1 |
+| sqlite/- | relaxed | — | 40728136 | 1586.3 | 15381.5 | 144263.6 | 24023.8 | 21445.3 | 21.9 | 47 | 44.1 |
+| valkey/- | durable | — | 72b93ebf | 424.7 | 398.2 | 37585.2 | 13344.9 | 11084.9 | 4.8 | 178 | 97.8 |
+| valkey/- | relaxed | — | c679e190 | 28002 | 13255.2 | 38115.4 | 13425.9 | 11154.4 | 0.8 | 178 | 97.8 |
+| wavedb/multi | durable | `0b3d284` | ed6de040 | 335.5 | 284.7 | 1516969.8 | 47677.6 | 10702.8 | 13.7 | 63 | 68.5 |
+| wavedb/multi | relaxed | `0b3d284` | 57cdbae0 | 158168.8 | 6167.5 | 1544064.6 | 30104.3 | 10749.9 | 9.3 | 62 | 67.9 |
+| wavedb/single | durable | `0b3d284` | 1b118a29 | 352.5 | 178.4 | 474517 | 15608 | 3834.7 | 12 | 62 | 67.2 |
+| wavedb/single | relaxed | `0b3d284` | 1933c237 | 175216.7 | 3096.3 | 450183.6 | 17532.4 | 3854.2 | 9.2 | 61 | 73.7 |
+
+Bars are linear and scaled to the largest value of their durability group,
+so lengths compare within a group only.
+
+#### micro charts
+
+**insert/s** (higher is better)
+
+```text
+durable
+  sqlite         ████████████████████████████████████████       762.2
+  postgres       ███████████████████████████████████████▉       760.5
+  mysql          ████████████████████████████████████▏          687.7
+  mongodb        ████████████████████████████████▍              616.3
+  wavedb/multi   █████████████████████████████▏                 554.2
+  valkey         ██████████████████████▎                          423
+  wavedb/single  ███████████████▍                               291.8
+  wavedb/object  ████████████▎                                  232.8
+
+relaxed
+  wavedb/multi   ████████████████████████████████████████    43 522.9
+  valkey         ████████████████████▌                       22 283.6
+  wavedb/object  ███████████▋                                12 687.5
+  postgres       ██████████▉                                 11 799.2
+  sqlite         ██████████▋                                 11 522.2
+  wavedb/single  ██████████▏                                 11 014.7
+  mysql          ███████▋                                     8 305.5
+  mongodb        █████                                          5 439
+```
+
+**read_hot/s** (higher is better)
+
+```text
+durable
+  wavedb/multi   ████████████████████████████████████████   486 787.8
+  wavedb/single  ██████████████▎                            173 883.6
+  wavedb/object  ████████████▍                              150 045.6
+  sqlite         █████████▏                                 110 576.7
+  valkey         ███▋                                        43 567.1
+  postgres       █▉                                          22 768.9
+  mysql          █▏                                          14 238.9
+  mongodb        ▌                                            5 478.6
+
+relaxed
+  wavedb/multi   ████████████████████████████████████████ 1 990 217.3
+  wavedb/single  ███████████▊                               582 520.1
+  wavedb/object  ███████████▏                               554 833.8
+  sqlite         ██▎                                        110 327.1
+  valkey         ▉                                           44 409.8
+  postgres       ▌                                           22 312.2
+  mysql          ▎                                             14 092
+  mongodb        ▏                                            5 504.2
+```
+
+**read_cold/s** (higher is better)
+
+```text
+durable
+  wavedb/multi   ████████████████████████████████████████   166 337.3
+  sqlite         ██████████████████████████▊                  111 340
+  wavedb/single  ████████████▎                                 51 058
+  valkey         ██████████▌                                 43 706.9
+  wavedb/object  ██████████▎                                 42 840.3
+  postgres       █████▏                                      21 470.5
+  mysql          ██▋                                         11 041.6
+  mongodb        █▎                                             5 445
+
+relaxed
+  wavedb/multi   ████████████████████████████████████████   792 476.7
+  wavedb/single  ███████████▊                               232 984.5
+  wavedb/object  ███████████▍                               226 362.2
+  sqlite         █████▋                                     111 211.4
+  valkey         ██▎                                         43 437.7
+  postgres       █                                           20 999.3
+  mysql          ▌                                           11 081.4
+  mongodb        ▎                                            5 557.8
+```
+
+**update/s** (higher is better)
+
+```text
+durable
+  postgres       ████████████████████████████████████████       755.8
+  sqlite         ███████████████████████████████████████▊         750
+  mysql          █████████████████████████████▉                 565.3
+  valkey         █████████████████████▊                         410.6
+  mongodb        ██████████████████▊                            353.5
+  wavedb/multi   ████████████████▍                                309
+  wavedb/single  ████████████▍                                  234.1
+  wavedb/object  █████▉                                         109.9
+
+relaxed
+  postgres       ████████████████████████████████████████    15 592.2
+  valkey         █████████████████████████████████████▏      14 485.3
+  wavedb/multi   ███████████████████████████                 10 535.9
+  sqlite         ███████████████████▉                         7 756.9
+  mysql          █████████████▉                               5 432.6
+  wavedb/single  ███████▍                                     2 864.6
+  mongodb        ██████                                       2 341.6
+  wavedb/object  ███▎                                         1 264.9
+```
+
+**KiB/insert** (lower is better)
+
+```text
+durable
+  valkey         ▎                                                4.4
+  mongodb        ▎                                                4.5
+  wavedb/single  ▎                                                6.4
+  wavedb/object  ▍                                                  7
+  wavedb/multi   ▍                                                7.7
+  mysql          ▌                                               10.3
+  sqlite         ▋                                               15.3
+  postgres       ████████████████████████████████████████       895.7
+
+relaxed
+  wavedb/multi   ▍                                                0.1
+  wavedb/object  ▍                                                0.1
+  wavedb/single  ▍                                                0.1
+  valkey         █▍                                               0.4
+  mongodb        █▊                                               0.5
+  postgres       ██████▊                                          1.9
+  mysql          ███████▏                                           2
+  sqlite         ████████████████████████████████████████        11.3
+```
+
+**KiB/update** (lower is better)
+
+```text
+durable
+  valkey         ▎                                                4.5
+  wavedb/object  ▊                                               18.3
+  wavedb/single  ▉                                               19.7
+  sqlite         ▉                                               20.8
+  wavedb/multi   █                                                 23
+  mysql          █▊                                              39.8
+  mongodb        █████████████████████████████████████▏         846.8
+  postgres       ████████████████████████████████████████       912.9
+
+relaxed
+  valkey         █▎                                               0.5
+  postgres       █▋                                               0.7
+  wavedb/multi   ███▋                                             1.5
+  wavedb/object  ██████▉                                          2.9
+  wavedb/single  ███████▋                                         3.2
+  mysql          ██████████████████▋                              7.8
+  mongodb        ████████████████████████▌                       10.3
+  sqlite         ████████████████████████████████████████        16.8
+```
+
+**peak MB** (lower is better)
+
+```text
+durable
+  sqlite         █                                                 68
+  valkey         ███▎                                             223
+  postgres       ███▍                                             230
+  mongodb        ███▉                                             266
+  mysql          ████▎                                            290
+  wavedb/single  █████████████████████████████████▋             2 321
+  wavedb/object  ██████████████████████████████████▎            2 360
+  wavedb/multi   ████████████████████████████████████████       2 759
+
+relaxed
+  sqlite         █████████▍                                        68
+  wavedb/multi   ████████████▊                                     92
+  wavedb/object  ███████████████████████▉                         173
+  wavedb/single  █████████████████████████▋                       186
+  valkey         ██████████████████████████████▊                  223
+  mongodb        ████████████████████████████████████▍            264
+  postgres       ███████████████████████████████████████          283
+  mysql          ████████████████████████████████████████         290
+```
+
+**compacted MB** (lower is better)
+
+```text
+durable
+  valkey         ██████▌                                         45.4
+  sqlite         ████████▏                                       56.8
+  wavedb/single  ███████████▉                                    83.8
+  wavedb/multi   ████████████▏                                   84.7
+  wavedb/object  ████████████▏                                   85.5
+  postgres       █████████████████████████████▋                 208.3
+  mongodb        ██████████████████████████████████▎            240.3
+  mysql          ████████████████████████████████████████       280.8
+
+relaxed
+  wavedb/multi   ██▎                                               16
+  wavedb/object  ███▌                                            24.5
+  wavedb/single  ████▍                                           30.7
+  valkey         ██████▌                                         45.4
+  sqlite         ████████▏                                       56.8
+  postgres       ██████████████████████████████████▊            243.9
+  mongodb        ████████████████████████████████████▉          258.5
+  mysql          ████████████████████████████████████████       280.8
+```
+
+#### shop charts
+
+**signup/s** (higher is better)
+
+```text
+durable
+  mysql          ████████████████████████████████████████       747.9
+  valkey         ██████████████████████▊                        424.7
+  sqlite         ████████████████████▌                          382.7
+  wavedb/single  ██████████████████▉                            352.5
+  wavedb/multi   ██████████████████                             335.5
+  mongodb        █████████▎                                     173.1
+
+relaxed
+  wavedb/single  ████████████████████████████████████████   175 216.7
+  wavedb/multi   ████████████████████████████████████▏      158 168.8
+  valkey         ██████▍                                       28 002
+  mysql          ██                                           8 565.6
+  mongodb        ▋                                            2 662.9
+  sqlite         ▍                                            1 586.3
+```
+
+**checkout/s** (higher is better)
+
+```text
+durable
+  mysql          ████████████████████████████████████████       504.8
+  valkey         ███████████████████████████████▌               398.2
+  sqlite         █████████████████████████▏                     316.8
+  wavedb/multi   ██████████████████████▌                        284.7
+  wavedb/single  ██████████████▏                                178.4
+  mongodb        ███████████▍                                   143.4
+
+relaxed
+  sqlite         ████████████████████████████████████████    15 381.5
+  valkey         ██████████████████████████████████▌         13 255.2
+  wavedb/multi   ████████████████                             6 167.5
+  wavedb/single  ████████                                     3 096.3
+  mysql          ██████▉                                        2 621
+  mongodb        █▍                                             508.7
+```
+
+**profile/s** (higher is better)
+
+```text
+durable
+  wavedb/multi   ████████████████████████████████████████ 1 516 969.8
+  wavedb/single  ████████████▌                                474 517
+  sqlite         ███▉                                       145 524.4
+  valkey         █                                           37 585.2
+  mysql          ▍                                           13 771.2
+  mongodb        ▏                                            4 356.5
+
+relaxed
+  wavedb/multi   ████████████████████████████████████████ 1 544 064.6
+  wavedb/single  ███████████▋                               450 183.6
+  sqlite         ███▊                                       144 263.6
+  valkey         █                                           38 115.4
+  mysql          ▍                                           13 467.6
+  mongodb        ▏                                            4 358.2
+```
+
+**order_page/s** (higher is better)
+
+```text
+durable
+  wavedb/multi   ████████████████████████████████████████    47 677.6
+  sqlite         ████████████████████▎                       24 130.8
+  wavedb/single  █████████████▏                                15 608
+  valkey         ███████████▎                                13 344.9
+  mysql          ██▋                                          3 158.2
+  mongodb        █▏                                           1 312.1
+
+relaxed
+  wavedb/multi   ████████████████████████████████████████    30 104.3
+  sqlite         ███████████████████████████████▉            24 023.8
+  wavedb/single  ███████████████████████▎                    17 532.4
+  valkey         █████████████████▉                          13 425.9
+  mysql          ████▏                                        3 064.2
+  mongodb        █▉                                           1 387.5
+```
+
+**order_detail/s** (higher is better)
+
+```text
+durable
+  sqlite         ████████████████████████████████████████    22 227.2
+  valkey         ████████████████████                        11 084.9
+  wavedb/multi   ███████████████████▎                        10 702.8
+  wavedb/single  ██████▉                                      3 834.7
+  mysql          ███▋                                         1 984.2
+  mongodb        █                                              565.6
+
+relaxed
+  sqlite         ████████████████████████████████████████    21 445.3
+  valkey         ████████████████████▊                       11 154.4
+  wavedb/multi   ████████████████████                        10 749.9
+  wavedb/single  ███████▎                                     3 854.2
+  mysql          ███▍                                         1 777.2
+  mongodb        █▎                                               637
+```
+
+**KiB/checkout** (lower is better)
+
+```text
+durable
+  valkey         ███████▍                                         4.8
+  wavedb/single  ██████████████████▌                               12
+  mongodb        ██████████████████▉                             12.2
+  wavedb/multi   █████████████████████▏                          13.7
+  mysql          ████████████████████████████▊                   18.6
+  sqlite         ████████████████████████████████████████        25.9
+
+relaxed
+  valkey         █▌                                               0.8
+  mysql          ██                                               1.1
+  mongodb        ████████████████▏                                8.8
+  wavedb/single  ████████████████▊                                9.2
+  wavedb/multi   █████████████████                                9.3
+  sqlite         ████████████████████████████████████████        21.9
+```
+
+**peak MB** (lower is better)
+
+```text
+durable
+  sqlite         █████▎                                            47
+  wavedb/single  ██████▉                                           62
+  wavedb/multi   ███████                                           63
+  valkey         ███████████████████▉                             178
+  mongodb        █████████████████████████████████████▌           337
+  mysql          ████████████████████████████████████████         359
+
+relaxed
+  sqlite         █████▎                                            47
+  wavedb/single  ██████▊                                           61
+  wavedb/multi   ██████▉                                           62
+  valkey         ███████████████████▉                             178
+  mongodb        █████████████████████████████████████▌           337
+  mysql          ████████████████████████████████████████         359
+```
+
+**compacted MB** (lower is better)
+
+```text
+durable
+  sqlite         █████▏                                          44.1
+  wavedb/single  ███████▊                                        67.2
+  wavedb/multi   ███████▉                                        68.5
+  valkey         ███████████▍                                    97.8
+  mongodb        ███████████████████████████████████████        337.4
+  mysql          ████████████████████████████████████████       345.8
+
+relaxed
+  sqlite         █████▏                                          44.1
+  wavedb/multi   ███████▉                                        67.9
+  wavedb/single  ████████▌                                       73.7
+  valkey         ███████████▍                                    97.8
+  mongodb        ███████████████████████████████████████        337.3
+  mysql          ████████████████████████████████████████       345.8
+```
+
+Rows: every digest in the tables above (`row`), under
+`benches/results/rows/intel-r-core-tm-i5-8300h-cpu-2-30ghz-4c-2300mhz-500m-kingston-sa400s3-crypt4096-xfs-f947/`.
+
+## `2026-11-26T18-35Z` · intel-r-core-tm-i5-8300h-cpu-2-30ghz-4c-2300mhz-500m-kingston-sa400s3-crypt4096-xfs-f947 · `0b3d284` **(dirty tree)**
+
+`micro` and `shop`, `small` tier (200 000 live records / 50.8 MB logical),
+caged (500 MB, 4 CPUs), clock pinned at 2.3 GHz, `forced`, dirty tree, WaveDB
+`single` and `multi` only (8 rows). Same `-f947` lane as above.
+
+### micro
+
+| system | durability | code | row | insert/s | read_hot/s | read_cold/s | update/s | KiB/insert | KiB/update | peak MB | compacted MB |
+|---|---|---|---|---:|---:|---:|---:|---:|---:|---:|---:|
+| wavedb/multi | durable | `0b3d284` | 2f6c86c1 | 577.6 | 455280.7 | 165408.9 | 331.7 | 7.7 | 19.7 | 2588 | 83.7 |
+| wavedb/multi | relaxed | `0b3d284` | 5b2b1ad6 | 41293.8 | 2016909.2 | 754604.7 | 11100.2 | 0.1 | 1.3 | 83 | 16 |
+| wavedb/single | durable | `0b3d284` | 12fb3290 | 269.6 | 185408 | 50520.2 | 183.1 | 6.4 | 17.9 | 2233 | 83 |
+| wavedb/single | relaxed | `0b3d284` | e5aa4f50 | 11037.2 | 572379.9 | 238880 | 2686.8 | 0.1 | 3.2 | 184 | 31.2 |
+
+### shop
+
+| system | durability | code | row | signup/s | checkout/s | profile/s | order_page/s | order_detail/s | KiB/checkout | peak MB | compacted MB |
+|---|---|---|---|---:|---:|---:|---:|---:|---:|---:|---:|
+| wavedb/multi | durable | `0b3d284` | 75b59225 | 303.8 | 265 | 1535800.1 | 47813.9 | 10658.1 | 13.9 | 63 | 68.9 |
+| wavedb/multi | relaxed | `0b3d284` | b298e9bd | 143708.7 | 6063.3 | 1561756.5 | 29558.5 | 10567.6 | 9.3 | 61 | 67.9 |
+| wavedb/single | durable | `0b3d284` | 8f80ce3e | 214.5 | 133.4 | 463321.2 | 15875.8 | 3872.9 | 12 | 62 | 67.2 |
+| wavedb/single | relaxed | `0b3d284` | d521089c | 168812 | 3119.9 | 456282.6 | 17764.1 | 3851.2 | 9.1 | 61 | 67.4 |
+
+Bars are linear and scaled to the largest value of their durability group,
+so lengths compare within a group only.
+
+#### micro charts
+
+**insert/s** (higher is better)
+
+```text
+durable
+  wavedb/multi   ████████████████████████████████████████       577.6
+  wavedb/single  ██████████████████▋                            269.6
+
+relaxed
+  wavedb/multi   ████████████████████████████████████████    41 293.8
+  wavedb/single  ██████████▊                                 11 037.2
+```
+
+**read_hot/s** (higher is better)
+
+```text
+durable
+  wavedb/multi   ████████████████████████████████████████   455 280.7
+  wavedb/single  ████████████████▎                            185 408
+
+relaxed
+  wavedb/multi   ████████████████████████████████████████ 2 016 909.2
+  wavedb/single  ███████████▍                               572 379.9
+```
+
+**read_cold/s** (higher is better)
+
+```text
+durable
+  wavedb/multi   ████████████████████████████████████████   165 408.9
+  wavedb/single  ████████████▎                               50 520.2
+
+relaxed
+  wavedb/multi   ████████████████████████████████████████   754 604.7
+  wavedb/single  ████████████▋                                238 880
+```
+
+**update/s** (higher is better)
+
+```text
+durable
+  wavedb/multi   ████████████████████████████████████████       331.7
+  wavedb/single  ██████████████████████▏                        183.1
+
+relaxed
+  wavedb/multi   ████████████████████████████████████████    11 100.2
+  wavedb/single  █████████▋                                   2 686.8
+```
+
+**KiB/insert** (lower is better)
+
+```text
+durable
+  wavedb/single  █████████████████████████████████▎               6.4
+  wavedb/multi   ████████████████████████████████████████         7.7
+
+relaxed
+  wavedb/multi   ████████████████████████████████████████         0.1
+  wavedb/single  ████████████████████████████████████████         0.1
+```
+
+**KiB/update** (lower is better)
+
+```text
+durable
+  wavedb/single  ████████████████████████████████████▍           17.9
+  wavedb/multi   ████████████████████████████████████████        19.7
+
+relaxed
+  wavedb/multi   ████████████████▎                                1.3
+  wavedb/single  ████████████████████████████████████████         3.2
+```
+
+**peak MB** (lower is better)
+
+```text
+durable
+  wavedb/single  ██████████████████████████████████▌            2 233
+  wavedb/multi   ████████████████████████████████████████       2 588
+
+relaxed
+  wavedb/multi   ██████████████████                                83
+  wavedb/single  ████████████████████████████████████████         184
+```
+
+**compacted MB** (lower is better)
+
+```text
+durable
+  wavedb/single  ███████████████████████████████████████▋          83
+  wavedb/multi   ████████████████████████████████████████        83.7
+
+relaxed
+  wavedb/multi   ████████████████████▌                             16
+  wavedb/single  ████████████████████████████████████████        31.2
+```
+
+#### shop charts
+
+**signup/s** (higher is better)
+
+```text
+durable
+  wavedb/multi   ████████████████████████████████████████       303.8
+  wavedb/single  ████████████████████████████▎                  214.5
+
+relaxed
+  wavedb/single  ████████████████████████████████████████     168 812
+  wavedb/multi   ██████████████████████████████████         143 708.7
+```
+
+**checkout/s** (higher is better)
+
+```text
+durable
+  wavedb/multi   ████████████████████████████████████████         265
+  wavedb/single  ████████████████████▏                          133.4
+
+relaxed
+  wavedb/multi   ████████████████████████████████████████     6 063.3
+  wavedb/single  ████████████████████▋                        3 119.9
+```
+
+**profile/s** (higher is better)
+
+```text
+durable
+  wavedb/multi   ████████████████████████████████████████ 1 535 800.1
+  wavedb/single  ████████████▏                              463 321.2
+
+relaxed
+  wavedb/multi   ████████████████████████████████████████ 1 561 756.5
+  wavedb/single  ███████████▋                               456 282.6
+```
+
+**order_page/s** (higher is better)
+
+```text
+durable
+  wavedb/multi   ████████████████████████████████████████    47 813.9
+  wavedb/single  █████████████▎                              15 875.8
+
+relaxed
+  wavedb/multi   ████████████████████████████████████████    29 558.5
+  wavedb/single  ████████████████████████                    17 764.1
+```
+
+**order_detail/s** (higher is better)
+
+```text
+durable
+  wavedb/multi   ████████████████████████████████████████    10 658.1
+  wavedb/single  ██████████████▌                              3 872.9
+
+relaxed
+  wavedb/multi   ████████████████████████████████████████    10 567.6
+  wavedb/single  ██████████████▋                              3 851.2
+```
+
+**KiB/checkout** (lower is better)
+
+```text
+durable
+  wavedb/single  ██████████████████████████████████▌               12
+  wavedb/multi   ████████████████████████████████████████        13.9
+
+relaxed
+  wavedb/single  ███████████████████████████████████████▏         9.1
+  wavedb/multi   ████████████████████████████████████████         9.3
+```
+
+**peak MB** (lower is better)
+
+```text
+durable
+  wavedb/single  ███████████████████████████████████████▍          62
+  wavedb/multi   ████████████████████████████████████████          63
+
+relaxed
+  wavedb/multi   ████████████████████████████████████████          61
+  wavedb/single  ████████████████████████████████████████          61
+```
+
+**compacted MB** (lower is better)
+
+```text
+durable
+  wavedb/single  ███████████████████████████████████████         67.2
+  wavedb/multi   ████████████████████████████████████████        68.9
+
+relaxed
+  wavedb/single  ███████████████████████████████████████▊        67.4
+  wavedb/multi   ████████████████████████████████████████        67.9
+```
+
+Rows: every digest in the tables above (`row`), under
+`benches/results/rows/intel-r-core-tm-i5-8300h-cpu-2-30ghz-4c-2300mhz-500m-kingston-sa400s3-crypt4096-xfs-f947/`.
