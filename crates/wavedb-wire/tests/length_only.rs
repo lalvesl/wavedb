@@ -2,7 +2,7 @@
 //! a string, a byte string, a list of fixed elements has a stack that is only
 //! its heap's length, so the list drops its stacks and the ends say it.
 
-use wavedb_wire::{Error, ListRef, WaveWire, from_wire, to_wire, view_wire};
+use wavedb_wire::{Error, ListRef, WaveWire, decode, encode};
 
 const fn le32(n: u32) -> [u8; 4] {
     n.to_le_bytes()
@@ -44,7 +44,7 @@ fn only_a_string_or_a_list_of_fixed_elements_is_length_only() {
 #[test]
 fn a_list_of_strings_is_its_ends_and_its_bytes() {
     let strings = vec!["a".to_string(), "bc".to_string(), String::new()];
-    let bytes = to_wire(&strings);
+    let bytes = encode(&strings).to_bytes();
     assert_eq!(
         bytes,
         concat(&[&le32(3), &le32(1), &le32(3), &le32(3), b"abc"])
@@ -53,18 +53,18 @@ fn a_list_of_strings_is_its_ends_and_its_bytes() {
     // string's length and bytes (here the ends replace the lengths).
     let before: usize = 4 + strings.iter().map(|s| 4 + s.len()).sum::<usize>();
     assert_eq!(bytes.len(), before);
-    assert_eq!(from_wire::<Vec<String>>(&bytes), Ok(strings));
+    assert_eq!(decode(&bytes).value::<Vec<String>>(), Ok(strings));
 }
 
 #[test]
 fn a_list_of_byte_strings_is_its_ends_and_its_bytes() {
     let list = vec![vec![1u8], vec![], vec![2, 3]];
-    let bytes = to_wire(&list);
+    let bytes = encode(&list).to_bytes();
     assert_eq!(
         bytes,
         concat(&[&le32(3), &le32(1), &le32(1), &le32(3), &[1, 2, 3]])
     );
-    assert_eq!(from_wire::<Vec<Vec<u8>>>(&bytes), Ok(list));
+    assert_eq!(decode(&bytes).value::<Vec<Vec<u8>>>(), Ok(list));
 }
 
 /// Ends count bytes, and the list of numbers' stack is rebuilt as the bytes
@@ -72,7 +72,7 @@ fn a_list_of_byte_strings_is_its_ends_and_its_bytes() {
 #[test]
 fn a_list_of_lists_of_numbers_is_its_ends_and_its_bytes() {
     let list = vec![vec![7u32], vec![], vec![1, 2]];
-    let bytes = to_wire(&list);
+    let bytes = encode(&list).to_bytes();
     assert_eq!(
         bytes,
         concat(&[
@@ -85,8 +85,8 @@ fn a_list_of_lists_of_numbers_is_its_ends_and_its_bytes() {
             &le32(2),
         ])
     );
-    assert_eq!(from_wire::<Vec<Vec<u32>>>(&bytes), Ok(list));
-    let view = view_wire::<Vec<Vec<u32>>>(&bytes).expect("view");
+    assert_eq!(decode(&bytes).value::<Vec<Vec<u32>>>(), Ok(list));
+    let view = decode(&bytes).view::<Vec<Vec<u32>>>().expect("view");
     assert_eq!(view.get(2).map(|l| l.to_vec()), Some(vec![1, 2]));
     assert_eq!(view.get(1).map(|l| l.len()), Some(0));
 }
@@ -96,7 +96,7 @@ fn a_list_of_lists_of_numbers_is_its_ends_and_its_bytes() {
 #[test]
 fn a_list_of_lists_of_strings_keeps_its_stacks() {
     let list = vec![vec!["a".to_string()], vec![]];
-    let bytes = to_wire(&list);
+    let bytes = encode(&list).to_bytes();
     assert_eq!(
         bytes,
         concat(&[
@@ -109,14 +109,14 @@ fn a_list_of_lists_of_strings_keeps_its_stacks() {
             b"a",
         ])
     );
-    assert_eq!(from_wire::<Vec<Vec<String>>>(&bytes), Ok(list));
+    assert_eq!(decode(&bytes).value::<Vec<Vec<String>>>(), Ok(list));
 }
 
 #[test]
 fn any_string_of_a_long_list_reads_by_index() {
     let strings: Vec<String> = (0..1000).map(|i| "x".repeat(i % 13)).collect();
-    let bytes = to_wire(&strings);
-    let list = view_wire::<Vec<String>>(&bytes).expect("view");
+    let bytes = encode(&strings).to_bytes();
+    let list = decode(&bytes).view::<Vec<String>>().expect("view");
     for i in [999, 0, 500, 1, 998, 7] {
         assert_eq!(list.get(i), Some(strings[i].as_str()), "{i}");
     }
@@ -128,8 +128,8 @@ fn any_string_of_a_long_list_reads_by_index() {
 #[test]
 fn a_sorted_list_of_strings_is_binary_searched() {
     let strings: Vec<String> = (0..100).map(|i| format!("k{i:03}")).collect();
-    let bytes = to_wire(&strings);
-    let list = view_wire::<Vec<String>>(&bytes).expect("view");
+    let bytes = encode(&strings).to_bytes();
+    let list = decode(&bytes).view::<Vec<String>>().expect("view");
     assert_eq!(list.binary_search_by(|s| s.cmp("k042")), Ok(42));
     assert_eq!(list.binary_search_by(|s| s.cmp("k042x")), Err(43));
     assert_eq!(list.binary_search_by(|s| s.cmp("a")), Err(0));
@@ -139,31 +139,37 @@ fn a_sorted_list_of_strings_is_binary_searched() {
 #[test]
 fn an_element_out_of_a_length_only_list_is_its_own_encoding() {
     let strings = vec!["a".to_string(), "bcd".to_string(), String::new()];
-    let bytes = to_wire(&strings);
-    let list = view_wire::<Vec<String>>(&bytes).expect("view");
+    let bytes = encode(&strings).to_bytes();
+    let list = decode(&bytes).view::<Vec<String>>().expect("view");
     for (i, s) in strings.iter().enumerate() {
         let out = list.wire(i).expect("in range");
-        assert_eq!(out.bytes(), to_wire(s).as_slice(), "{i}");
-        assert_eq!(out.decode().as_ref(), Ok(s));
+        assert_eq!(out.bytes(), encode(s).to_bytes().as_slice(), "{i}");
+        assert_eq!(out.value().as_ref(), Ok(s));
     }
     assert!(list.wire(3).is_none());
 
     let numbers = vec![vec![1u32, 2], vec![], vec![9]];
-    let bytes = to_wire(&numbers);
-    let list = view_wire::<Vec<Vec<u32>>>(&bytes).expect("view");
+    let bytes = encode(&numbers).to_bytes();
+    let list = decode(&bytes).view::<Vec<Vec<u32>>>().expect("view");
     for (i, n) in numbers.iter().enumerate() {
-        assert_eq!(list.wire(i).expect("in range").bytes(), to_wire(n));
+        assert_eq!(
+            list.wire(i).expect("in range").bytes(),
+            encode(n).to_bytes()
+        );
     }
 
     // And at depth: a string out of the lists of strings of a struct.
     let nested = vec![vec!["x".to_string(), "yz".to_string()], vec![]];
-    let bytes = to_wire(&nested);
-    let outer = view_wire::<Vec<Vec<String>>>(&bytes).expect("view");
-    assert_eq!(outer.wire(0).expect("0").bytes(), to_wire(&nested[0]));
+    let bytes = encode(&nested).to_bytes();
+    let outer = decode(&bytes).view::<Vec<Vec<String>>>().expect("view");
+    assert_eq!(
+        outer.wire(0).expect("0").bytes(),
+        encode(&nested[0]).to_bytes()
+    );
     let inner = outer.get(0).expect("0");
     assert_eq!(
         inner.wire(1).expect("1").bytes(),
-        to_wire(&"yz".to_string())
+        encode(&"yz".to_string()).to_bytes()
     );
 }
 
@@ -178,7 +184,7 @@ fn an_end_past_the_region_is_eof() {
         Err(Error::UnexpectedEof)
     );
     assert_eq!(
-        from_wire::<Vec<String>>(&concat(&[&le32(2), &region])),
+        decode(&concat(&[&le32(2), &region])).value::<Vec<String>>(),
         Err(Error::UnexpectedEof)
     );
 }
@@ -208,17 +214,17 @@ fn an_end_not_divisible_by_the_inner_stride_is_eof() {
     // One `Vec<u32>` of 3 bytes.
     let bytes = concat(&[&le32(1), &le32(3), &[1, 2, 3]]);
     assert_eq!(
-        from_wire::<Vec<Vec<u32>>>(&bytes),
+        decode(&bytes).value::<Vec<Vec<u32>>>(),
         Err(Error::UnexpectedEof)
     );
     assert_eq!(
-        view_wire::<Vec<Vec<u32>>>(&bytes).map(|_| ()),
+        decode(&bytes).view::<Vec<Vec<u32>>>().map(|_| ()),
         Err(Error::UnexpectedEof)
     );
     // The first of two: 4 bytes, then 5 more (an element of 5).
     let bytes = concat(&[&le32(2), &le32(4), &le32(9), &[0; 9]]);
     assert_eq!(
-        from_wire::<Vec<Vec<u32>>>(&bytes),
+        decode(&bytes).value::<Vec<Vec<u32>>>(),
         Err(Error::UnexpectedEof)
     );
 }
@@ -226,17 +232,17 @@ fn an_end_not_divisible_by_the_inner_stride_is_eof() {
 #[test]
 fn a_count_the_buffer_cannot_hold_is_eof() {
     assert_eq!(
-        from_wire::<Vec<String>>(&le32(1000)),
+        decode(&le32(1000)).value::<Vec<String>>(),
         Err(Error::UnexpectedEof)
     );
     assert_eq!(
-        from_wire::<Vec<Vec<u8>>>(&concat(&[&le32(u32::MAX), &[0; 16]])),
+        decode(&concat(&[&le32(u32::MAX), &[0; 16]])).value::<Vec<Vec<u8>>>(),
         Err(Error::UnexpectedEof)
     );
-    let bytes = to_wire(&vec!["a".to_string(), "bc".to_string()]);
+    let bytes = encode(&vec!["a".to_string(), "bc".to_string()]).to_bytes();
     for cut in 4..bytes.len() {
         assert_eq!(
-            from_wire::<Vec<String>>(&bytes[..cut]),
+            decode(&bytes[..cut]).value::<Vec<String>>(),
             Err(Error::UnexpectedEof),
             "cut at {cut}"
         );
@@ -245,12 +251,13 @@ fn a_count_the_buffer_cannot_hold_is_eof() {
 
 #[test]
 fn a_bad_string_in_a_list_keeps_its_own_fault() {
-    let mut bytes = to_wire(&vec!["ok".to_string(), "no".to_string()]);
+    let mut bytes =
+        encode(&vec!["ok".to_string(), "no".to_string()]).to_bytes();
     let last = bytes.len() - 1;
     bytes[last] = 0xFF;
-    assert_eq!(from_wire::<Vec<String>>(&bytes), Err(Error::Utf8));
+    assert_eq!(decode(&bytes).value::<Vec<String>>(), Err(Error::Utf8));
     assert_eq!(
-        view_wire::<Vec<String>>(&bytes).map(|_| ()),
+        decode(&bytes).view::<Vec<String>>().map(|_| ()),
         Err(Error::Utf8)
     );
 }
