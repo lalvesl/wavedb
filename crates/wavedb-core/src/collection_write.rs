@@ -20,7 +20,7 @@ use crate::record::{
 };
 use crate::store::{Store, Write};
 use crate::traits::NonUniqueStruct;
-use crate::wire::to_wire;
+use crate::wire::encode;
 
 impl<T: NonUniqueStruct> Collection<T> {
     /// Insert `value` as a new record: mints its timestamp-keyed [`Id`] (the
@@ -116,7 +116,7 @@ impl<T: NonUniqueStruct> Collection<T> {
             id,
             kind: MutationKind::Saved,
             meta: Some(meta),
-            body: to_wire(value),
+            body: encode(value).to_bytes(),
         });
         Ok(())
     }
@@ -219,7 +219,7 @@ impl<T: NonUniqueStruct> Collection<T> {
             id,
             kind: MutationKind::Saved,
             meta: Some(live_meta),
-            body: to_wire(value),
+            body: encode(value).to_bytes(),
         });
         Ok(())
     }

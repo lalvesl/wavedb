@@ -34,7 +34,7 @@ use crate::record;
 use crate::store::Store;
 use crate::traits::{NonUniqueStruct, WaveDbStruct};
 use crate::u48::U48;
-use crate::wire::{WaveWire, to_wire};
+use crate::wire::{WaveWire, encode};
 
 /// One catch-up item — what each `Reply::Values` entry of a `Changes`
 /// answer encodes.
@@ -219,8 +219,8 @@ where
 /// every entry wire-encoded.
 fn values(cursor: u64, changes: &[Change]) -> Reply {
     let mut entries = Vec::with_capacity(1 + changes.len());
-    entries.push(to_wire(&Change::Cursor(cursor)));
-    entries.extend(changes.iter().map(to_wire));
+    entries.push(encode(&Change::Cursor(cursor)).to_bytes());
+    entries.extend(changes.iter().map(|c| encode(c).to_bytes()));
     Reply::Values(entries)
 }
 
@@ -243,7 +243,7 @@ mod tests {
     use crate::store::Store;
     use crate::traits::{NonUniqueStruct, Shape, WaveDbStruct};
     use crate::u48::U48;
-    use crate::wire::{WaveWire, from_wire};
+    use crate::wire::{WaveWire, decode};
 
     const TENANT: u32 = 11;
 
@@ -341,13 +341,13 @@ mod tests {
         }
     }
 
-    fn decode(reply: Reply) -> (u64, Vec<Change>) {
+    fn changes_of(reply: Reply) -> (u64, Vec<Change>) {
         let Reply::Values(entries) = reply else {
             panic!("changes answer as values");
         };
         let mut changes: Vec<Change> = entries
             .iter()
-            .map(|bytes| from_wire::<Change>(bytes).unwrap())
+            .map(|bytes| decode(bytes).value::<Change>().unwrap())
             .collect();
         let Change::Cursor(cursor) = changes.remove(0) else {
             panic!("the cursor rides first");
@@ -364,7 +364,7 @@ mod tests {
             let col = Collection::<Doc>::at(pivot, tenant());
 
             // Registration on an empty collection: tail 0, no events.
-            let (start, changes) = decode(
+            let (start, changes) = changes_of(
                 collection_changes::<Doc, _>(&store, pivot, tenant(), None)
                     .await
                     .unwrap(),
@@ -379,7 +379,7 @@ mod tests {
             // Since the registration cursor: `a` once (its live version,
             // metadata riding for verbatim adoption), `b`'s removal —
             // instant order, the removal last.
-            let (cursor, changes) = decode(
+            let (cursor, changes) = changes_of(
                 collection_changes::<Doc, _>(
                     &store,
                     pivot,
@@ -394,7 +394,7 @@ mod tests {
                 panic!("the live record first (older instant)");
             };
             assert_eq!(*id, a);
-            assert_eq!(from_wire::<Doc>(body).unwrap(), Doc { n: 10 });
+            assert_eq!(decode(body).value::<Doc>().unwrap(), Doc { n: 10 });
             let Succession::CreatedAt(a_live) = meta.succession else {
                 panic!("a live version's metadata");
             };
@@ -406,7 +406,7 @@ mod tests {
             assert_eq!(cursor, *removed_at, "the cursor advances to the tail");
 
             // Caught up: nothing past the new cursor.
-            let (again, rest) = decode(
+            let (again, rest) = changes_of(
                 collection_changes::<Doc, _>(
                     &store,
                     pivot,
@@ -436,7 +436,7 @@ mod tests {
 
             // Everything since the beginning of time.
             let watched = Watched::new(&store);
-            let (cursor, changes) = decode(
+            let (cursor, changes) = changes_of(
                 collection_changes::<Doc, _>(
                     &watched,
                     pivot,
@@ -452,7 +452,7 @@ mod tests {
                     let Change::Saved(_, _, body) = c else {
                         panic!("inserts only")
                     };
-                    from_wire::<Doc>(body).unwrap().n
+                    decode(body).value::<Doc>().unwrap().n
                 })
                 .collect();
             assert_eq!(bodies, (0..n).collect::<Vec<_>>());
@@ -475,7 +475,7 @@ mod tests {
             // And a caught-up client pays a constant: the pivot, and one
             // empty read of each chain.
             let watched = Watched::new(&store);
-            let (again, rest) = decode(
+            let (again, rest) = changes_of(
                 collection_changes::<Doc, _>(
                     &watched,
                     pivot,
@@ -498,7 +498,7 @@ mod tests {
             save_unique(&node, tenant(), &Cfg { v: 1 }).await.unwrap();
 
             // A mirror adopts V1 while it is live (cursor = its instant).
-            let (v1_cursor, changes) = decode(
+            let (v1_cursor, changes) = changes_of(
                 unique_changes::<Cfg, _>(&node, tenant(), Some(0))
                     .await
                     .unwrap(),
@@ -512,7 +512,7 @@ mod tests {
                     &cache,
                     tenant(),
                     meta,
-                    &from_wire::<Cfg>(&body).unwrap(),
+                    &decode(&body).value::<Cfg>().unwrap(),
                 )
                 .await
                 .unwrap();
@@ -524,7 +524,7 @@ mod tests {
 
             // Catch-up from the mirror's cursor: V2 then V3, oldest first,
             // each in live form — adopting in order replays the chain.
-            let (cursor, changes) = decode(
+            let (cursor, changes) = changes_of(
                 unique_changes::<Cfg, _>(&node, tenant(), Some(v1_cursor))
                     .await
                     .unwrap(),
@@ -535,7 +535,7 @@ mod tests {
                     let Change::Saved(_, _, body) = c else {
                         panic!("saves only")
                     };
-                    from_wire::<Cfg>(body).unwrap().v
+                    decode(body).value::<Cfg>().unwrap().v
                 })
                 .collect();
             assert_eq!(versions, vec![2, 3]);
@@ -547,7 +547,7 @@ mod tests {
                     &cache,
                     tenant(),
                     meta,
-                    &from_wire::<Cfg>(&body).unwrap(),
+                    &decode(&body).value::<Cfg>().unwrap(),
                 )
                 .await
                 .unwrap();
@@ -556,7 +556,7 @@ mod tests {
                 get_unique::<Cfg, _>(&cache, tenant())
                     .await
                     .unwrap()
-                    .map(|w| w.decode().unwrap()),
+                    .map(|w| w.value().unwrap()),
                 Some(Cfg { v: 3 })
             );
             // The strongest claim: every stored byte — the live anchor AND
@@ -571,13 +571,13 @@ mod tests {
 
             // Caught up; and a cursor the chain never knew degrades to the
             // live version alone.
-            let (again, rest) = decode(
+            let (again, rest) = changes_of(
                 unique_changes::<Cfg, _>(&node, tenant(), Some(cursor))
                     .await
                     .unwrap(),
             );
             assert_eq!((again, rest.len()), (cursor, 0));
-            let (_, unknown) = decode(
+            let (_, unknown) = changes_of(
                 unique_changes::<Cfg, _>(&node, tenant(), Some(v1_cursor + 1))
                     .await
                     .unwrap(),
