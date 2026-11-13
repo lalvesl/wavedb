@@ -31,6 +31,22 @@
 //!   RFC 0091) takes zstd's place with one plain gzip member, the browser's
 //!   codec; the compression's type-state names the codec, so the two on one
 //!   chain do not compile, and the reader names the one the writer used.
+//! - **Bytes out are a `ThinSlice<u8>`, allocated once (RFC 0092).** A plain
+//!   (or only checked) encoding knows its length before it is written,
+//!   `STACK_SIZE` plus `heap_size()` (plus the 4-byte CRC): it is written
+//!   straight into a block of that length by [`Out`](crate::Out), the
+//!   `ThinSlice` the caller keeps, with no `Vec` in between. A compressed or
+//!   encrypted output learns its length at the end, and costs **one copy**
+//!   (the codec's own `Vec` moved into the block, or framed into it by the
+//!   CRC stage), not a buffer at the codec's bound (zstd's `compress_bound`,
+//!   deflate's, the AEAD's 28 bytes) shrunk after. Why: the codec crates
+//!   write into a `Vec` they grow, so a bound buffer would have to be
+//!   handed to them as a slice and shrunk by a reallocation, which the
+//!   allocator may answer with a copy anyway; the one copy is a `memcpy`
+//!   of the already-smaller output, beside the compression or the cipher
+//!   it follows. `encode(&v).wire()` exists on the plain chain alone: a
+//!   `Wire<T>` holds `[stack][heap]`, and a stage's frame has no view to
+//!   borrow.
 //! - **The stages are types.** A stage applies once (a second `.checked()`
 //!   does not compile), a pipeline with compression or encryption is the
 //!   only one whose `to_bytes` can fail, and `view` exists only without
@@ -39,7 +55,10 @@
 
 use core::marker::PhantomData;
 
-use crate::{Result, WaveWire, to_wire};
+use tools::ThinSlice;
+
+use crate::out::plain;
+use crate::{Result, WaveWire, Wire};
 
 #[cfg(any(feature = "encrypt", feature = "encrypt-gcm"))]
 mod crypt;
@@ -251,10 +270,10 @@ impl Codec for Gzip {
 pub trait Framing: sealed::Sealed {
     /// `value`'s encoding, framed.
     #[doc(hidden)]
-    fn encode<T: WaveWire>(value: &T) -> Vec<u8>;
+    fn encode<T: WaveWire>(value: &T) -> ThinSlice<u8>;
     /// `payload` (already encoded), framed.
     #[doc(hidden)]
-    fn seal(payload: Vec<u8>) -> Vec<u8>;
+    fn seal(payload: Vec<u8>) -> ThinSlice<u8>;
     /// The payload inside `bytes`, checked.
     ///
     /// # Errors
@@ -264,12 +283,12 @@ pub trait Framing: sealed::Sealed {
 }
 
 impl Framing for Off {
-    fn encode<T: WaveWire>(value: &T) -> Vec<u8> {
-        to_wire(value)
+    fn encode<T: WaveWire>(value: &T) -> ThinSlice<u8> {
+        plain(value)
     }
 
-    fn seal(payload: Vec<u8>) -> Vec<u8> {
-        payload
+    fn seal(payload: Vec<u8>) -> ThinSlice<u8> {
+        ThinSlice::from_vec(payload)
     }
 
     fn payload(bytes: &[u8]) -> Result<&[u8]> {
@@ -279,11 +298,23 @@ impl Framing for Off {
 
 #[cfg(feature = "validation")]
 impl Framing for On {
-    fn encode<T: WaveWire>(value: &T) -> Vec<u8> {
-        crate::to_wire_checked(value)
+    fn encode<T: WaveWire>(value: &T) -> ThinSlice<u8> {
+        let mut out = crate::Out::with_len(
+            crate::CRC_PREFIX_LEN + T::STACK_SIZE + value.heap_size(),
+        );
+        out.resize(crate::CRC_PREFIX_LEN, 0); // the slot, patched below
+        value.encode_stack(&mut out);
+        value.encode_heap(&mut out);
+        let crc = crc32fast::hash(
+            out.written()
+                .get(crate::CRC_PREFIX_LEN..)
+                .unwrap_or_default(),
+        );
+        out.patch(0, &crc.to_le_bytes());
+        out.finish()
     }
 
-    fn seal(payload: Vec<u8>) -> Vec<u8> {
+    fn seal(payload: Vec<u8>) -> ThinSlice<u8> {
         crate::checked::seal(&payload)
     }
 
@@ -426,8 +457,19 @@ impl<'a, T, Crc, Zip> Encode<'a, T, Crc, Zip, Off> {
 impl<T: WaveWire, Crc: Framing> Encode<'_, T, Crc, Off, Off> {
     /// The bytes.
     #[must_use]
-    pub fn to_bytes(self) -> Vec<u8> {
+    pub fn to_bytes(self) -> ThinSlice<u8> {
         Crc::encode(self.value)
+    }
+}
+
+impl<T: WaveWire> Encode<'_, T, Off, Off, Off> {
+    /// The plain encoding in a [`Wire`]: its buffer is the `[stack][heap]`
+    /// and nothing else, so this exists on a plain chain alone (a stage
+    /// frames, compresses or encrypts the bytes, which a `Wire`'s views
+    /// could not borrow from).
+    #[must_use]
+    pub fn wire(self) -> Wire<T> {
+        Wire::new(plain(self.value), 0)
     }
 }
 
@@ -438,17 +480,17 @@ impl<T: WaveWire, Crc: Framing, Z: Codec> Encode<'_, T, Crc, Z, Off> {
     /// # Errors
     /// [`Error::Compress`](crate::Error::Compress) when the codec fails,
     /// which only an allocation can make it do.
-    pub fn to_bytes(self) -> Result<Vec<u8>> {
-        let compressed = Z::compress(&to_wire(self.value), self.level)?;
+    pub fn to_bytes(self) -> Result<ThinSlice<u8>> {
+        let compressed = Z::compress(&plain(self.value), self.level)?;
         Ok(Crc::seal(compressed))
     }
 }
 
 #[cfg(any(feature = "encrypt", feature = "encrypt-gcm"))]
 impl<T: WaveWire, Crc: Framing, Zip, E: Cipher> Encode<'_, T, Crc, Zip, E> {
-    fn encrypted(&self, plain: &[u8]) -> Result<Vec<u8>> {
+    fn encrypted(&self, raw: &[u8]) -> Result<ThinSlice<u8>> {
         let (key, nonce) = self.secret.ok_or(crate::Error::Encrypt)?;
-        E::encrypt(plain, key, nonce).map(Crc::seal)
+        E::encrypt(raw, key, nonce).map(Crc::seal)
     }
 }
 
@@ -459,8 +501,8 @@ impl<T: WaveWire, Crc: Framing, E: Cipher> Encode<'_, T, Crc, Off, E> {
     /// # Errors
     /// [`Error::Encrypt`](crate::Error::Encrypt) for a plaintext too long
     /// for the cipher.
-    pub fn to_bytes(self) -> Result<Vec<u8>> {
-        self.encrypted(&to_wire(self.value))
+    pub fn to_bytes(self) -> Result<ThinSlice<u8>> {
+        self.encrypted(&plain(self.value))
     }
 }
 
@@ -475,8 +517,8 @@ impl<T: WaveWire, Crc: Framing, Z: Codec, E: Cipher> Encode<'_, T, Crc, Z, E> {
     /// [`Error::Compress`](crate::Error::Compress), or
     /// [`Error::Encrypt`](crate::Error::Encrypt) for a plaintext too long
     /// for the cipher.
-    pub fn to_bytes(self) -> Result<Vec<u8>> {
-        let compressed = Z::compress(&to_wire(self.value), self.level)?;
+    pub fn to_bytes(self) -> Result<ThinSlice<u8>> {
+        let compressed = Z::compress(&plain(self.value), self.level)?;
         self.encrypted(&compressed)
     }
 }

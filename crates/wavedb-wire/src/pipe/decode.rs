@@ -12,7 +12,10 @@ use super::On;
 #[cfg(any(feature = "encrypt", feature = "encrypt-gcm"))]
 use super::{Cipher, EncryptionKey};
 use super::{Framing, Off};
-use crate::{Result, WaveWire, Wire, from_wire, view_wire};
+use tools::ThinSlice;
+
+use crate::view::{value_of, view_of};
+use crate::{Result, WaveWire, Wire};
 
 /// Bytes on their way to a value: [`decode`], the stages they were
 /// written with, then `value`, `view` or `wire`.
@@ -113,9 +116,9 @@ impl<'a, Crc: Framing> Decode<'a, Crc, Off, Off> {
     /// The value, owned.
     ///
     /// # Errors
-    /// The frame's check, then every error [`from_wire`] raises.
+    /// The frame's check, then every error a decode raises.
     pub fn value<T: WaveWire>(self) -> Result<T> {
-        from_wire(Crc::payload(self.bytes)?)
+        value_of(Crc::payload(self.bytes)?)
     }
 
     /// The value, borrowed from the bytes.
@@ -123,7 +126,7 @@ impl<'a, Crc: Framing> Decode<'a, Crc, Off, Off> {
     /// # Errors
     /// As [`value`](Self::value).
     pub fn view<T: WaveWire>(self) -> Result<T::Ref<'a>> {
-        view_wire::<T>(Crc::payload(self.bytes)?)
+        view_of::<T>(Crc::payload(self.bytes)?)
     }
 
     /// The value's encoding in a buffer of its own, checked.
@@ -132,8 +135,8 @@ impl<'a, Crc: Framing> Decode<'a, Crc, Off, Off> {
     /// As [`value`](Self::value).
     pub fn wire<T: WaveWire>(self) -> Result<Wire<T>> {
         let payload = Crc::payload(self.bytes)?;
-        view_wire::<T>(payload)?;
-        Ok(Wire::new(payload.into(), 0))
+        view_of::<T>(payload)?;
+        Ok(Wire::new(ThinSlice::from_slice(payload), 0))
     }
 }
 
@@ -149,10 +152,10 @@ macro_rules! owned_terminals {
         /// The value, owned.
         ///
         /// # Errors
-        /// As [`bytes`](Self::bytes), then every error [`from_wire`]
+        /// As [`bytes`](Self::bytes), then every error a decode
         /// raises.
         pub fn value<T: WaveWire>(self) -> Result<T> {
-            from_wire(&self.bytes()?)
+            value_of(&self.bytes()?)
         }
 
         /// The value's encoding in a buffer of its own, checked: its views
@@ -162,8 +165,8 @@ macro_rules! owned_terminals {
         /// As [`value`](Self::value).
         pub fn wire<T: WaveWire>(self) -> Result<Wire<T>> {
             let raw = self.bytes()?;
-            view_wire::<T>(&raw)?;
-            Ok(Wire::new(raw.into_boxed_slice(), 0))
+            view_of::<T>(&raw)?;
+            Ok(Wire::new(raw, 0))
         }
     };
 }
@@ -177,8 +180,8 @@ impl<Crc: Framing, Z: Codec> Decode<'_, Crc, Z, Off> {
     /// [`Error::Decompress`](crate::Error::Decompress) for bytes that are
     /// not one frame of the codec's, of a known size, or do not decompress
     /// to it.
-    pub fn bytes(self) -> Result<Vec<u8>> {
-        Z::decompress(Crc::payload(self.bytes)?)
+    pub fn bytes(self) -> Result<ThinSlice<u8>> {
+        Z::decompress(Crc::payload(self.bytes)?).map(ThinSlice::from_vec)
     }
 
     owned_terminals!();
@@ -191,8 +194,9 @@ impl<Crc: Framing, E: Cipher> Decode<'_, Crc, Off, E> {
     /// # Errors
     /// The frame's check, then [`Error::Decrypt`](crate::Error::Decrypt)
     /// for a frame that does not authenticate under the key.
-    pub fn bytes(self) -> Result<Vec<u8>> {
+    pub fn bytes(self) -> Result<ThinSlice<u8>> {
         E::decrypt(Crc::payload(self.bytes)?, self.key()?)
+            .map(ThinSlice::from_vec)
     }
 
     owned_terminals!();
@@ -210,9 +214,9 @@ impl<Crc: Framing, Z: Codec, E: Cipher> Decode<'_, Crc, Z, E> {
     /// The frame's check, [`Error::Decrypt`](crate::Error::Decrypt) for a
     /// frame that does not authenticate under the key, then
     /// [`Error::Decompress`](crate::Error::Decompress).
-    pub fn bytes(self) -> Result<Vec<u8>> {
+    pub fn bytes(self) -> Result<ThinSlice<u8>> {
         let frame = E::decrypt(Crc::payload(self.bytes)?, self.key()?)?;
-        Z::decompress(&frame)
+        Z::decompress(&frame).map(ThinSlice::from_vec)
     }
 
     owned_terminals!();
