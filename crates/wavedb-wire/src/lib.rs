@@ -73,6 +73,9 @@ pub use layout::END_BYTES;
 pub use list::{ListIter, ListRef};
 pub use map::{MapIter, MapRef};
 pub use out::Out;
+// What the pipelines hand out as bytes: re-exported so a caller needs no
+// `tools` dependency of its own.
+pub use tools::ThinSlice;
 pub use view::Wire;
 
 // The crc32-framed encoding.

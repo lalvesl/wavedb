@@ -242,7 +242,7 @@ impl<K: Inspect + Ord, V: Inspect> Inspect for BTreeMap<K, V> {
 
 impl<T: WaveWire + Inspect> Inspect for Wire<T> {
     fn inspect<S: Serializer>(&self, s: S) -> Result<S::Ok, S::Error> {
-        let value = self.decode().map_err(S::Error::custom)?;
+        let value = self.value().map_err(S::Error::custom)?;
         value.inspect(s)
     }
 }

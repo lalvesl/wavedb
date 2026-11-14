@@ -122,6 +122,6 @@ fn enum_variants_take_serdes_external_tag() {
 
 #[test]
 fn a_wire_buffer_prints_as_its_decoded_value() {
-    let wire: Wire<Inner> = Wire::encode(&Inner { id: 5 });
+    let wire: Wire<Inner> = encode(&Inner { id: 5 }).wire();
     assert_eq!(serde_json::to_value(Json(&wire)).unwrap(), json!({"id": 5}));
 }
