@@ -17,7 +17,7 @@
 
 use std::collections::VecDeque;
 
-use wavedb_wire::{from_wire, to_wire};
+use wavedb_wire::{decode, encode};
 
 use crate::error::{Error, Result};
 use crate::frame::Auth;
@@ -128,14 +128,14 @@ impl WsSession {
     }
 
     async fn send(&mut self, msg: &ClientMsg) -> Result<()> {
-        self.conn.send(&to_wire(msg)).await?;
+        self.conn.send(&encode(msg).to_bytes()).await?;
         Ok(())
     }
 
     async fn next_msg(&mut self) -> Result<Option<ServerMsg>> {
         match self.conn.recv().await? {
             None => Ok(None),
-            Some(bytes) => Ok(Some(from_wire::<ServerMsg>(&bytes)?)),
+            Some(bytes) => Ok(Some(decode(&bytes).value::<ServerMsg>()?)),
         }
     }
 }
@@ -148,7 +148,7 @@ mod tests {
     use wavedb_platform::ws::codec::{
         self, Messages, Msg, OP_BINARY, OP_CLOSE,
     };
-    use wavedb_wire::{from_wire, to_wire};
+    use wavedb_wire::{decode, encode};
 
     use super::WsSession;
     use crate::frame::Auth;
@@ -166,7 +166,7 @@ mod tests {
             id: Id::new(n, U48::from(1u32), false, 0),
             kind: EventKind::Saved,
             meta: None,
-            body: vec![7],
+            body: vec![7].into(),
         }
     }
 
@@ -190,11 +190,13 @@ mod tests {
         let Ok(Some(Msg::Binary(bytes))) = msgs.next(true).await else {
             panic!("expected a client message");
         };
-        from_wire::<ClientMsg>(&bytes).expect("decode client msg")
+        decode(&bytes)
+            .value::<ClientMsg>()
+            .expect("decode client msg")
     }
 
     async fn send_server(w: &mut WriteHalf, msg: &ServerMsg) {
-        codec::write_message(w, OP_BINARY, &to_wire(msg), false)
+        codec::write_message(w, OP_BINARY, &encode(msg).to_bytes(), false)
             .await
             .expect("server send");
     }
