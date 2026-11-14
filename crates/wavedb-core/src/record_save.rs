@@ -14,7 +14,7 @@ use crate::record::{
 use crate::store::{Store, Write};
 use crate::traits::Shape;
 use crate::u48::U48;
-use crate::wire::{WaveWire, from_wire};
+use crate::wire::{WaveWire, decode};
 
 /// One chained save's addressing and authorship, bundled for
 /// [`plan_chained_save`].
@@ -157,7 +157,7 @@ pub fn plan_chained_save_over<V: WaveWire>(
         plan.live_id,
         encode_record(plan.hash, &live_meta, value),
     ));
-    let old_value = from_wire::<V>(old_body)?;
+    let old_value = decode(old_body).value::<V>()?;
     writes.insert(0, Write::Expect(plan.hash, plan.live_id, Some(old_bytes)));
     Ok((writes, Some((authored, old_value)), live_meta))
 }

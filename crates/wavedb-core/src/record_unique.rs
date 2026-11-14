@@ -91,7 +91,7 @@ where
         id: anchor,
         kind: crate::notify::MutationKind::Saved,
         meta: Some(live_meta),
-        body: crate::wire::to_wire(value),
+        body: crate::wire::encode(value).to_bytes(),
     });
     Ok(())
 }
@@ -122,7 +122,7 @@ where
     if let Some(bytes) = store.get_of(T::STRUCT_HASH, anchor).await? {
         let (existing, body) =
             crate::record::split_record(T::STRUCT_HASH, &bytes)?;
-        if existing == meta && body == crate::wire::to_wire(value) {
+        if existing == meta && body == crate::wire::encode(value).to_bytes() {
             return Ok(());
         }
     }

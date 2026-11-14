@@ -13,7 +13,7 @@ use crate::route::Route;
 use crate::route_handle::RouteHandle;
 use crate::route_reply::{done, mismatch};
 use crate::traits::{NonUniqueStruct, UniqueStruct};
-use crate::wire::to_wire;
+use crate::wire::encode;
 
 impl<R: Route> RouteHandle<'_, R> {
     /// Run `op` on `struct_hash`'s owner: under its lease when the body
@@ -56,7 +56,7 @@ impl<R: Route> RouteHandle<'_, R> {
         durable: bool,
     ) -> Result<()> {
         let op = NodeOp::SaveUnique {
-            body: to_wire(value),
+            body: encode(value).to_bytes(),
             durable,
         };
         done(&self.run(T::STRUCT_HASH, op).await?)
@@ -80,7 +80,7 @@ impl<R: Route> RouteHandle<'_, R> {
         value: &T,
         durable: bool,
     ) -> Result<Id> {
-        let body = to_wire(value);
+        let body = encode(value).to_bytes();
         let op = NodeOp::Insert {
             pivot,
             body,
@@ -99,7 +99,7 @@ impl<R: Route> RouteHandle<'_, R> {
         value: &T,
         durable: bool,
     ) -> Result<()> {
-        let body = to_wire(value);
+        let body = encode(value).to_bytes();
         let op = NodeOp::Update {
             pivot,
             id,

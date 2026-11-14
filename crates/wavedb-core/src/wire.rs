@@ -14,7 +14,7 @@
 
 pub use wavedb_wire::{
     Cursor, END_BYTES, Error, ListIter, ListRef, MapIter, MapRef, Result,
-    WaveWire, Wire, from_wire, to_wire, to_wire_pair, view_wire,
+    WaveWire, Wire, decode, encode,
 };
 
 // The rest of the wire's surface by glob, so a derive naming
@@ -26,6 +26,4 @@ pub use wavedb_wire::*;
 // The crc32-framed checked encoding, behind the same-named `validation`
 // feature (forwarded to `wavedb-wire/validation` in Cargo.toml).
 #[cfg(feature = "validation")]
-pub use wavedb_wire::{
-    CRC_PREFIX_LEN, from_wire_checked, to_wire_checked, view_wire_checked,
-};
+pub use wavedb_wire::CRC_PREFIX_LEN;

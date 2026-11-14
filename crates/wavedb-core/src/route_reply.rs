@@ -8,7 +8,7 @@ use std::future::Future;
 use crate::error::{Error, Result};
 use crate::metadata::Metadata;
 use crate::node_op::NodeReply;
-use crate::wire::{WaveWire, Wire};
+use crate::wire::{ThinSlice, WaveWire, Wire};
 use futures::{Stream, StreamExt};
 
 /// A reply of the wrong kind: the node's own fault, never the caller's.
@@ -17,8 +17,8 @@ pub fn mismatch() -> Error {
 }
 
 /// Body bytes as a [`Wire`], checked when viewed.
-pub fn body<T: WaveWire>(bytes: Vec<u8>) -> Wire<T> {
-    Wire::new(bytes.into_boxed_slice(), 0)
+pub fn body<T: WaveWire>(bytes: ThinSlice<u8>) -> Wire<T> {
+    Wire::new(bytes, 0)
 }
 
 /// A `Value` reply as a [`Wire`] over the body bytes it carries: kept as

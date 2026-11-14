@@ -3,7 +3,7 @@
 use core::fmt;
 
 use crate::error::{Error, Result};
-use crate::wire::{Cursor, WaveWire};
+use crate::wire::{Cursor, Out, WaveWire};
 
 /// A `u64` constrained to 48 bits. Used for tenant and user identifiers.
 #[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Default)]
@@ -71,10 +71,10 @@ impl WaveWire for U48 {
     fn heap_size(&self) -> usize {
         0
     }
-    fn encode_stack(&self, stack: &mut Vec<u8>) {
+    fn encode_stack(&self, stack: &mut Out) {
         stack.extend_from_slice(&self.0.to_le_bytes()[..6]);
     }
-    fn encode_heap(&self, _heap: &mut Vec<u8>) {}
+    fn encode_heap(&self, _heap: &mut Out) {}
     // `Result` in this file is the core workspace alias (for `U48::new`); the WaveWire
     // trait wants the wire crate's, so spell it out here.
     fn decode(
@@ -92,7 +92,7 @@ impl WaveWire for U48 {
 mod tests {
     use super::U48;
     use crate::error::Error;
-    use crate::wire::{from_wire, to_wire};
+    use crate::wire::{decode, encode};
 
     #[test]
     fn bounds() {
@@ -113,9 +113,9 @@ mod tests {
             U48::from(42u32),
             U48::from_truncated(0x1234_5678_9ABC),
         ] {
-            let bytes = to_wire(&v);
+            let bytes = encode(&v).to_bytes();
             assert_eq!(bytes.len(), 6);
-            assert_eq!(from_wire::<U48>(&bytes), Ok(v));
+            assert_eq!(decode(&bytes).value::<U48>(), Ok(v));
         }
     }
 }
