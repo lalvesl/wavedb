@@ -8,7 +8,7 @@
 
 use wavedb_core::expose::{Command, Reply};
 use wavedb_core::{Error as CoreError, U48};
-use wavedb_wire::WaveWire;
+use wavedb_wire::{ThinSlice, WaveWire};
 
 use crate::sync::TopicCursor;
 
@@ -24,7 +24,7 @@ pub struct CommandFrame {
     /// The struct op; a function arm ignores it.
     pub command: Command,
     /// The op's wire payload, decoded by the matched arm.
-    pub payload: Vec<u8>,
+    pub payload: ThinSlice<u8>,
     /// A write's `_durable` twin (RFC 0072 §12): the node answers once the
     /// batch is durable on the owner's shard. One bit rather than four more
     /// commands; a read and a function ignore it.
@@ -37,7 +37,7 @@ impl CommandFrame {
     pub const fn new(
         struct_hash: u64,
         command: Command,
-        payload: Vec<u8>,
+        payload: ThinSlice<u8>,
     ) -> Self {
         Self {
             struct_hash,
@@ -224,7 +224,7 @@ impl Response {
 pub enum StreamFrame {
     /// One walk item's wire bytes (a record body, or a `(Metadata, body)`
     /// pair for a history walk).
-    Item(Vec<u8>),
+    Item(ThinSlice<u8>),
     /// A piggybacked sync delta (W7): the wire-encoded [`SyncReply`] for the
     /// request's declared poll topics. When present it **leads** the response
     /// (before any item), so the connection manager peels it off the front
@@ -232,7 +232,7 @@ pub enum StreamFrame {
     /// carried a `sync` declaration.
     ///
     /// [`SyncReply`]: crate::sync::SyncReply
-    Sync(Vec<u8>),
+    Sync(ThinSlice<u8>),
     /// The final word; nothing follows on the connection.
     End(Response),
 }
@@ -241,7 +241,7 @@ pub enum StreamFrame {
 mod tests {
     use wavedb_core::expose::{Command, Reply};
     use wavedb_core::{Error as CoreError, U48};
-    use wavedb_wire::{from_wire, to_wire};
+    use wavedb_wire::{decode, encode};
 
     use super::{
         Auth, CommandFrame, NodeError, NodeErrorKind, Request, Response,
@@ -257,7 +257,7 @@ mod tests {
                 durable: false,
                 struct_hash: 0xABCD,
                 command: Command::Save,
-                payload: vec![1, 2, 3],
+                payload: vec![1, 2, 3].into(),
             },
             sync: Vec::new(),
         }
@@ -266,7 +266,10 @@ mod tests {
     #[test]
     fn request_roundtrips_on_the_wire() {
         let r = request();
-        assert_eq!(from_wire::<Request>(&to_wire(&r)).unwrap(), r);
+        assert_eq!(
+            decode(&encode(&r).to_bytes()).value::<Request>().unwrap(),
+            r
+        );
     }
 
     #[test]
@@ -291,32 +294,52 @@ mod tests {
                 since: None,
             },
         ];
-        assert_eq!(from_wire::<Request>(&to_wire(&r)).unwrap(), r);
+        assert_eq!(
+            decode(&encode(&r).to_bytes()).value::<Request>().unwrap(),
+            r
+        );
     }
 
     #[test]
     fn sync_frame_roundtrips_on_the_wire() {
-        let f = StreamFrame::Sync(vec![9, 8, 7]);
-        assert_eq!(from_wire::<StreamFrame>(&to_wire(&f)).unwrap(), f);
+        let f = StreamFrame::Sync(vec![9, 8, 7].into());
+        assert_eq!(
+            decode(&encode(&f).to_bytes())
+                .value::<StreamFrame>()
+                .unwrap(),
+            f
+        );
     }
 
     #[test]
     fn response_roundtrips_both_arms() {
-        let ok = Response::Ok(Reply::Value(Some(vec![9])));
-        assert_eq!(from_wire::<Response>(&to_wire(&ok)).unwrap(), ok);
+        let ok = Response::Ok(Reply::Value(Some(vec![9].into())));
+        assert_eq!(
+            decode(&encode(&ok).to_bytes()).value::<Response>().unwrap(),
+            ok
+        );
 
         let err = Response::Err(NodeError {
             kind: NodeErrorKind::UnknownStructHash,
             struct_hash: 0xFEED,
             message: "unknown struct hash".into(),
         });
-        assert_eq!(from_wire::<Response>(&to_wire(&err)).unwrap(), err);
+        assert_eq!(
+            decode(&encode(&err).to_bytes())
+                .value::<Response>()
+                .unwrap(),
+            err
+        );
     }
 
     #[test]
     fn truncated_request_is_a_wire_error() {
-        let bytes = to_wire(&request());
-        assert!(from_wire::<Request>(&bytes[..bytes.len() - 2]).is_err());
+        let bytes = encode(&request()).to_bytes();
+        assert!(
+            decode(&bytes[..bytes.len() - 2])
+                .value::<Request>()
+                .is_err()
+        );
     }
 
     #[test]

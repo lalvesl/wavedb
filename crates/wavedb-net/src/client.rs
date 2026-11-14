@@ -17,7 +17,7 @@
 
 use futures::Stream;
 use wavedb_core::expose::{Command, Reply};
-use wavedb_wire::from_wire;
+use wavedb_wire::{ThinSlice, decode};
 
 use crate::error::{Error, Result};
 use crate::frame::{Auth, CommandFrame, NodeError, Response, StreamFrame};
@@ -73,7 +73,7 @@ impl NetClient {
         auth: Auth,
         struct_hash: u64,
         command: Command,
-        payload: Vec<u8>,
+        payload: ThinSlice<u8>,
     ) -> Result<Executed> {
         let frame = CommandFrame::new(struct_hash, command, payload);
         self.call_frame(auth, frame).await
@@ -95,7 +95,7 @@ impl NetClient {
                 .next_frame()
                 .await?
                 .ok_or(Error::Http("response ended before its End frame"))?;
-            match from_wire::<StreamFrame>(&bytes)? {
+            match decode(&bytes).value::<StreamFrame>()? {
                 StreamFrame::End(response) => {
                     return Ok(response.into_result());
                 }
@@ -119,7 +119,7 @@ impl NetClient {
         auth: Auth,
         struct_hash: u64,
         command: Command,
-        payload: Vec<u8>,
+        payload: ThinSlice<u8>,
     ) -> Result<Reply> {
         self.call(auth, struct_hash, command, payload)
             .await?
@@ -139,15 +139,17 @@ impl NetClient {
         auth: Auth,
         struct_hash: u64,
         command: Command,
-        payload: Vec<u8>,
-    ) -> Result<impl Stream<Item = Result<Vec<u8>>> + use<>> {
+        payload: ThinSlice<u8>,
+    ) -> Result<impl Stream<Item = Result<ThinSlice<u8>>> + use<>> {
         let frame = CommandFrame::new(struct_hash, command, payload);
         let frames = self.exchange(auth, frame).await?;
         Ok(futures::stream::unfold(Some(frames), |state| async move {
             let mut frames = state?;
             loop {
                 let item = match frames.next_frame().await {
-                    Ok(Some(bytes)) => match from_wire::<StreamFrame>(&bytes) {
+                    Ok(Some(bytes)) => match decode(&bytes)
+                        .value::<StreamFrame>()
+                    {
                         Ok(StreamFrame::Item(item)) => {
                             return Some((Ok(item), Some(frames)));
                         }

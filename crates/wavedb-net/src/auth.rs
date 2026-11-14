@@ -1,6 +1,6 @@
 //! Stateless access tokens — the M8 identity primitive.
 //!
-//! A token is `[to_wire(AccessClaims)][HMAC-SHA256 (32 bytes)]`, signed with
+//! A token is `[encode(AccessClaims).to_bytes()][HMAC-SHA256 (32 bytes)]`, signed with
 //! the node's secret. The node verifies per request — no token store, no
 //! session lookup on the hot path; expiry rides in the claims. The token
 //! travels **inside the request envelope** ([`Auth::Token`]), never in an
@@ -102,7 +102,7 @@ fn mac(secret: &[u8; 32], claims_wire: &[u8]) -> [u8; MAC_LEN] {
 /// Sign `claims` into token bytes: `[claims wire][mac]`.
 #[must_use]
 pub fn sign(secret: &[u8; 32], claims: &AccessClaims) -> Vec<u8> {
-    let mut bytes = wavedb_wire::to_wire(claims);
+    let mut bytes = wavedb_wire::encode(claims).to_bytes().to_vec();
     bytes.extend_from_slice(&mac(secret, &bytes));
     bytes
 }
@@ -131,7 +131,8 @@ pub fn verify(
         .unwrap_or_else(|_| unreachable!("32-byte HMAC key is always valid"));
     m.update(claims_wire);
     m.verify_slice(tag).map_err(|_| TokenError::BadSignature)?;
-    let claims: AccessClaims = wavedb_wire::from_wire(claims_wire)
+    let claims: AccessClaims = wavedb_wire::decode(claims_wire)
+        .value()
         .map_err(|_| TokenError::Malformed)?;
     if now >= claims.expires_at {
         return Err(TokenError::Expired);
