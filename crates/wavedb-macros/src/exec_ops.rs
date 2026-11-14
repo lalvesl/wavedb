@@ -113,7 +113,7 @@ pub fn unique_ops(name: &Ident) -> TokenStream {
     let save = op_fn(
         "save",
         &quote! {
-            let value: #name = ::wavedb_core::wire::from_wire(payload)?;
+            let value: #name = ::wavedb_core::wire::decode(payload).value()?;
             ::wavedb_core::collection::save_unique_as(store, caller.tenant, caller.user, &value)
                 .await?;
             ::core::result::Result::Ok(::wavedb_core::expose::Reply::Done)
@@ -144,7 +144,7 @@ pub fn unique_ops(name: &Ident) -> TokenStream {
             let (_pivot, since): (
                 ::core::option::Option<::wavedb_core::LocalId>,
                 ::core::option::Option<u64>,
-            ) = ::wavedb_core::wire::from_wire(payload)?;
+            ) = ::wavedb_core::wire::decode(payload).value()?;
             ::wavedb_core::expose::unique_changes::<#name, S>(
                 store, caller.tenant, since,
             )
@@ -186,7 +186,7 @@ fn nonunique_list_steps(name: &Ident) -> (TokenStream, TokenStream) {
         &quote! {
             let (pivot, index, offset, limit): (
                 ::wavedb_core::LocalId, u32, u64, u32,
-            ) = ::wavedb_core::wire::from_wire(payload)?;
+            ) = ::wavedb_core::wire::decode(payload).value()?;
             ::wavedb_core::expose::listed_values::<#name, S>(
                 store, pivot, caller.tenant, index as usize, offset, limit,
             )
@@ -197,7 +197,7 @@ fn nonunique_list_steps(name: &Ident) -> (TokenStream, TokenStream) {
         "list_len",
         &quote! {
             let (pivot, index): (::wavedb_core::LocalId, u32) =
-                ::wavedb_core::wire::from_wire(payload)?;
+                ::wavedb_core::wire::decode(payload).value()?;
             ::wavedb_core::expose::list_len_value::<#name, S>(
                 store, pivot, caller.tenant, index as usize,
             )
@@ -218,7 +218,7 @@ fn nonunique_changes_step(name: &Ident) -> TokenStream {
             let (pivot, since): (
                 ::core::option::Option<::wavedb_core::LocalId>,
                 ::core::option::Option<u64>,
-            ) = ::wavedb_core::wire::from_wire(payload)?;
+            ) = ::wavedb_core::wire::decode(payload).value()?;
             let ::core::option::Option::Some(pivot) = pivot else {
                 return #refuse;
             };
@@ -246,7 +246,7 @@ pub fn nonunique_ops(name: &Ident) -> TokenStream {
         &quote! {
             let _ = caller;
             let (pivot, id): (::wavedb_core::LocalId, ::wavedb_core::Id) =
-                ::wavedb_core::wire::from_wire(payload)?;
+                ::wavedb_core::wire::decode(payload).value()?;
             ::wavedb_core::expose::member_value::<#name, S>(store, pivot, id)
                 .await
         },
@@ -255,7 +255,7 @@ pub fn nonunique_ops(name: &Ident) -> TokenStream {
         "insert",
         &quote! {
             let (pivot, value): (::wavedb_core::LocalId, #name) =
-                ::wavedb_core::wire::from_wire(payload)?;
+                ::wavedb_core::wire::decode(payload).value()?;
             let col = ::wavedb_core::Collection::<#name>::at(pivot, caller.tenant)
                 .stamped_by(caller.user);
             let id = col.insert(store, &value).await?;
@@ -268,7 +268,7 @@ pub fn nonunique_ops(name: &Ident) -> TokenStream {
         "update",
         &quote! {
             let (pivot, id, value): (::wavedb_core::LocalId, ::wavedb_core::Id, #name) =
-                ::wavedb_core::wire::from_wire(payload)?;
+                ::wavedb_core::wire::decode(payload).value()?;
             ::wavedb_core::expose::check_member::<#name, S>(store, pivot, id)
                 .await?;
             let col = ::wavedb_core::Collection::<#name>::at(pivot, caller.tenant)
@@ -281,7 +281,7 @@ pub fn nonunique_ops(name: &Ident) -> TokenStream {
         "remove",
         &quote! {
             let (pivot, id): (::wavedb_core::LocalId, ::wavedb_core::Id) =
-                ::wavedb_core::wire::from_wire(payload)?;
+                ::wavedb_core::wire::decode(payload).value()?;
             ::wavedb_core::expose::check_member::<#name, S>(store, pivot, id)
                 .await?;
             let col = ::wavedb_core::Collection::<#name>::at(pivot, caller.tenant)
@@ -298,7 +298,7 @@ pub fn nonunique_ops(name: &Ident) -> TokenStream {
         "all",
         &quote! {
             let pivot: ::wavedb_core::LocalId =
-                ::wavedb_core::wire::from_wire(payload)?;
+                ::wavedb_core::wire::decode(payload).value()?;
             ::wavedb_core::expose::all_values::<#name, S>(store, pivot, caller.tenant)
                 .await
         },

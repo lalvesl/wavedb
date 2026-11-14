@@ -4,7 +4,7 @@
 // here two crates export a `WaveWire` derive (the `wavedb-wire` one re-exported
 // through core, and the `wavedb-macros` one under test). Import only the derive
 // being tested by name; reference the trait fully-qualified to avoid the clash.
-use wavedb_core::wire::{from_wire, to_wire};
+use wavedb_core::wire::{decode, encode};
 use wavedb_macros::WaveWire;
 
 #[derive(WaveWire, Debug, PartialEq, Clone)]
@@ -24,13 +24,13 @@ struct Unit;
 fn roundtrip<T: wavedb_core::wire::WaveWire + PartialEq + std::fmt::Debug>(
     value: &T,
 ) {
-    let bytes = to_wire(value);
+    let bytes = encode(value).to_bytes();
     assert_eq!(
         bytes.len(),
         <T as wavedb_core::wire::WaveWire>::STACK_SIZE
             + wavedb_core::wire::WaveWire::heap_size(value),
     );
-    let back: T = from_wire(&bytes).expect("decode");
+    let back: T = decode(&bytes).value().expect("decode");
     assert_eq!(&back, value);
 }
 
@@ -77,19 +77,22 @@ fn the_twin_views_and_comes_back() {
         c: vec![4, 5],
         d: Some(6),
     };
-    let bytes = to_wire(&value);
-    let view: NamedRef<'_> =
-        wavedb_core::wire::view_wire::<Named>(&bytes).expect("view");
+    let bytes = encode(&value).to_bytes();
+    let view: NamedRef<'_> = wavedb_core::wire::decode(&bytes)
+        .view::<Named>()
+        .expect("view");
     assert_eq!((view.a, view.b, view.d), (3, "wavedb", Some(6)));
     assert_eq!(view.c.to_vec(), [4, 5]);
     assert_eq!(Named::from(view), value);
-    let wire = wavedb_core::wire::Wire::<Named>::encode(&value);
+    let wire = wavedb_core::wire::encode(&value).wire();
     assert_eq!(Named::try_from(wire), Ok(value));
-    let tuple = to_wire(&Tuple(1, "t".into(), false));
-    let view = wavedb_core::wire::view_wire::<Tuple>(&tuple).expect("view");
+    let tuple = encode(&Tuple(1, "t".into(), false)).to_bytes();
+    let view = wavedb_core::wire::decode(&tuple)
+        .view::<Tuple>()
+        .expect("view");
     assert_eq!(Tuple::from(view), Tuple(1, "t".into(), false));
     assert_eq!(
-        wavedb_core::wire::view_wire::<Unit>(&[]).expect("view"),
+        wavedb_core::wire::decode(&[]).view::<Unit>().expect("view"),
         UnitRef
     );
 }

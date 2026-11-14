@@ -447,7 +447,7 @@ pub fn decode_validate(struct_hash: u64, bytes: &[u8]) -> wavedb_core::Result<()
 
 // Each arm's helper is generic — instantiated once per matched type, nothing boxed.
 fn validate<T: WaveDbStruct>(bytes: &[u8]) -> wavedb_core::Result<()> {
-    T::validate(&wavedb_core::from_wire::<T>(bytes)?)
+    T::validate(&wavedb_core::wire::decode(bytes).value::<T>()?)
 }
 ```
 

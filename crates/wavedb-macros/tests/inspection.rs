@@ -82,10 +82,10 @@ fn a_type_describes_its_declarations_in_order() {
 #[test]
 fn a_body_is_written_as_json_straight_to_a_writer() {
     use wavedb_core::inspect::{WriteError, write_json};
-    use wavedb_core::wire::to_wire;
+    use wavedb_core::wire::encode;
     let place = Place { name: "a".into(), city: "b".into(), rank: 3 };
     let mut out = Vec::new();
-    write_json::<Place, _>(&to_wire(&place), &mut out).unwrap();
+    write_json::<Place, _>(&encode(&place).to_bytes(), &mut out).unwrap();
     assert_eq!(out, br#"{"name":"a","city":"b","rank":3}"#);
     let refused = write_json::<Place, _>(&[1], &mut Vec::new());
     assert!(matches!(refused, Err(WriteError::Decode(_))));

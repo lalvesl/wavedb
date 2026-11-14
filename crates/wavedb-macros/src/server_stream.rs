@@ -95,7 +95,7 @@ pub fn expand(
                     };
                 let entries = collected
                     .iter()
-                    .map(::wavedb_core::wire::to_wire)
+                    .map(|item| ::wavedb_core::wire::encode(item).to_bytes())
                     .collect();
                 ::core::result::Result::Ok(
                     ::wavedb_core::expose::Reply::Values(entries),

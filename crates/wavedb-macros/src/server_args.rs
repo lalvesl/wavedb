@@ -20,7 +20,7 @@ pub fn decode_and_forward(args: &[Arg]) -> (TokenStream, Vec<&syn::Pat>) {
         1 => {
             let (p, t) = (&args[0].pat, &args[0].ty);
             quote! {
-                let #p: #t = ::wavedb_core::wire::from_wire(payload)
+                let #p: #t = ::wavedb_core::wire::decode(payload).value()
                     .map_err(::wavedb_core::Error::from)?;
             }
         }
@@ -28,7 +28,7 @@ pub fn decode_and_forward(args: &[Arg]) -> (TokenStream, Vec<&syn::Pat>) {
             let types = args.iter().map(|a| &a.ty);
             quote! {
                 let ( #(#pats),* ): ( #(#types),* ) =
-                    ::wavedb_core::wire::from_wire(payload)
+                    ::wavedb_core::wire::decode(payload).value()
                         .map_err(::wavedb_core::Error::from)?;
             }
         }
@@ -40,12 +40,12 @@ pub fn decode_and_forward(args: &[Arg]) -> (TokenStream, Vec<&syn::Pat>) {
 pub fn encode_payload(args: &[Arg]) -> TokenStream {
     let pats = args.iter().map(|a| a.pat.as_ref());
     match args.len() {
-        0 => quote!(::std::vec::Vec::new()),
+        0 => quote!(::wavedb_core::wire::ThinSlice::default()),
         1 => {
             let p = args[0].pat.as_ref();
-            quote!(::wavedb_core::wire::to_wire(&#p))
+            quote!(::wavedb_core::wire::encode(&#p).to_bytes())
         }
-        _ => quote!(::wavedb_core::wire::to_wire(&( #(#pats),* ))),
+        _ => quote!(::wavedb_core::wire::encode(&( #(#pats),* )).to_bytes()),
     }
 }
 

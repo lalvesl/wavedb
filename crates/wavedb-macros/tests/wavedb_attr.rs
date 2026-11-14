@@ -7,7 +7,7 @@
 
 use wavedb_core::index::Pivot as _;
 use wavedb_core::traits::{NonUniqueStruct, Shape, WaveDbStruct};
-use wavedb_core::wire::{WaveWire, from_wire, to_wire};
+use wavedb_core::wire::{WaveWire, decode, encode};
 use wavedb_macros::wavedb;
 
 #[wavedb]
@@ -61,8 +61,8 @@ fn unique_wire_roundtrips() {
         surname: "Lovelace".into(),
         phone: "555".into(),
     };
-    let bytes = to_wire(&u);
-    assert_eq!(from_wire::<AboutUser>(&bytes).unwrap(), u);
+    let bytes = encode(&u).to_bytes();
+    assert_eq!(decode(&bytes).value::<AboutUser>().unwrap(), u);
 }
 
 #[test]
@@ -85,8 +85,8 @@ fn a_pivot_holds_no_roots_whatever_it_declares() {
     // ranges of the type's lanes (RFC 0078), so both pivots are the same
     // shape and differ only by name.
     assert_eq!(
-        wavedb_core::wire::to_wire(&OrderPivot::default()),
-        wavedb_core::wire::to_wire(&NotePivot::default())
+        wavedb_core::wire::encode(&OrderPivot::default()).to_bytes(),
+        wavedb_core::wire::encode(&NotePivot::default()).to_bytes()
     );
     assert_eq!(<Order as NonUniqueStruct>::NUM_SECONDARIES, 2);
 }
@@ -94,9 +94,9 @@ fn a_pivot_holds_no_roots_whatever_it_declares() {
 #[test]
 fn pivot_id_roundtrips() {
     let h = OrderPivotId::new(wavedb_core::LocalId::new(99, true, 1));
-    let bytes = to_wire(&h);
+    let bytes = encode(&h).to_bytes();
     assert_eq!(bytes.len(), OrderPivotId::STACK_SIZE);
-    assert_eq!(from_wire::<OrderPivotId>(&bytes).unwrap(), h);
+    assert_eq!(decode(&bytes).value::<OrderPivotId>().unwrap(), h);
 }
 
 #[test]
@@ -119,6 +119,6 @@ fn nesting_via_pivot_id_field() {
         username: "ada".into(),
         notes: NotePivotId::new(wavedb_core::LocalId::new(5, false, 0)),
     };
-    let bytes = to_wire(&p);
-    assert_eq!(from_wire::<Profile>(&bytes).unwrap(), p);
+    let bytes = encode(&p).to_bytes();
+    assert_eq!(decode(&bytes).value::<Profile>().unwrap(), p);
 }

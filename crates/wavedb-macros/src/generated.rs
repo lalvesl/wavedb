@@ -63,7 +63,7 @@ fn natural_key_items(key_fields: Option<&[(Ident, syn::Type)]>) -> TokenStream {
         let extends = fields.iter().map(|(f, _)| {
             quote! {
                 bytes.extend_from_slice(
-                    &::wavedb_core::wire::to_wire(&self.#f),
+                    &::wavedb_core::wire::encode(&self.#f).to_bytes(),
                 );
             }
         });

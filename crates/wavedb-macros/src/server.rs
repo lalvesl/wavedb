@@ -284,7 +284,7 @@ pub fn expand(
                     ::core::result::Result::Ok(value) => {
                         ::core::result::Result::Ok(
                             ::wavedb_core::expose::Reply::Returned(
-                                ::wavedb_core::wire::to_wire(&value),
+                                ::wavedb_core::wire::encode(&value).to_bytes(),
                             ),
                         )
                     }
