@@ -9,6 +9,7 @@
 //! [`NetClient`](crate::NetClient) compile for both targets.
 
 use wavedb_platform::http::Body;
+use wavedb_wire::ThinSlice;
 
 use crate::error::{Error, Result};
 
@@ -66,7 +67,7 @@ impl FrameReader {
     ///
     /// # Errors
     /// A transport fault, an end mid-frame, or an oversized frame.
-    pub async fn next_frame(&mut self) -> Result<Option<Vec<u8>>> {
+    pub async fn next_frame(&mut self) -> Result<Option<ThinSlice<u8>>> {
         if !self.fill(4).await? {
             return Ok(None);
         }
@@ -82,11 +83,8 @@ impl FrameReader {
         if !self.fill(4 + len).await? {
             return Err(Error::Http("connection closed mid-frame"));
         }
-        let mut frame = self.buf.split_off(4);
-        self.buf.clear();
-        if frame.len() > len {
-            self.buf = frame.split_off(len);
-        }
+        let frame = ThinSlice::from_slice(&self.buf[4..4 + len]);
+        self.buf.drain(..4 + len);
         Ok(Some(frame))
     }
 }

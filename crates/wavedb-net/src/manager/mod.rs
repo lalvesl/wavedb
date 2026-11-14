@@ -35,6 +35,7 @@ use core::time::Duration;
 
 use futures::StreamExt;
 use futures::channel::{mpsc, oneshot};
+use wavedb_wire::ThinSlice;
 
 use crate::error::{Error, Result};
 use crate::frame::{Auth, CommandFrame};
@@ -61,12 +62,12 @@ pub(crate) struct ConnKey {
 /// The response frames of one POSTed exchange, pumped by the manager.
 #[derive(Debug)]
 pub(crate) struct PostFrames {
-    rx: mpsc::UnboundedReceiver<Result<Vec<u8>>>,
+    rx: mpsc::UnboundedReceiver<Result<ThinSlice<u8>>>,
 }
 
 impl PostFrames {
     /// The next `[len][bytes]` frame; `None` = the response ended cleanly.
-    pub(crate) async fn next_frame(&mut self) -> Result<Option<Vec<u8>>> {
+    pub(crate) async fn next_frame(&mut self) -> Result<Option<ThinSlice<u8>>> {
         self.rx.next().await.transpose()
     }
 }
@@ -220,7 +221,7 @@ mod tests {
     use wavedb_core::{Id, Metadata, Succession, U48};
     use wavedb_platform::io::{Listener, ReadHalf, WriteHalf};
     use wavedb_platform::ws::codec::{self, Messages, Msg, OP_BINARY};
-    use wavedb_wire::{from_wire, to_wire};
+    use wavedb_wire::{decode, encode};
 
     use futures::StreamExt as _;
 
@@ -251,12 +252,12 @@ mod tests {
             id: Id::new(topic.struct_hash, U48::from(1u32), false, 0),
             kind: EventKind::Saved,
             meta: None,
-            body: vec![1],
+            body: vec![1].into(),
         }
     }
 
     async fn send(w: &mut WriteHalf, msg: &ServerMsg) {
-        codec::write_message(w, OP_BINARY, &to_wire(msg), false)
+        codec::write_message(w, OP_BINARY, &encode(msg).to_bytes(), false)
             .await
             .expect("server send");
     }
@@ -266,7 +267,7 @@ mod tests {
     async fn serve_conn(mut msgs: Messages<ReadHalf>, mut w: WriteHalf) {
         while let Ok(Some(msg)) = msgs.next(true).await {
             let Msg::Binary(bytes) = msg else { continue };
-            match from_wire::<ClientMsg>(&bytes).expect("decode") {
+            match decode(&bytes).value::<ClientMsg>().expect("decode") {
                 ClientMsg::Hello(_) => send(&mut w, &ServerMsg::HelloOk).await,
                 ClientMsg::Subscribe(topic) => {
                     if topic == TRIGGER {
@@ -402,7 +403,7 @@ mod tests {
                 succession: Succession::CreatedAt(instant),
                 ..Metadata::default()
             }),
-            body: vec![1],
+            body: vec![1].into(),
         }
     }
 
@@ -413,10 +414,13 @@ mod tests {
             events: vec![saved_event(topic, 20)],
             cursors: vec![(topic, 20)],
         };
-        let end =
-            StreamFrame::End(Response::Ok(Reply::Returned(to_wire(&reply))));
+        let end = StreamFrame::End(Response::Ok(Reply::Returned(
+            encode(&reply).to_bytes(),
+        )));
         http::write_ok_head(w).await.expect("ok head");
-        http::write_frame(w, &to_wire(&end)).await.expect("frame");
+        http::write_frame(w, &encode(&end).to_bytes())
+            .await
+            .expect("frame");
     }
 
     /// One WS connection of the reconnect node: `Hello`, ack the subscribe,
@@ -428,7 +432,7 @@ mod tests {
         first: bool,
     ) {
         while let Ok(Some(Msg::Binary(bytes))) = msgs.next(true).await {
-            match from_wire::<ClientMsg>(&bytes).expect("decode") {
+            match decode(&bytes).value::<ClientMsg>().expect("decode") {
                 ClientMsg::Hello(_) => send(&mut w, &ServerMsg::HelloOk).await,
                 ClientMsg::Subscribe(topic) => {
                     send(&mut w, &ServerMsg::TopicOk(topic, 0)).await;
@@ -483,9 +487,9 @@ mod tests {
                                         .await;
                                     }
                                     Ok(Some(http::Incoming::Post(body))) => {
-                                        let request =
-                                            from_wire::<Request>(&body)
-                                                .expect("request");
+                                        let request = decode(&body)
+                                            .value::<Request>()
+                                            .expect("request");
                                         assert_eq!(
                                             request.frame.struct_hash,
                                             SYNC_STRUCT_HASH
@@ -557,8 +561,9 @@ mod tests {
                             else {
                                 return;
                             };
-                            let request =
-                                from_wire::<Request>(&body).expect("request");
+                            let request = decode(&body)
+                                .value::<Request>()
+                                .expect("request");
                             http::write_ok_head(&mut w).await.expect("ok head");
                             if request.frame.struct_hash == SYNC_STRUCT_HASH {
                                 // Poll register: seed the cursor at tail 100, no events.
@@ -567,11 +572,14 @@ mod tests {
                                     cursors: vec![(TOPIC_A, 100)],
                                 };
                                 let end = StreamFrame::End(Response::Ok(
-                                    Reply::Returned(to_wire(&reply)),
+                                    Reply::Returned(encode(&reply).to_bytes()),
                                 ));
-                                http::write_frame(&mut w, &to_wire(&end))
-                                    .await
-                                    .expect("end");
+                                http::write_frame(
+                                    &mut w,
+                                    &encode(&end).to_bytes(),
+                                )
+                                .await
+                                .expect("end");
                             } else {
                                 assert!(
                                     request
@@ -587,18 +595,22 @@ mod tests {
                                 };
                                 http::write_frame(
                                     &mut w,
-                                    &to_wire(&StreamFrame::Sync(to_wire(
-                                        &delta,
-                                    ))),
+                                    &encode(&StreamFrame::Sync(
+                                        encode(&delta).to_bytes(),
+                                    ))
+                                    .to_bytes(),
                                 )
                                 .await
                                 .expect("sync frame");
                                 let end = StreamFrame::End(Response::Ok(
-                                    Reply::Value(Some(vec![1])),
+                                    Reply::Value(Some(vec![1].into())),
                                 ));
-                                http::write_frame(&mut w, &to_wire(&end))
-                                    .await
-                                    .expect("end");
+                                http::write_frame(
+                                    &mut w,
+                                    &encode(&end).to_bytes(),
+                                )
+                                .await
+                                .expect("end");
                             }
                         });
                     });
@@ -639,7 +651,7 @@ mod tests {
                 durable: false,
                 struct_hash: 0x1234,
                 command: Command::Get,
-                payload: Vec::new(),
+                payload: Vec::new().into(),
             };
             let mut frames =
                 within!(post(&addr, auth, frame)).expect("command");

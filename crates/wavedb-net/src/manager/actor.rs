@@ -20,7 +20,7 @@ use std::rc::Rc;
 
 use futures::StreamExt;
 use futures::channel::{mpsc, oneshot};
-use wavedb_wire::{from_wire, to_wire};
+use wavedb_wire::{decode, encode};
 
 use super::tasks::{self, Here, InFlight, Post, Refuse};
 use super::{Cmd, ConnKey, PostFrames, WatchMode, poll, ws_conn};
@@ -208,7 +208,7 @@ pub(super) async fn run_post(post: Post) {
         Some(handle) => snapshot(handle).await,
         None => Vec::new(),
     };
-    let body = to_wire(&Request { auth, frame, sync });
+    let body = encode(&Request { auth, frame, sync }).to_bytes();
     let mut frames = match wavedb_platform::http::post(&addr, &body).await {
         Ok(stream) => FrameReader::new(stream),
         Err(e) => {
@@ -266,10 +266,11 @@ fn route_piggyback(
     handle: &mpsc::UnboundedSender<poll::PollCmd>,
     bytes: &[u8],
 ) -> bool {
-    let Ok(StreamFrame::Sync(delta)) = from_wire::<StreamFrame>(bytes) else {
+    let Ok(StreamFrame::Sync(delta)) = decode(bytes).value::<StreamFrame>()
+    else {
         return false;
     };
-    if let Ok(reply) = from_wire::<SyncReply>(&delta) {
+    if let Ok(reply) = decode(&delta).value::<SyncReply>() {
         let _ = handle.unbounded_send(poll::PollCmd::ApplyDelta(reply));
     }
     true // even an undecodable delta was a Sync frame — never forward it
