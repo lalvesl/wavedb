@@ -271,7 +271,7 @@ arm); an explicit **exposure module on each side** (`expose_server!` in the
 node's code, `expose_client!` in the client's) lists what is actually
 reachable, and expands to **one `match` on the 64-bit `STRUCT_HASH` per
 operation**, *not* an `Object` enum. **The matches *are* the registry**:
-`from_wire` / `to_wire`, the `first_try` / `fallback_not_found` hooks, the
+`decode` / `encode` (the pipelines), the `first_try` / `fallback_not_found` hooks, the
 generated `Pivot`/`Chain` accessors, the engine ops, and the server-function
 call all dispatch by `match struct_hash { … }` to a **concrete, monomorphized**
 arm — **no sum type, no `dyn`, no runtime registration, no descriptor table,

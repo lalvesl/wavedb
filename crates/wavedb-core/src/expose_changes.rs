@@ -34,7 +34,7 @@ use crate::record;
 use crate::store::Store;
 use crate::traits::{NonUniqueStruct, WaveDbStruct};
 use crate::u48::U48;
-use crate::wire::{WaveWire, encode};
+use crate::wire::{ThinSlice, WaveWire, encode};
 
 /// One catch-up item — what each `Reply::Values` entry of a `Changes`
 /// answer encodes.
@@ -45,7 +45,7 @@ pub enum Change {
     Cursor(u64),
     /// A version the caller has not seen: its authoritative id, its
     /// [`Metadata`] in live form (adopt it verbatim), and its body bytes.
-    Saved(Id, Metadata, Vec<u8>),
+    Saved(Id, Metadata, ThinSlice<u8>),
     /// A removal since the cursor: the record's anchor id and the removal
     /// instant its dead-log entry is keyed by.
     Removed(Id, u64),
@@ -131,7 +131,10 @@ where
             .await?
             .ok_or(crate::Error::RecordMissing(id))?;
         let (meta, body) = record::split_record(T::STRUCT_HASH, &bytes)?;
-        timeline.push((instant, Change::Saved(id, meta, body.to_vec())));
+        timeline.push((
+            instant,
+            Change::Saved(id, meta, ThinSlice::from_slice(body)),
+        ));
     }
     timeline.extend(removed.into_iter().map(|(instant, rec, ())| {
         (instant, Change::Removed(rec.to_id(tenant), instant))
@@ -207,11 +210,19 @@ where
                 succession: Succession::CreatedAt(at),
                 ..meta
             };
-            changes.push(Change::Saved(anchor, live_form, body.to_vec()));
+            changes.push(Change::Saved(
+                anchor,
+                live_form,
+                ThinSlice::from_slice(body),
+            ));
         }
         at = next;
     }
-    changes.push(Change::Saved(anchor, live_meta, live_body.to_vec()));
+    changes.push(Change::Saved(
+        anchor,
+        live_meta,
+        ThinSlice::from_slice(live_body),
+    ));
     Ok(values(live_instant, &changes))
 }
 
