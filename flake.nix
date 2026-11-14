@@ -183,7 +183,7 @@
           # Appends a lane's unrecorded runs (tables and text charts) to
           # `benches/results/index.md`.
           #
-          #   nix run .#post-benchs benches/results/rows/<lane>
+          #   nix run .#post-benchs -- benches/results/rows/<lane> [--stdout]
           post-benchs = {
             type = "app";
             program = "${
