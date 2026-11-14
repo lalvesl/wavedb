@@ -180,6 +180,23 @@
         # `bench-seeded-large`). `nix flake show` lists them all.
 
         apps = bench.apps // {
+          # Appends a lane's unrecorded runs (tables and text charts) to
+          # `benches/results/index.md`.
+          #
+          #   nix run .#post-benchs benches/results/rows/<lane>
+          post-benchs = {
+            type = "app";
+            program = "${
+              pkgs.writeShellApplication {
+                name = "post-benchs";
+                runtimeInputs = [ pkgs.python3 ];
+                text = ''
+                  python3 -I ${./scripts/post_benchs.py} "$@"
+                '';
+              }
+            }/bin/post-benchs";
+          };
+
           wavedb_monitor = {
             type = "app";
             program = "${
