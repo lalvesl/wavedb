@@ -22,7 +22,7 @@
 //!
 //! [RFC 0073]: ../../../rfcs/0073-data-shards-and-storage-shards.md
 
-use wavedb_core::wire::{WaveWire, from_wire_checked, to_wire_checked};
+use wavedb_core::wire::{WaveWire, decode, encode};
 
 use crate::block::BLOCK_SIZE;
 use crate::error::{StorageError, StorageResult};
@@ -91,7 +91,7 @@ impl Roots {
     /// [`StorageError::Corrupt`] when the roots outgrow their block — more
     /// data shards than a database may have.
     pub fn encode(&self) -> StorageResult<Vec<u8>> {
-        let payload = to_wire_checked(self);
+        let payload = encode(self).checked().to_bytes();
         let mut out = Vec::with_capacity(BLOCK_SIZE);
         out.extend_from_slice(&(payload.len() as u32).to_le_bytes());
         out.extend_from_slice(&payload);
@@ -110,7 +110,9 @@ impl Roots {
             .and_then(|b| b.try_into().ok())
             .map(u32::from_le_bytes)? as usize;
         let envelope = bytes.get(4..4 + len)?;
-        from_wire_checked::<Self>(envelope)
+        decode(envelope)
+            .checked()
+            .value::<Self>()
             .ok()
             .filter(|r| r.magic == MAGIC)
     }

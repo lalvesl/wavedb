@@ -51,7 +51,7 @@ async fn walk(
     col: wavedb_core::CollectionHandle<Todo>,
 ) -> Vec<Todo> {
     col.all(db)
-        .map_ok(|w| w.decode().unwrap())
+        .map_ok(|w| w.value().unwrap())
         .try_collect()
         .await
         .unwrap()
@@ -141,7 +141,7 @@ fn save_and_remove_survive_reopen() {
             col.get(&db, dropped)
                 .await
                 .unwrap()
-                .map(|w| w.decode().unwrap()),
+                .map(|w| w.value().unwrap()),
             Some(todo("drop"))
         );
     });
@@ -193,7 +193,7 @@ fn version_history_survives_reopen() {
         let col = Todo::collection(pivot);
         let versions: Vec<(wavedb_core::Metadata, Todo)> = col
             .history(&db, id)
-            .map_ok(|(a, w)| (a, w.decode().unwrap()))
+            .map_ok(|(a, w)| (a, w.value().unwrap()))
             .try_collect()
             .await
             .unwrap();

@@ -12,9 +12,7 @@
 //! [RFC 0079]: ../../../rfcs/0079-headers-sized-to-their-change-WIP.md
 //! [RFC 0081]: ../../../rfcs/0081-commit-blocks-slices-and-the-cleaner-PLANNED.md
 
-use wavedb_core::wire::{
-    CRC_PREFIX_LEN, WaveWire, from_wire_checked, to_wire_checked,
-};
+use wavedb_core::wire::{CRC_PREFIX_LEN, WaveWire, decode, encode};
 
 /// What every trailer's wire opens with: "WDBTRAIL".
 const MAGIC: u64 = u64::from_le_bytes(*b"WDBTRAIL");
@@ -43,11 +41,13 @@ pub fn close(header: &mut [u8], blocks: u16) {
 /// End `header`, padded to the end of `blocks` whole blocks, the first of
 /// which it starts `offset` bytes into, with the trailer saying so.
 pub fn close_after(header: &mut [u8], blocks: u16, offset: u16) {
-    let trailer = to_wire_checked(&Trailer {
+    let trailer = encode(&Trailer {
         magic: MAGIC,
         blocks,
         offset,
-    });
+    })
+    .checked()
+    .to_bytes();
     let end = header.len();
     if let Some(tail) = end
         .checked_sub(trailer.len())
@@ -73,7 +73,9 @@ pub fn offset_of(bytes: &[u8]) -> usize {
 
 fn trailer_of(bytes: &[u8]) -> Option<Trailer> {
     let from = bytes.len().checked_sub(TRAILER_BYTES)?;
-    from_wire_checked::<Trailer>(bytes.get(from..)?)
+    decode(bytes.get(from..)?)
+        .checked()
+        .value::<Trailer>()
         .ok()
         .filter(|t| t.magic == MAGIC && t.blocks > 0)
 }
