@@ -64,7 +64,7 @@ pub struct SyncReply {
 #[cfg(test)]
 mod tests {
     use wavedb_core::{Id, LocalId, U48};
-    use wavedb_wire::{from_wire, to_wire};
+    use wavedb_wire::{decode, encode};
 
     use super::{SYNC_STRUCT_HASH, SyncReply, SyncRequest, TopicCursor};
     use crate::ws::{EventKind, RecordEvent, Topic};
@@ -85,7 +85,9 @@ mod tests {
             ],
         };
         assert_eq!(
-            from_wire::<SyncRequest>(&to_wire(&request)).unwrap(),
+            decode(&encode(&request).to_bytes())
+                .value::<SyncRequest>()
+                .unwrap(),
             request
         );
         let reply = SyncReply {
@@ -94,11 +96,16 @@ mod tests {
                 id: Id::new(9, U48::from(2u32), false, 0),
                 kind: EventKind::Removed(77),
                 meta: None,
-                body: Vec::new(),
+                body: Vec::new().into(),
             }],
             cursors: vec![(topic, 77)],
         };
-        assert_eq!(from_wire::<SyncReply>(&to_wire(&reply)).unwrap(), reply);
+        assert_eq!(
+            decode(&encode(&reply).to_bytes())
+                .value::<SyncReply>()
+                .unwrap(),
+            reply
+        );
     }
 
     #[test]

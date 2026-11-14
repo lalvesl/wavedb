@@ -18,7 +18,7 @@
 //!   bound identity, so a client cannot watch another tenant's data.
 
 use wavedb_core::{Id, LocalId};
-use wavedb_wire::WaveWire;
+use wavedb_wire::{ThinSlice, WaveWire};
 
 use crate::frame::{Auth, CommandFrame, Response};
 
@@ -59,7 +59,7 @@ pub struct RecordEvent {
     /// [`Metadata`]: wavedb_core::Metadata
     pub meta: Option<wavedb_core::Metadata>,
     /// The record's new body wire bytes (empty for a removal).
-    pub body: Vec<u8>,
+    pub body: ThinSlice<u8>,
 }
 
 impl RecordEvent {
@@ -101,7 +101,7 @@ pub enum ServerMsg {
     HelloOk,
     /// One walk item of the in-flight call (calls are FIFO, so items
     /// always belong to the oldest unanswered call).
-    Item(Vec<u8>),
+    Item(ThinSlice<u8>),
     /// The in-flight call's final word.
     End(Response),
     /// A subscribed topic's mutation.
@@ -119,7 +119,7 @@ pub enum ServerMsg {
 mod tests {
     use wavedb_core::expose::Command;
     use wavedb_core::{Id, LocalId, U48};
-    use wavedb_wire::{from_wire, to_wire};
+    use wavedb_wire::{decode, encode};
 
     use super::{ClientMsg, EventKind, RecordEvent, ServerMsg, Topic};
     use crate::frame::{Auth, CommandFrame, Response};
@@ -138,12 +138,17 @@ mod tests {
                 durable: false,
                 struct_hash: 0xABCD,
                 command: Command::Save,
-                payload: vec![1, 2, 3],
+                payload: vec![1, 2, 3].into(),
             }),
             ClientMsg::Subscribe(topic),
             ClientMsg::Unsubscribe(topic),
         ] {
-            assert_eq!(from_wire::<ClientMsg>(&to_wire(&msg)).unwrap(), msg);
+            assert_eq!(
+                decode(&encode(&msg).to_bytes())
+                    .value::<ClientMsg>()
+                    .unwrap(),
+                msg
+            );
         }
     }
 
@@ -151,7 +156,7 @@ mod tests {
     fn server_messages_roundtrip_on_the_wire() {
         for msg in [
             ServerMsg::HelloOk,
-            ServerMsg::Item(vec![4, 5]),
+            ServerMsg::Item(vec![4, 5].into()),
             ServerMsg::End(Response::Ok(wavedb_core::expose::Reply::Done)),
             ServerMsg::Event(RecordEvent {
                 topic: Topic {
@@ -165,7 +170,7 @@ mod tests {
                     user: U48::from(2u32),
                     ..wavedb_core::Metadata::default()
                 }),
-                body: vec![9],
+                body: vec![9].into(),
             }),
             ServerMsg::TopicOk(
                 Topic {
@@ -175,13 +180,18 @@ mod tests {
                 0,
             ),
         ] {
-            assert_eq!(from_wire::<ServerMsg>(&to_wire(&msg)).unwrap(), msg);
+            assert_eq!(
+                decode(&encode(&msg).to_bytes())
+                    .value::<ServerMsg>()
+                    .unwrap(),
+                msg
+            );
         }
     }
 
     #[test]
     fn truncated_event_is_a_wire_error() {
-        let bytes = to_wire(&ServerMsg::Event(RecordEvent {
+        let bytes = encode(&ServerMsg::Event(RecordEvent {
             topic: Topic {
                 struct_hash: 3,
                 pivot: Some(LocalId::new(1, false, 0)),
@@ -189,8 +199,13 @@ mod tests {
             id: Id::new(1, U48::from(1u32), false, 0),
             kind: EventKind::Removed(41),
             meta: None,
-            body: Vec::new(),
-        }));
-        assert!(from_wire::<ServerMsg>(&bytes[..bytes.len() - 1]).is_err());
+            body: Vec::new().into(),
+        }))
+        .to_bytes();
+        assert!(
+            decode(&bytes[..bytes.len() - 1])
+                .value::<ServerMsg>()
+                .is_err()
+        );
     }
 }

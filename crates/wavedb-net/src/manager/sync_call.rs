@@ -9,7 +9,7 @@
 use std::collections::HashMap;
 
 use wavedb_core::expose::{Command, Reply};
-use wavedb_wire::{from_wire, to_wire};
+use wavedb_wire::{decode, encode};
 
 use crate::error::{Error, Result};
 use crate::frame::{Auth, CommandFrame, Request, Response, StreamFrame};
@@ -35,7 +35,7 @@ pub(super) async fn sync_once(
             struct_hash: SYNC_STRUCT_HASH,
             // Like a function call, sync ignores the frame command.
             command: Command::Get,
-            payload: to_wire(&SyncRequest {
+            payload: encode(&SyncRequest {
                 topics: cursors
                     .iter()
                     .map(|(topic, since)| TopicCursor {
@@ -43,21 +43,23 @@ pub(super) async fn sync_once(
                         since: *since,
                     })
                     .collect(),
-            }),
+            })
+            .to_bytes(),
         },
         // The dedicated sync exchange carries its topics in the payload, not
         // as a command piggyback — never a `Sync` frame on this path.
         sync: Vec::new(),
     };
-    let stream = wavedb_platform::http::post(addr, &to_wire(&request)).await?;
+    let stream =
+        wavedb_platform::http::post(addr, &encode(&request).to_bytes()).await?;
     let mut frames = FrameReader::new(stream);
     let bytes = frames
         .next_frame()
         .await?
         .ok_or(Error::Http("response ended before its End frame"))?;
-    match from_wire::<StreamFrame>(&bytes)? {
+    match decode(&bytes).value::<StreamFrame>()? {
         StreamFrame::End(Response::Ok(Reply::Returned(reply))) => {
-            Ok(from_wire::<SyncReply>(&reply)?)
+            Ok(decode(&reply).value::<SyncReply>()?)
         }
         StreamFrame::End(Response::Ok(_)) => {
             Err(Error::Http("sync answered with a non-return reply"))

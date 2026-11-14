@@ -8,7 +8,7 @@ use std::collections::HashMap;
 use futures::StreamExt;
 use futures::channel::mpsc;
 use wavedb_platform::ws::{self, Received, RecvHalf, SendHalf};
-use wavedb_wire::{from_wire, to_wire};
+use wavedb_wire::{decode, encode};
 
 use super::tasks::{self, Here};
 use super::ws_conn::{TopicState, ack_topic, deliver};
@@ -32,12 +32,13 @@ pub(super) async fn open(
 ) -> Result<(SendHalf, MsgRx)> {
     let conn = ws::connect(&key.addr).await?;
     let (mut recv, mut send) = conn.split();
-    send.send(&to_wire(&ClientMsg::Hello(key.auth.clone())))
+    send.send(&encode(&ClientMsg::Hello(key.auth.clone())).to_bytes())
         .await?;
     loop {
         match recv.next().await? {
             Some(Received::Binary(bytes))
-                if from_wire::<ServerMsg>(&bytes) == Ok(ServerMsg::HelloOk) =>
+                if decode(&bytes).value::<ServerMsg>()
+                    == Ok(ServerMsg::HelloOk) =>
             {
                 break;
             }
@@ -91,7 +92,8 @@ pub(super) async fn resubscribe(
 ) -> Result<()> {
     for (topic, state) in topics.iter_mut() {
         state.live = false;
-        send.send(&to_wire(&ClientMsg::Subscribe(*topic))).await?;
+        send.send(&encode(&ClientMsg::Subscribe(*topic)).to_bytes())
+            .await?;
     }
     let mut buffered: Vec<RecordEvent> = Vec::new();
     while topics.values().any(|state| !state.live) {
@@ -101,7 +103,7 @@ pub(super) async fn resubscribe(
             }
             Some(Received::Ping(payload)) => send.pong(&payload).await?,
             Some(Received::Binary(bytes)) => {
-                match from_wire::<ServerMsg>(&bytes)? {
+                match decode(&bytes).value::<ServerMsg>()? {
                     ServerMsg::TopicOk(topic, tail) => {
                         ack_topic(topics, topic, tail);
                     }

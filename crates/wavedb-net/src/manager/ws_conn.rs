@@ -21,7 +21,7 @@ use std::collections::HashMap;
 use futures::channel::{mpsc, oneshot};
 use futures::{FutureExt, StreamExt, select};
 use wavedb_platform::ws::{Received, SendHalf};
-use wavedb_wire::{from_wire, to_wire};
+use wavedb_wire::{decode, encode};
 
 use super::ConnKey;
 use super::tasks::{self, Here};
@@ -156,7 +156,8 @@ async fn handle_cmd(
                 let first = state.pending.is_empty();
                 state.pending.push(ack);
                 if first {
-                    send.send(&to_wire(&ClientMsg::Subscribe(topic))).await?;
+                    send.send(&encode(&ClientMsg::Subscribe(topic)).to_bytes())
+                        .await?;
                 }
             }
         }
@@ -167,7 +168,8 @@ async fn handle_cmd(
             state.subs.retain(|(id, _)| *id != watch);
             if state.subs.is_empty() && state.pending.is_empty() {
                 topics.remove(&topic);
-                send.send(&to_wire(&ClientMsg::Unsubscribe(topic))).await?;
+                send.send(&encode(&ClientMsg::Unsubscribe(topic)).to_bytes())
+                    .await?;
             }
         }
     }
@@ -186,7 +188,7 @@ async fn handle_msg(
         }
         Received::Binary(bytes) => bytes,
     };
-    match from_wire::<ServerMsg>(&bytes) {
+    match decode(&bytes).value::<ServerMsg>() {
         Ok(ServerMsg::TopicOk(topic, tail)) => {
             ack_topic(topics, topic, tail);
             Ok(())
