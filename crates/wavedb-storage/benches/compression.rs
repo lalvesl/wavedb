@@ -17,7 +17,7 @@ use criterion::{
 };
 use wavedb_core::{Id, U48};
 use wavedb_storage::{Compression, SlotPage};
-use wavedb_wire::to_wire;
+use wavedb_wire::encode;
 
 /// Bytes ahead of a record's body: its `STRUCT_HASH`, the metadata length
 /// and a metadata of the usual size.
@@ -55,7 +55,7 @@ fn record(n: u64) -> Vec<u8> {
     let mut bytes = vec![0u8; HEAD];
     bytes[..8].copy_from_slice(&STRUCT_HASH.to_le_bytes());
     bytes[8..16].copy_from_slice(&n.to_le_bytes());
-    bytes.extend_from_slice(&to_wire(&thing));
+    bytes.extend_from_slice(&encode(&thing).to_bytes());
     bytes
 }
 

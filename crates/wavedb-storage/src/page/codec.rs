@@ -2,10 +2,10 @@
 //! directions between them and the page in RAM.
 //!
 //! ```text
-//! [ payload_len (u32 LE) ][ to_wire_checked(PageEnvelope) ]  … zero-padded to the run
+//! [ payload_len (u32 LE) ][ encode(PageEnvelope).checked().to_bytes() ]  … zero-padded to the run
 //!                          └── [ crc32 ][ struct_hash · PagePayload ] ──┘
-//! PagePayload::Raw ( to_wire(PageBody) )                               — stored plain
-//! PagePayload::Zstd { raw_len, zstd(to_wire(PageBody)) }               — compressed
+//! PagePayload::Raw ( encode(PageBody).to_bytes() )                               — stored plain
+//! PagePayload::Zstd { raw_len, zstd(encode(PageBody).to_bytes()) }               — compressed
 //! PageBody { keys: [u8], key_width: u32, key_ends: [u32], ends: [u32], data: [u8] }
 //! ```
 //!
@@ -16,7 +16,7 @@
 //! is, viewed in O(1) (RFC 0076 — a list of numbers is not walked), and a
 //! record is found by a binary search over the keys.
 
-use wavedb_core::wire::{WaveWire, to_wire_checked, view_wire_checked};
+use wavedb_core::wire::{WaveWire, decode, encode};
 
 use super::body::check;
 use super::{Compression, LEN_PREFIX, SlotPage};
@@ -35,10 +35,10 @@ struct PageEnvelope {
 /// How the page body is stored.
 #[derive(Debug, Clone, PartialEq, Eq, WaveWire)]
 enum PagePayload {
-    /// `to_wire(PageBody)`, plain — compression off for this page's type, or
+    /// `encode(PageBody).to_bytes()`, plain — compression off for this page's type, or
     /// zstd could not shrink the body.
     Raw(Vec<u8>),
-    /// `to_wire(PageBody)`, zstd'd — with no dictionary (RFC 0081 §9).
+    /// `encode(PageBody).to_bytes()`, zstd'd — with no dictionary (RFC 0081 §9).
     Zstd {
         /// Decompressed body length (the decompressor's exact capacity).
         raw_len: u32,
@@ -82,10 +82,12 @@ impl SlotPage {
             PagePayload::Raw(raw.to_vec())
         };
 
-        let payload = to_wire_checked(&PageEnvelope {
+        let payload = encode(&PageEnvelope {
             struct_hash: self.struct_hash,
             payload,
-        });
+        })
+        .checked()
+        .to_bytes();
         let mut out = Vec::with_capacity(LEN_PREFIX + payload.len());
         out.extend_from_slice(&(payload.len() as u32).to_le_bytes());
         out.extend_from_slice(&payload);
@@ -97,8 +99,9 @@ impl SlotPage {
     /// crash may have cut (RFC 0072 §7), without decompressing it.
     #[must_use]
     pub fn intact(buf: &[u8]) -> bool {
-        envelope_bytes(buf)
-            .is_ok_and(|env| view_wire_checked::<PageEnvelope>(env).is_ok())
+        envelope_bytes(buf).is_ok_and(|env| {
+            decode(env).checked().view::<PageEnvelope>().is_ok()
+        })
     }
 
     /// Parse a page from bytes (typically a whole zero-padded run): length
@@ -112,7 +115,9 @@ impl SlotPage {
         let env = envelope_bytes(buf)?;
         #[cfg(feature = "probe")]
         let mut lap = crate::probe::Lap::start();
-        let envelope = view_wire_checked::<PageEnvelope>(env)
+        let envelope = decode(env)
+            .checked()
+            .view::<PageEnvelope>()
             .map_err(|_| StorageError::Corrupt("page envelope"))?;
         let body = match envelope.payload {
             PagePayloadRef::Raw(raw) => raw.to_vec(),
@@ -167,7 +172,9 @@ impl SlotPage {
     /// does not hold.
     pub fn envelope_info(buf: &[u8]) -> StorageResult<EnvelopeInfo> {
         let env = envelope_bytes(buf)?;
-        let envelope = view_wire_checked::<PageEnvelope>(env)
+        let envelope = decode(env)
+            .checked()
+            .view::<PageEnvelope>()
             .map_err(|_| StorageError::Corrupt("page envelope"))?;
         let (zstd, body_bytes) = match envelope.payload {
             PagePayloadRef::Raw(raw) => (false, raw.len()),
@@ -221,16 +228,18 @@ mod tests {
     use super::{PageEnvelope, PagePayload, SlotPage};
 
     use crate::error::StorageError;
-    use wavedb_core::wire::{to_wire, to_wire_checked};
+    use wavedb_core::wire::encode;
 
     /// A stored page around `body`, plain.
     fn stored(body: &PageBody) -> Vec<u8> {
-        let env = to_wire_checked(&PageEnvelope {
+        let env = encode(&PageEnvelope {
             struct_hash: 1,
-            payload: PagePayload::Raw(to_wire(body)),
-        });
+            payload: PagePayload::Raw(encode(body).to_bytes().to_vec()),
+        })
+        .checked()
+        .to_bytes();
         let mut out = (env.len() as u32).to_le_bytes().to_vec();
-        out.extend(env);
+        out.extend_from_slice(&env);
         out
     }
 

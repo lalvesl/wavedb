@@ -55,7 +55,7 @@ durability point. This is where most of WaveDB's engineering energy lives.
 | `regroup_merge`   | Compaction's merge: neighbouring pages of one collection that removals left small, together at most half a page, rewritten as one.                |
 | `remote_compact`  | The object store's compaction (RFC 0070 §8): a survey run like a recovery, blind DELETEs below the horizon, mostly free files carried forward. |
 | `convert`         | Converting a database from or to disk mode, offline: the pages flagged for upload, or brought back from the object store.          |
-| `page`            | `SlotPage` — the homogeneous record page: `[len][to_wire_checked(PageEnvelope)]`, body raw or zstd.                                                  |
+| `page`            | `SlotPage` — the homogeneous record page: `[len][encode(PageEnvelope).checked().to_bytes()]`, body raw or zstd.                                                  |
 | `struct_storage`  | `StructStorage` — one type's own cache + directory slot (`#[wavedb]` emits one `static` per type).                                                   |
 | `page_store`      | `PageStore` — the node's authoritative `Store`: per-type record logs → settle cycles into pages, each batch durable at its end.                   |
 | `error`           | `StorageError` / `StorageResult`; flattens to `wavedb_core::Error::Backend` at the `Store` seam.                                                     |
@@ -162,7 +162,7 @@ on every open:
 | Field                       | Meaning                                                                             |
 | --------------------------- | ----------------------------------------------------------------------------------- |
 | magic                       | `WAVEDBMF`, a raw 8-byte prefix. Mismatch ⇒ `StorageError::BadMagic`.               |
-| `to_wire_checked(Manifest)` | `[crc32][wire]` of `{ version, shards, storage, seed, object_backed }`.             |
+| `encode(Manifest).checked().to_bytes()` | `[crc32][wire]` of `{ version, shards, storage, seed, object_backed }`.             |
 
 The format version is pinned at 1 pre-release (`BadVersion` otherwise; see
 the [root README](../../readme.md)); the shard count and the seed are part of
@@ -187,7 +187,7 @@ layout language records use. No structure gets its own bespoke byte format:
 
 Where a structure must survive disk corruption — **pages, headers** —
 it uses the wire crate's [`validation` feature](../wavedb-wire/README.md#feature-validation--crc32-framed-encoding):
-`to_wire_checked` / `from_wire_checked` frame the payload as
+the pipelines' `.checked()` stage frames the payload as
 `[crc32 (4 B LE)][wire bytes]`, so integrity verification is the codec's job —
 not a hand-patched CRC slot re-implemented in every format. A corrupted page
 surfaces as the wire `CrcMismatch` before any decode runs.
@@ -259,7 +259,7 @@ page format (anchors, Pivots and lane entries all ride it), and its layout is
 the **checked wire encoding** — no page-private byte format:
 
 ```
-[ payload_len (u32 LE) ][ to_wire_checked(PageEnvelope) ]   … zero-padded to the run
+[ payload_len (u32 LE) ][ encode(PageEnvelope).checked().to_bytes() ]   … zero-padded to the run
                          └── [ crc32 (u32 LE) ][ wire bytes ] ──┘
 
 PageEnvelope (plain WaveWire struct):
@@ -276,7 +276,7 @@ body — columns, ascending by key:
 ```
 
 - **`payload_len`** — the only framing outside the codec: a page reads back
-  from a run of whole blocks padded with zeros, and `from_wire_checked` must
+  from a run of whole blocks padded with zeros, and `decode(..).checked()` must
   get the exact payload slice for its crc to hold (same pattern as a
   header).
 - **crc + decode** — both the codec's job (`CrcMismatch` before any decode

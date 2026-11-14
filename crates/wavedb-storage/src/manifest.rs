@@ -25,7 +25,7 @@ use std::path::Path;
 
 use futures::executor::block_on;
 use wavedb_platform::s3::{Put, When};
-use wavedb_wire::{WaveWire, from_wire_checked, to_wire_checked};
+use wavedb_wire::{WaveWire, decode, encode};
 
 use crate::block_file::random_seed;
 use crate::error::{StorageError, StorageResult};
@@ -147,7 +147,7 @@ impl Manifest {
     /// The magic, then the checked wire bytes.
     fn encode(&self) -> Vec<u8> {
         let mut bytes = MAGIC.to_vec();
-        bytes.extend_from_slice(&to_wire_checked(self));
+        bytes.extend_from_slice(&encode(self).checked().to_bytes());
         bytes
     }
 
@@ -161,7 +161,9 @@ impl Manifest {
         let Some(body) = bytes.strip_prefix(MAGIC.as_slice()) else {
             return Err(StorageError::BadMagic);
         };
-        let manifest: Self = from_wire_checked(body)
+        let manifest: Self = decode(body)
+            .checked()
+            .value()
             .map_err(|_| StorageError::Corrupt("unreadable MANIFEST"))?;
         if manifest.version != FORMAT_VERSION {
             return Err(StorageError::BadVersion(manifest.version));
@@ -318,7 +320,7 @@ mod tests {
         let mut m = Manifest::new(1, 1, false).unwrap();
         m.version = 2;
         let mut bytes = MAGIC.to_vec();
-        bytes.extend_from_slice(&wavedb_wire::to_wire_checked(&m));
+        bytes.extend_from_slice(&wavedb_wire::encode(&m).checked().to_bytes());
         let err = Manifest::decode(&bytes).unwrap_err();
         assert!(matches!(err, StorageError::BadVersion(2)), "{err:?}");
     }

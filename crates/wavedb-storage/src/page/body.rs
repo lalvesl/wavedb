@@ -3,7 +3,7 @@
 //! else each ending where `key_ends` says — where each record ends, and the
 //! records, found once in the page's buffer and read in place.
 
-use wavedb_core::wire::{WaveWire, to_wire, view_wire};
+use wavedb_core::wire::{WaveWire, decode, encode};
 
 use crate::error::{StorageError, StorageResult};
 
@@ -49,7 +49,7 @@ impl Cuts {
 
     /// Where `body`'s columns are; `None` unless it views as a body.
     pub fn of(body: &[u8]) -> Option<Self> {
-        let r = view_wire::<PageBody>(body).ok()?;
+        let r = decode(body).view::<PageBody>().ok()?;
         let at = |column: &[u8]| {
             let start = column.as_ptr().addr() - body.as_ptr().addr();
             (start, start + column.len())
@@ -195,7 +195,7 @@ pub(super) fn body_of<'e>(
         body.key_width = width;
         body.key_ends = Vec::new();
     }
-    Ok(to_wire(&body))
+    Ok(encode(&body).to_bytes().to_vec())
 }
 
 /// Check a body's columns agree — the keys cut whole, as many ends as

@@ -15,7 +15,7 @@ use std::hint::black_box;
 use criterion::{Criterion, Throughput, criterion_group, criterion_main};
 use wavedb_core::{Id, U48};
 use wavedb_storage::SlotPage;
-use wavedb_wire::to_wire;
+use wavedb_wire::encode;
 
 /// The records a micro page holds.
 const RECORDS: u64 = 391;
@@ -53,7 +53,7 @@ fn record(n: u64) -> Vec<u8> {
     let mut bytes = vec![0u8; HEAD];
     bytes[..8].copy_from_slice(&STRUCT_HASH.to_le_bytes());
     bytes[8..16].copy_from_slice(&n.to_le_bytes());
-    bytes.extend_from_slice(&to_wire(&thing));
+    bytes.extend_from_slice(&encode(&thing).to_bytes());
     bytes
 }
 

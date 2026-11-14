@@ -31,9 +31,7 @@
 use std::collections::{BTreeMap, BTreeSet};
 use std::time::Instant;
 
-use wavedb_core::wire::{
-    CRC_PREFIX_LEN, END_BYTES, WaveWire, from_wire_checked, to_wire_checked,
-};
+use wavedb_core::wire::{CRC_PREFIX_LEN, END_BYTES, WaveWire, decode, encode};
 
 use crate::block::{BLOCK_SIZE, Run};
 use crate::error::{StorageError, StorageResult};
@@ -161,7 +159,7 @@ impl Header {
 
     /// `[len u32 LE][crc32][wire]` — the envelope a page uses.
     pub fn encode(&self) -> Vec<u8> {
-        let payload = to_wire_checked(self);
+        let payload = encode(self).checked().to_bytes();
         let mut out = Vec::with_capacity(4 + payload.len());
         out.extend_from_slice(&(payload.len() as u32).to_le_bytes());
         out.extend_from_slice(&payload);
@@ -188,7 +186,10 @@ impl Header {
         let envelope = bytes
             .get(4..4 + len)
             .ok_or(StorageError::Corrupt("header cut short"))?;
-        from_wire_checked(envelope).map_err(|_| StorageError::Corrupt("header"))
+        decode(envelope)
+            .checked()
+            .value()
+            .map_err(|_| StorageError::Corrupt("header"))
     }
 }
 

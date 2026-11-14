@@ -21,7 +21,7 @@
 
 use std::borrow::Cow;
 
-use wavedb_core::wire::{WaveWire, from_wire_checked, to_wire_checked};
+use wavedb_core::wire::{WaveWire, decode};
 
 use crate::error::{StorageError, StorageResult};
 use crate::page::SlotPage;
@@ -53,7 +53,7 @@ pub fn encode(sections: Vec<(u64, Vec<u8>)>) -> Vec<u8> {
             .map(|(struct_hash, image)| Section { struct_hash, image })
             .collect(),
     };
-    let wire = to_wire_checked(&pack);
+    let wire = wavedb_core::wire::encode(&pack).checked().to_bytes();
     let mut out = Vec::with_capacity(FRAME + wire.len());
     out.extend_from_slice(&TAG.to_le_bytes());
     out.extend_from_slice(&(wire.len() as u32).to_le_bytes());
@@ -87,7 +87,9 @@ fn sections(image: &[u8]) -> StorageResult<Vec<Section>> {
         .checked_add(len)
         .and_then(|end| image.get(FRAME..end))
         .ok_or(StorageError::Corrupt("a pack's length out of range"))?;
-    from_wire_checked::<Pack>(wire)
+    decode(wire)
+        .checked()
+        .value::<Pack>()
         .map(|p| p.sections)
         .map_err(|_| StorageError::Corrupt("a pack's sections"))
 }

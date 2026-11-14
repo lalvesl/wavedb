@@ -11,7 +11,7 @@
 pub use crate::alloc::BlockAllocator;
 pub use crate::size_code::MAX_COUNT;
 use crate::size_code::{blocks, code_of};
-use wavedb_core::wire::{Cursor, Result, WaveWire};
+use wavedb_core::wire::{Cursor, Out, Result, WaveWire};
 
 /// Size of one block in bytes (the allocation unit).
 pub const BLOCK_SIZE: usize = 4096;
@@ -232,10 +232,10 @@ impl WaveWire for BlockDescriptor {
     fn heap_size(&self) -> usize {
         0
     }
-    fn encode_stack(&self, stack: &mut Vec<u8>) {
+    fn encode_stack(&self, stack: &mut Out) {
         stack.extend_from_slice(&self.0.to_le_bytes());
     }
-    fn encode_heap(&self, _heap: &mut Vec<u8>) {}
+    fn encode_heap(&self, _heap: &mut Out) {}
     fn decode(stack: &mut Cursor<'_>, _heap: &mut Cursor<'_>) -> Result<Self> {
         let mut raw = [0; 8];
         raw.copy_from_slice(stack.take(8)?);
@@ -247,7 +247,7 @@ impl WaveWire for BlockDescriptor {
 #[cfg(test)]
 mod tests {
     use super::{BlockDescriptor, MAX_COUNT, MAX_DEPTH, MAX_START, Run};
-    use wavedb_core::wire::{from_wire, to_wire};
+    use wavedb_core::wire::{decode, encode};
 
     #[test]
     fn descriptor_packs_and_unpacks() {
@@ -332,8 +332,8 @@ mod tests {
     #[test]
     fn descriptor_wire_roundtrip() {
         let d = BlockDescriptor::new(777, 9).with_depth(3);
-        let bytes = to_wire(&d);
+        let bytes = encode(&d).to_bytes();
         assert_eq!(bytes.len(), 8);
-        assert_eq!(from_wire::<BlockDescriptor>(&bytes).unwrap(), d);
+        assert_eq!(decode(&bytes).value::<BlockDescriptor>().unwrap(), d);
     }
 }
