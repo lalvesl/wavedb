@@ -249,8 +249,11 @@ mod tests {
 
     #[test]
     fn a_seeded_row_asks_for_the_seeded_phase_list() {
-        assert_eq!(workload(&cfg(), true).phases(), ["read_cold", "update"]);
-        assert_eq!(workload(&cfg(), false).phases().len(), 4);
+        assert_eq!(
+            workload(&cfg(), true).phases(),
+            ["read_cold", "read_disk", "update"]
+        );
+        assert_eq!(workload(&cfg(), false).phases().len(), 5);
     }
 
     /// The note is the corpus's only record that read counters are absent by

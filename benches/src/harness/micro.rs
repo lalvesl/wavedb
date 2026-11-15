@@ -14,7 +14,8 @@ use crate::schema::{Rng, thing, thing_v2_at};
 use super::Workload;
 
 /// Phase names, in run order.
-pub const PHASES: [&str; 4] = ["insert", "read_hot", "read_cold", "update"];
+pub const PHASES: [&str; 5] =
+    ["insert", "read_hot", "read_cold", "read_disk", "update"];
 
 /// The phases a **seeded** row runs, and the two absences are findings
 /// rather than shortcuts.
@@ -29,13 +30,14 @@ pub const PHASES: [&str; 4] = ["insert", "read_hot", "read_cold", "update"];
 /// dropped for every system rather than only for WaveDB, because a phase that
 /// means one thing on four rows and another on the fifth is worse than a
 /// missing phase. RFC 0044 is that gap.
-pub const SEEDED_PHASES: [&str; 2] = ["read_cold", "update"];
+pub const SEEDED_PHASES: [&str; 3] = ["read_cold", "read_disk", "update"];
 
 /// One salt per phase that draws keys. Arbitrary but **fixed**: two phases
 /// sharing a salt would read the same key sequence, and `read_cold` would
 /// then be `read_hot` against a cold cache rather than an independent draw.
 const SALT_READ_HOT: u64 = 0x5EED_0000_0000_1001;
 const SALT_READ_COLD: u64 = 0x5EED_0000_0000_1002;
+const SALT_READ_DISK: u64 = 0x5EED_0000_0000_1003;
 const SALT_UPDATE: u64 = 0x0DDB_A11B_EEF0_0D15;
 
 /// Sizes for one micro row.
@@ -59,7 +61,7 @@ impl Workload for MicroWorkload {
     fn len(&self, phase: &str) -> u64 {
         match phase {
             "insert" => self.rows,
-            "read_hot" | "read_cold" => self.reads,
+            "read_hot" | "read_cold" | "read_disk" => self.reads,
             "update" => self.updates,
             _ => 0,
         }
@@ -79,11 +81,11 @@ impl Workload for MicroWorkload {
                     })?;
                 }
             }
-            "read_hot" | "read_cold" => {
-                let salt = if phase == "read_hot" {
-                    SALT_READ_HOT
-                } else {
-                    SALT_READ_COLD
+            "read_hot" | "read_cold" | "read_disk" => {
+                let salt = match phase {
+                    "read_hot" => SALT_READ_HOT,
+                    "read_cold" => SALT_READ_COLD,
+                    _ => SALT_READ_DISK,
                 };
                 let mut rng = Rng::new(self.seed ^ salt);
                 for _ in 0..self.reads {
@@ -164,6 +166,19 @@ mod tests {
         assert_ne!(hot, cold);
     }
 
+    /// `read_disk` is a third independent draw: sharing a salt with either
+    /// read phase would have it re-read keys the earlier one just warmed.
+    #[test]
+    fn read_disk_draws_keys_of_its_own() {
+        let disk: Vec<u64> =
+            collect("read_disk").iter().map(MicroOp::key).collect();
+        for other in ["read_hot", "read_cold"] {
+            let keys: Vec<u64> =
+                collect(other).iter().map(MicroOp::key).collect();
+            assert_ne!(disk, keys, "{other}");
+        }
+    }
+
     /// And the property that makes a seed a seed.
     #[test]
     fn a_phase_is_reproducible_from_its_seed() {
@@ -176,7 +191,7 @@ mod tests {
 
     #[test]
     fn every_drawn_key_is_inside_the_dataset() {
-        for phase in ["read_hot", "read_cold", "update"] {
+        for phase in ["read_hot", "read_cold", "read_disk", "update"] {
             for op in collect(phase) {
                 assert!(op.key() < 100, "{phase} drew {}", op.key());
             }

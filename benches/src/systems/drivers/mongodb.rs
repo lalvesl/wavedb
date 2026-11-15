@@ -171,10 +171,13 @@ impl Driver for MongoDriver {
         done: &str,
         _next: &str,
     ) -> Result<(), String> {
-        if done == "read_hot" {
-            return self.restart();
+        match done {
+            "read_hot" => self.restart(false),
+            // Stopped and restarted again with its files dropped from the OS
+            // page cache in between: `read_disk`.
+            "read_cold" => self.restart(true),
+            _ => Ok(()),
         }
-        Ok(())
     }
 }
 
@@ -253,7 +256,7 @@ pub fn stop(mongo: Server, dir: &Path) -> Result<(), String> {
 
 impl MongoDriver {
     /// Stop the server, start it again, and reconnect.
-    fn restart(&mut self) -> Result<(), String> {
+    fn restart(&mut self, drop_files: bool) -> Result<(), String> {
         let mut slot = self
             .server
             .lock()
@@ -262,6 +265,9 @@ impl MongoDriver {
             .take()
             .ok_or_else(|| "the server is already gone".to_string())?;
         stop(old, &self.dir)?;
+        if drop_files {
+            crate::page_cache::drop_dir(&self.dir)?;
+        }
         *slot = Some(start(&self.dir, self.port)?);
         drop(slot);
 

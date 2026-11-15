@@ -188,7 +188,10 @@ impl Driver for MysqlDriver {
     ) -> Result<(), String> {
         match done {
             "insert" => self.conn.query_drop("FLUSH TABLES").map_err(sql),
-            "read_hot" => self.restart(),
+            "read_hot" => self.restart(false),
+            // Stopped and restarted again with its files dropped from the OS
+            // page cache in between: `read_disk`.
+            "read_cold" => self.restart(true),
             _ => Ok(()),
         }
     }
@@ -209,7 +212,7 @@ impl MysqlDriver {
     /// Takes the `Server` out of the shared slot because `Server::stop`
     /// consumes it, and puts the replacement back — so whoever started it can
     /// still stop it at the end of the row.
-    fn restart(&mut self) -> Result<(), String> {
+    fn restart(&mut self, drop_files: bool) -> Result<(), String> {
         let mut slot = self
             .server
             .lock()
@@ -218,6 +221,9 @@ impl MysqlDriver {
             .take()
             .ok_or_else(|| "the server is already gone".to_string())?;
         stop(old, &self.dir)?;
+        if drop_files {
+            crate::page_cache::drop_dir(&self.dir)?;
+        }
         *slot = Some(start(&self.dir, self.flush)?);
         drop(slot);
 

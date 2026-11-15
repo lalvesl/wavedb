@@ -147,7 +147,8 @@ where
         sidecar,
         cfg.rows as usize,
         durable,
-    );
+    )
+    .with_dir(&data);
     let used = crate::harness::DriverFactory::consumers(&factory);
     // The consumer count is part of the row's identity: a row asked for
     // three that ran on one would file the wrong number under the right name.

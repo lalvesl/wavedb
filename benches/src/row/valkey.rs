@@ -9,9 +9,9 @@
 //! - **there is no cache budget.** Every key is resident; the 500 MB cage is
 //!   the only bound, and a dataset that does not fit is OOM-killed;
 //! - **a restart does not make a read cold.** It replays the AOF into memory,
-//!   so `read_cold` (and the shop's read phases after the settle) read a
-//!   resident dataset. The restart still happens, so the phase boundary is
-//!   the same one every other row crosses.
+//!   so `read_cold` and `read_disk` (and the shop's read phases after the
+//!   settle) read a resident dataset. The restart still happens, so the
+//!   phase boundary is the same one every other row crosses.
 //!
 //! The AOF is Valkey's only copy on disk, so all of it is data: no part of
 //! the directory is set aside as log.
@@ -29,7 +29,8 @@ use crate::systems::drivers::valkey_server as vk;
 
 const RESIDENT: &str = "Holds the whole dataset in memory; there is no cache \
      budget to equalise. A restart replays the append-only file, so the \
-     phases after it read a resident dataset, not a cold one.";
+     phases after it, `read_cold` and `read_disk` included, read a resident \
+     dataset, not a cold one.";
 
 /// # Errors
 /// The server would not start, or an operation was refused.

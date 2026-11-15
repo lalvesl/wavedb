@@ -68,7 +68,8 @@ pub fn wavedb(run: &RowRun, d: Durability) -> Result<RowRecord, String> {
         None,
         cfg.rows as usize,
         durable,
-    );
+    )
+    .with_dir(&data);
     let points = RefCell::new(Points::of(&data, wavedb_is_log));
     let phases =
         crate::harness::run_with(&factory, workload(cfg, false), || {
