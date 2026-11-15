@@ -21,7 +21,7 @@
 use schema_smoke::{AboutUser, Note, REGISTRY};
 
 use wavedb_core::expose::{Command, Reply};
-use wavedb_core::wire::{from_wire, to_wire};
+use wavedb_core::wire::{ThinSlice, decode, encode};
 use wavedb_core::{LocalHandle, RouteHandle, U48};
 use wavedb_net::auth::{AccessClaims, TokenPurpose, sign};
 use wavedb_net::frame::{Auth, CommandFrame, Request, Response};
@@ -50,8 +50,17 @@ fn auth() -> Auth {
     ))
 }
 
+/// A payload of no bytes.
+fn none() -> ThinSlice<u8> {
+    ThinSlice::default()
+}
+
 /// One wire request, as the accept loop would decode it off a socket.
-fn request(struct_hash: u64, command: Command, payload: Vec<u8>) -> Request {
+fn request(
+    struct_hash: u64,
+    command: Command,
+    payload: ThinSlice<u8>,
+) -> Request {
     Request {
         auth: auth(),
         frame: CommandFrame {
@@ -99,7 +108,7 @@ fn workers_own_their_shards_and_close_them_cleanly() {
             .dispatch(request(
                 AboutUser::STRUCT_HASH,
                 Command::Save,
-                to_wire(&profile),
+                encode(&profile).to_bytes(),
             ))
             .await;
         assert!(
@@ -108,12 +117,15 @@ fn workers_own_their_shards_and_close_them_cleanly() {
             saved.response
         );
         let read = router
-            .dispatch(request(AboutUser::STRUCT_HASH, Command::Get, Vec::new()))
+            .dispatch(request(AboutUser::STRUCT_HASH, Command::Get, none()))
             .await;
         let Response::Ok(Reply::Value(Some(bytes))) = read.response else {
             panic!("expected the saved record back: {:?}", read.response);
         };
-        assert_eq!(from_wire::<AboutUser>(&bytes).expect("decode"), profile);
+        assert_eq!(
+            decode(&bytes).value::<AboutUser>().expect("decode"),
+            profile
+        );
 
         // ---- 2. the index layer, unmodified, over the route ----------------
         let db = RouteHandle::new(&router, U48::from(TENANT));
@@ -158,7 +170,7 @@ fn workers_own_their_shards_and_close_them_cleanly() {
             let found = AboutUser::get(&local)
                 .await
                 .expect("read profile")
-                .map(decoded);
+                .map(|w| w.value().expect("decode"));
             assert_eq!(
                 found.as_ref(),
                 (i == profile_at).then_some(&profile),
@@ -172,9 +184,4 @@ fn workers_own_their_shards_and_close_them_cleanly() {
             );
         }
     });
-}
-
-/// A fetched record, owned — for the comparisons.
-fn decoded<T: wavedb_core::WaveWire>(w: wavedb_core::wire::Wire<T>) -> T {
-    wavedb_core::wire::from_wire(&w.into_body()).expect("decode")
 }
