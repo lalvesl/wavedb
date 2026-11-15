@@ -68,6 +68,7 @@ pub mod host;
 pub mod host_disk;
 pub mod io_counters;
 pub mod json;
+pub mod page_cache;
 pub mod plan;
 pub mod report;
 pub mod row;

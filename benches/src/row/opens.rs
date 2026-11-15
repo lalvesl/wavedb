@@ -25,11 +25,8 @@
 //!
 //! [RFC 0079]: ../../../rfcs/0079-headers-sized-to-their-change-WIP.md
 
-use std::fs::File;
 use std::path::Path;
 use std::time::Instant;
-
-use rustix::fs::{Advice, fadvise};
 
 use crate::corpus::OpenRecord;
 use crate::io_counters::Io;
@@ -67,7 +64,7 @@ pub fn cold<T>(
     open: impl Fn() -> Result<T, String>,
 ) -> Result<(T, OpenRecord), String> {
     for dir in dirs {
-        drop_cache(dir)?;
+        crate::page_cache::drop_dir(dir)?;
     }
     once(point, "cold", from, server, open)
 }
@@ -106,27 +103,6 @@ fn once<T>(
             deletes: r.deletes,
         },
     ))
-}
-
-/// Ask the OS to drop every file under `dir` from its page cache.
-///
-/// # Errors
-/// A file or directory could not be read.
-fn drop_cache(dir: &Path) -> Result<(), String> {
-    let entries = std::fs::read_dir(dir)
-        .map_err(|e| format!("{}: {e}", dir.display()))?;
-    for entry in entries {
-        let path = entry.map_err(|e| format!("{}: {e}", dir.display()))?.path();
-        if path.is_dir() {
-            drop_cache(&path)?;
-        } else if path.is_file() {
-            let file = File::open(&path)
-                .map_err(|e| format!("{}: {e}", path.display()))?;
-            fadvise(&file, 0, None, Advice::DontNeed)
-                .map_err(|e| format!("fadvise {}: {e}", path.display()))?;
-        }
-    }
-    Ok(())
 }
 
 #[cfg(test)]
