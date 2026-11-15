@@ -1,0 +1,29 @@
+<section id="settle" class="dark">
+<div class="head">
+<p class="eyebrow rise">V5 · o caminho até o disco</p>
+<h2 class="rise" style="--i:1">Um settle a cada 200 ms, uma barreira</h2>
+</div>
+<div class="steps">
+<div class="card step gloop" style="--d:0"><p class="step-n">01 · apply()</p><p class="bt">Entra no cache</p><p class="sm soft">O lote vai para o log na RAM e a chamada já retorna.</p></div>
+<x-connector class="sconn" style="width:56px; height:0"></x-connector>
+<div class="card step gloop" style="--d:1"><p class="step-n">02 · a cada 200 ms</p><p class="bt">O settle começa</p><p class="sm soft">Marca o fim dos logs e assenta em rodadas curtas.</p></div>
+<x-connector class="sconn" style="width:56px; height:0"></x-connector>
+<div class="card step gloop" style="--d:2"><p class="step-n">03 · uma janela</p><p class="bt">Páginas + cabeçalho</p><p class="sm soft">No fim do arquivo ativo; o cabeçalho nomeia o que mudou.</p></div>
+<x-connector class="sconn" style="width:56px; height:0"></x-connector>
+<div class="card step accent gloop" style="--d:3"><p class="step-n">04 · uma barreira</p><p class="bt">fsync, e pronto</p><p class="sm soft">O lote inteiro fica durável de uma vez.</p></div>
+</div>
+<svg width="1664" height="60" viewBox="0 0 1664 60" aria-label="Uma linha do tempo; um ponto laranja percorre os quatro passos sem parar" style="margin-top:20px">
+<path d="M12 30 H1652" stroke="#2A4A66" stroke-width="4" stroke-linecap="round"/>
+<circle cx="178" cy="30" r="9" fill="#5EE0D0"/>
+<circle cx="614" cy="30" r="9" fill="#5EE0D0"/>
+<circle cx="1050" cy="30" r="9" fill="#5EE0D0"/>
+<circle cx="1486" cy="30" r="9" fill="#5EE0D0"/>
+<circle cx="12" cy="30" r="13" fill="#FF8A65"><animateMotion path="M0 0 L1640 0" dur="4s" begin="0s" repeatCount="indefinite"/></circle>
+</svg>
+<div class="grid3" style="margin-top:28px">
+<div class="card rise" style="--i:6"><p class="vtag">relaxed</p><p class="bt">Responde no passo 01</p><p class="sm soft">Uma janela curta em que uma queda perde o último lote.</p></div>
+<div class="card accent rise" style="--i:7"><p class="vtag">_durable</p><p class="bt">Responde no passo 04</p><p class="sm soft">save_durable, insert_durable…: um bit no frame, por chamada.</p></div>
+<div class="card rise" style="--i:8"><p class="vtag">sem journal</p><p class="bt">Abrir é andar para trás</p><p class="sm soft">Do cabeçalho mais novo, pelos links. Nada é reaplicado.</p></div>
+</div>
+<aside>No modo relaxed, a escrita termina quando o lote entra no log da RAM. A cada 200 ms o settle escreve janelas no fim do arquivo ativo, páginas seguidas de um cabeçalho que diz o que mudou, e uma barreira só torna o lote durável. Quem precisa de garantia chama a versão _durable, que espera o passo 4. Não há journal: ao abrir, o banco acha o cabeçalho mais novo e caminha para trás.</aside>
+</section>

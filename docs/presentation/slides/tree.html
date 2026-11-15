@@ -1,0 +1,57 @@
+<section id="tree" class="dark">
+<div class="head">
+<p class="eyebrow rise">V5 · o índice</p>
+<h2 class="rise" style="--i:1">Uma árvore que lê a chave em janelas</h2>
+</div>
+<div class="split-r">
+<div class="host" style="width:1000px; height:600px">
+<!-- key strip y10-70; root 400,130,200,60; L2 100/400/700,260,200,60; leaf1 250,390,300,80; leaf2 650,390,300,80; page 250,520,300,70. Loop 6s in five 1.2s steps. -->
+<svg style="position:absolute; left:0; top:0" width="1000" height="600" viewBox="0 0 1000 600" aria-label="Uma busca descendo em loop: a janela 1 acende com a raiz, a janela 2 com o nó do meio, a janela 3 com a folha, e por fim a página no disco">
+<rect x="0" y="10" width="250" height="60" rx="8" fill="#5EE0D0"/>
+<rect x="254" y="10" width="200" height="60" rx="8" fill="#7FD6CB"/>
+<rect x="458" y="10" width="250" height="60" rx="8" fill="#FF8A65"/>
+<rect x="712" y="10" width="288" height="60" rx="8" fill="#2A4A66"/>
+<path d="M500 190 L200 260 M500 190 L500 260 M500 190 L800 260 M500 320 L400 390 M800 320 L800 390 M400 470 L400 520" stroke="#5D7C96" stroke-width="3" fill="none"/>
+<rect x="400" y="130" width="200" height="60" rx="10" fill="#12304D" stroke="#5EE0D0" stroke-width="3"/>
+<rect x="100" y="260" width="200" height="60" rx="10" fill="#12304D" stroke="#7FD6CB" stroke-width="3"/>
+<rect x="400" y="260" width="200" height="60" rx="10" fill="#12304D" stroke="#7FD6CB" stroke-width="3"/>
+<rect x="700" y="260" width="200" height="60" rx="10" fill="#12304D" stroke="#7FD6CB" stroke-width="3"/>
+<rect x="250" y="390" width="300" height="80" rx="10" fill="#12304D" stroke="#FF8A65" stroke-width="3"/>
+<rect x="650" y="390" width="300" height="80" rx="10" fill="#12304D" stroke="#5D7C96" stroke-width="3"/>
+<rect x="250" y="520" width="300" height="70" rx="10" fill="#3A2A2E" stroke="#FF8A65" stroke-width="3"/>
+<rect x="-4" y="6" width="258" height="68" rx="10" fill="none" stroke="#F3F6F2" stroke-width="6" opacity="1"><animate attributeName="opacity" values="0;1;1;1;1;0" dur="6s" begin="0s" repeatCount="indefinite"/></rect>
+<rect x="394" y="124" width="212" height="72" rx="14" fill="#FF8A65" fill-opacity="0.25" stroke="#FF8A65" stroke-width="6" opacity="1"><animate attributeName="opacity" values="0;1;1;1;1;0" dur="6s" begin="0s" repeatCount="indefinite"/></rect>
+<path d="M500 196 L500 254" stroke="#FF8A65" stroke-width="8" stroke-linecap="round" fill="none" stroke-dasharray="80" stroke-dashoffset="0"><animate attributeName="stroke-dashoffset" values="80;80;0;0;0;80" dur="6s" begin="0s" repeatCount="indefinite"/></path>
+<rect x="250" y="6" width="208" height="68" rx="10" fill="none" stroke="#F3F6F2" stroke-width="6" opacity="1"><animate attributeName="opacity" values="0;0;1;1;1;0" dur="6s" begin="0s" repeatCount="indefinite"/></rect>
+<rect x="394" y="254" width="212" height="72" rx="14" fill="#FF8A65" fill-opacity="0.25" stroke="#FF8A65" stroke-width="6" opacity="1"><animate attributeName="opacity" values="0;0;1;1;1;0" dur="6s" begin="0s" repeatCount="indefinite"/></rect>
+<path d="M496 326 L404 384" stroke="#FF8A65" stroke-width="8" stroke-linecap="round" fill="none" stroke-dasharray="130" stroke-dashoffset="0"><animate attributeName="stroke-dashoffset" values="130;130;130;0;0;130" dur="6s" begin="0s" repeatCount="indefinite"/></path>
+<rect x="454" y="6" width="258" height="68" rx="10" fill="none" stroke="#F3F6F2" stroke-width="6" opacity="1"><animate attributeName="opacity" values="0;0;0;1;1;0" dur="6s" begin="0s" repeatCount="indefinite"/></rect>
+<rect x="244" y="384" width="312" height="92" rx="14" fill="#FF8A65" fill-opacity="0.25" stroke="#FF8A65" stroke-width="6" opacity="1"><animate attributeName="opacity" values="0;0;0;1;1;0" dur="6s" begin="0s" repeatCount="indefinite"/></rect>
+<path d="M400 476 L400 514" stroke="#FF8A65" stroke-width="8" stroke-linecap="round" fill="none" stroke-dasharray="60" stroke-dashoffset="0"><animate attributeName="stroke-dashoffset" values="60;60;60;60;0;60" dur="6s" begin="0s" repeatCount="indefinite"/></path>
+<rect x="244" y="514" width="312" height="82" rx="14" fill="#FF8A65" fill-opacity="0.35" stroke="#FF8A65" stroke-width="6" opacity="1"><animate attributeName="opacity" values="0;0;0;0;1;0" dur="6s" begin="0s" repeatCount="indefinite"/></rect>
+</svg>
+<p class="lbl-c" style="left:0; top:24px; width:250px; color:#0A1F33">janela 1</p>
+<p class="lbl-c" style="left:254px; top:24px; width:200px; color:#0A1F33">janela 2</p>
+<p class="lbl-c" style="left:458px; top:24px; width:250px; color:#0A1F33">janela 3</p>
+<p class="lbl-c" style="left:712px; top:24px; width:288px; color:#F3F6F2">até 64 bytes</p>
+<p class="lbl-c mono" style="left:400px; top:144px; width:200px">raiz · 16 B</p>
+<p class="lbl-c mono" style="left:100px; top:274px; width:200px">16 B</p>
+<p class="lbl-c mono" style="left:400px; top:274px; width:200px">16 B</p>
+<p class="lbl-c mono" style="left:700px; top:274px; width:200px">16 B</p>
+<p class="lbl-c" style="left:250px; top:414px; width:300px">folha · 1 bloco</p>
+<p class="lbl-c" style="left:650px; top:414px; width:300px">folha</p>
+<p class="lbl-c" style="left:250px; top:539px; width:300px">página · 1 leitura</p>
+</div>
+<div class="stack">
+<p class="bt rise" style="--i:2">Janelas contíguas</p>
+<p class="sm soft rise" style="--i:2">Cada nó lê os próximos cons bits (até 58) logo depois dos do pai. Nenhum bit é pulado, então não há nada a conferir.</p>
+<p class="bt rise" style="--i:3">Busca sem desvio</p>
+<p class="sm soft rise" style="--i:3">Até 128 filhos por nó: achar o filho é uma contagem sem branch que o compilador vetoriza.</p>
+<p class="bt rise" style="--i:4">Folha → página</p>
+<p class="sm soft rise" style="--i:4">A folha acha o quantum; a entrada dá endereço e tamanho. Busca pontual: 1 leitura de disco.</p>
+<p class="bt rise" style="--i:5">Só as folhas vão ao disco</p>
+<p class="sm soft rise" style="--i:5">Os cabeçalhos guardam folhas; os nós internos são refeitos por cima ao abrir.</p>
+</div>
+</div>
+<aside>A busca em loop: a janela 1 da chave escolhe o filho da raiz, a janela 2 escolhe o nó seguinte, a janela 3 cai na folha, e a folha dá o endereço da página. É um radix tree com dígitos de largura variável, até 58 bits por nível, no máximo 9 níveis até os 64 bytes. Achar o filho entre até 128 prefixos é uma contagem sem desvio, que vira SIMD. Os cabeçalhos no disco guardam só as folhas; ao abrir, a árvore é reconstruída de baixo para cima.</aside>
+</section>
