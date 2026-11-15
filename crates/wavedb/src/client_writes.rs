@@ -11,7 +11,7 @@
 //! [RFC 0072]: https://github.com/wavedb/wavedb/blob/main/rfcs/0072-the-settle-is-the-durability-point.md
 
 use wavedb_core::expose::{Command, Reply};
-use wavedb_core::wire::{to_wire, to_wire_pair};
+use wavedb_core::wire::{ThinSlice, encode};
 use wavedb_core::{Id, LocalId, NonUniqueStruct, UniqueStruct};
 use wavedb_net::CommandFrame;
 
@@ -26,7 +26,7 @@ impl Db {
         &self,
         struct_hash: u64,
         command: Command,
-        payload: Vec<u8>,
+        payload: ThinSlice<u8>,
         durable: bool,
     ) -> Result<Reply> {
         let frame = CommandFrame::new(struct_hash, command, payload);
@@ -42,7 +42,7 @@ impl Db {
     ) -> Result<()> {
         // Node-first: flush any older offline writes before this one (W8).
         self.drain_offline_queue().await;
-        let payload = to_wire(value);
+        let payload = encode(value).to_bytes();
         match self
             .write(T::STRUCT_HASH, Command::Save, payload, durable)
             .await
@@ -62,7 +62,7 @@ impl Db {
                 self.enqueue_offline(
                     T::STRUCT_HASH,
                     Command::Save,
-                    to_wire(value),
+                    encode(value).to_bytes(),
                 );
                 cache::mirror_unique(self, value).await;
                 Ok(())
@@ -79,7 +79,7 @@ impl Db {
         durable: bool,
     ) -> Result<Id> {
         // `(pivot, value)` as the wire tuple the node's insert step decodes.
-        let payload = to_wire_pair(&pivot, value);
+        let payload = encode(&(pivot, encode(value).wire())).to_bytes();
         let r = self
             .write(T::STRUCT_HASH, Command::Insert, payload, durable)
             .await?;
@@ -99,7 +99,7 @@ impl Db {
         // The pivot leads: it owns the operation, so the node places and
         // serialises the update by it (and refuses a record of another
         // collection). Byte-identical to the triple `(pivot, id, value)`.
-        let payload = to_wire_pair(&(pivot, id), value);
+        let payload = encode(&(pivot, id, encode(value).wire())).to_bytes();
         let r = self
             .write(T::STRUCT_HASH, Command::Update, payload, durable)
             .await?;
@@ -115,7 +115,7 @@ impl Db {
         id: Id,
         durable: bool,
     ) -> Result<bool> {
-        let payload = to_wire(&(pivot, id));
+        let payload = encode(&(pivot, id)).to_bytes();
         let r = self
             .write(T::STRUCT_HASH, Command::Remove, payload, durable)
             .await?;

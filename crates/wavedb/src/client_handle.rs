@@ -25,7 +25,7 @@
 
 use futures::{Stream, StreamExt, TryStreamExt};
 use wavedb_core::expose::Command;
-use wavedb_core::wire::{WaveWire, Wire, from_wire, to_wire};
+use wavedb_core::wire::{ThinSlice, WaveWire, Wire, decode, encode};
 use wavedb_core::{
     Bound, DbHandle, Id, LocalId, Metadata, NonUniqueStruct, U48, UniqueStruct,
 };
@@ -44,7 +44,7 @@ pub(crate) fn streamed_framed<'a, H, T>(
     db: &'a Db,
     struct_hash: u64,
     command: Command,
-    payload: Vec<u8>,
+    payload: ThinSlice<u8>,
 ) -> impl Stream<Item = Result<(H, Wire<T>)>> + 'a
 where
     H: WaveWire + 'a,
@@ -62,10 +62,11 @@ pub(crate) fn streamed<'a, V: WaveWire + 'a>(
     db: &'a Db,
     struct_hash: u64,
     command: Command,
-    payload: Vec<u8>,
+    payload: ThinSlice<u8>,
 ) -> impl Stream<Item = Result<V>> + 'a {
     frames(db, struct_hash, command, payload).and_then(|bytes| async move {
-        from_wire::<V>(&bytes)
+        decode(&bytes)
+            .value::<V>()
             .map_err(|e| Error::Core(wavedb_core::Error::from(e)))
     })
 }
@@ -75,8 +76,8 @@ fn frames(
     db: &Db,
     struct_hash: u64,
     command: Command,
-    payload: Vec<u8>,
-) -> impl Stream<Item = Result<Vec<u8>>> + '_ {
+    payload: ThinSlice<u8>,
+) -> impl Stream<Item = Result<ThinSlice<u8>>> + '_ {
     futures::stream::once(db.command_stream(struct_hash, command, payload))
         .map(|res| match res {
             Ok(items) => items.left_stream(),
@@ -117,7 +118,10 @@ impl DbHandle for Db {
     }
 
     async fn get_unique<T: UniqueStruct>(&self) -> Result<Option<Wire<T>>> {
-        match self.command(T::STRUCT_HASH, Command::Get, Vec::new()).await {
+        match self
+            .command(T::STRUCT_HASH, Command::Get, ThinSlice::default())
+            .await
+        {
             Ok(r) => {
                 let value: Option<Wire<T>> = reply::wire(r)?;
                 if let Some(w) = &value {
@@ -147,7 +151,12 @@ impl DbHandle for Db {
         &self,
     ) -> impl Stream<Item = Result<(Metadata, Wire<T>)>> {
         // Each item frame is one version: its `Metadata`, then its body.
-        streamed_framed(self, T::STRUCT_HASH, Command::History, Vec::new())
+        streamed_framed(
+            self,
+            T::STRUCT_HASH,
+            Command::History,
+            ThinSlice::default(),
+        )
     }
 
     fn create_pivot<T: NonUniqueStruct>(
@@ -189,7 +198,11 @@ impl DbHandle for Db {
         // (history stays navigable), and adopting one would resurrect it
         // into the cached living set. Walks and writes warm the cache.
         match self
-            .command(T::STRUCT_HASH, Command::Get, to_wire(&(pivot, id)))
+            .command(
+                T::STRUCT_HASH,
+                Command::Get,
+                encode(&(pivot, id)).to_bytes(),
+            )
             .await
         {
             Ok(r) => reply::wire(r),

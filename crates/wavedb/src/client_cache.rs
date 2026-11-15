@@ -29,7 +29,7 @@
 use futures::{Stream, StreamExt, TryStreamExt};
 use wavedb_core::expose::{Command, unframed};
 use wavedb_core::index::Pivot;
-use wavedb_core::wire::{Wire, to_wire};
+use wavedb_core::wire::{Wire, encode};
 use wavedb_core::{
     Collection, DbHandle, Id, LocalHandle, LocalId, NonUniqueStruct, Store,
     UniqueStruct,
@@ -65,7 +65,7 @@ pub async fn mirror_unique<T: UniqueStruct>(db: &Db, value: &T) {
     };
     let unchanged = matches!(
         local.get_unique::<T>().await,
-        Ok(Some(existing)) if existing.body() == to_wire(value)
+        Ok(Some(existing)) if existing.body() == encode(value).to_bytes()
     );
     if !unchanged {
         let _ = local.save_unique(value).await;
@@ -90,7 +90,7 @@ pub async fn mirror_unique_wire<T: UniqueStruct>(
         Ok(Some(existing)) if existing.body() == wire.body()
     );
     if !unchanged {
-        let value = wire.decode().map_err(wavedb_core::Error::from)?;
+        let value = wire.value().map_err(wavedb_core::Error::from)?;
         let _ = local.save_unique(&value).await;
     }
     Ok(())
@@ -219,7 +219,11 @@ pub fn cached_all<T: NonUniqueStruct + 'static>(
 ) -> impl Stream<Item = Result<Wire<T>>> + '_ {
     futures::stream::once(async move {
         let node = db
-            .command_stream(T::STRUCT_HASH, Command::All, to_wire(&pivot))
+            .command_stream(
+                T::STRUCT_HASH,
+                Command::All,
+                encode(&pivot).to_bytes(),
+            )
             .await;
         match node {
             Ok(items) => items
@@ -227,7 +231,7 @@ pub fn cached_all<T: NonUniqueStruct + 'static>(
                     let ((id, meta), wire) =
                         unframed::<(Id, wavedb_core::Metadata), T>(bytes)?;
                     if db.local().is_some() {
-                        let value = wire.decode()?;
+                        let value = wire.value()?;
                         mirror_record_meta(db, pivot, id, meta, &value).await;
                     }
                     Ok(wire)

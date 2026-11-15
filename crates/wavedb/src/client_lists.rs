@@ -27,7 +27,7 @@
 use futures::{Stream, StreamExt, TryStreamExt};
 use wavedb_core::expose::{Command, unframed};
 use wavedb_core::index::Pivot;
-use wavedb_core::wire::{Wire, to_wire};
+use wavedb_core::wire::{ThinSlice, Wire, encode};
 use wavedb_core::{Collection, Id, LocalId, Metadata, NonUniqueStruct, Store};
 
 use crate::client_cache::{is_transport, mirror_record_meta};
@@ -49,8 +49,8 @@ async fn fetch<T: NonUniqueStruct>(
     index: usize,
     offset: u64,
     limit: u32,
-) -> Result<Vec<Vec<u8>>> {
-    let payload = to_wire(&(pivot, index_u32(index), offset, limit));
+) -> Result<Vec<ThinSlice<u8>>> {
+    let payload = encode(&(pivot, index_u32(index), offset, limit)).to_bytes();
     // A `Values` reply always unpacks into item frames on the wire, so a page
     // arrives on the streaming path even though it is bounded — the frames are
     // the transport's shape, not a statement about the command's size.
@@ -72,7 +72,7 @@ fn index_u32(index: usize) -> u32 {
 async fn absorb<T: NonUniqueStruct>(
     db: &Db,
     pivot: LocalId,
-    page: Vec<Vec<u8>>,
+    page: Vec<ThinSlice<u8>>,
 ) -> Vec<Result<Wire<T>>> {
     let mut out = Vec::with_capacity(page.len());
     for bytes in page {
@@ -86,11 +86,11 @@ async fn absorb<T: NonUniqueStruct>(
 async fn absorb_one<T: NonUniqueStruct>(
     db: &Db,
     pivot: LocalId,
-    bytes: Vec<u8>,
+    bytes: ThinSlice<u8>,
 ) -> Result<Wire<T>> {
     let ((id, meta), wire) = unframed::<(Id, Metadata), T>(bytes)?;
     if db.local().is_some() {
-        let value = wire.decode()?;
+        let value = wire.value()?;
         mirror_record_meta(db, pivot, id, meta, &value).await;
     }
     Ok(wire)
@@ -146,7 +146,7 @@ fn pages<T: NonUniqueStruct + 'static>(
     pivot: LocalId,
     index: usize,
     offset: u64,
-    first: Vec<Vec<u8>>,
+    first: Vec<ThinSlice<u8>>,
 ) -> impl Stream<Item = Result<Wire<T>>> + '_ {
     futures::stream::try_unfold(
         Some((offset, first)),
@@ -210,7 +210,7 @@ pub async fn cached_list_len<T: NonUniqueStruct>(
     pivot: LocalId,
     index: usize,
 ) -> Result<u64> {
-    let payload = to_wire(&(pivot, index_u32(index)));
+    let payload = encode(&(pivot, index_u32(index))).to_bytes();
     match db.command(T::STRUCT_HASH, Command::ListLen, payload).await {
         Ok(reply) => crate::reply::count(&reply),
         Err(err) => match local_store::<T>(db, pivot, &err).await {
