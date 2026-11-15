@@ -230,14 +230,16 @@ fn present<T: WaveWire>(got: Option<Wire<T>>) -> T {
 
 /// A fetched record, owned — for the comparisons.
 fn decoded<T: WaveWire>(w: Wire<T>) -> T {
-    wavedb_core::wire::from_wire(&w.into_body()).expect("decode")
+    wavedb_core::wire::decode(&w.into_body())
+        .value()
+        .expect("decode")
 }
 
 /// A walk, owned — for the comparisons.
 async fn owned<T: WaveWire, E: std::fmt::Debug>(
     walk: impl Stream<Item = core::result::Result<Wire<T>, E>>,
 ) -> Vec<T> {
-    walk.map_ok(|w| w.decode().expect("decode"))
+    walk.map_ok(|w| w.value().expect("decode"))
         .try_collect()
         .await
         .expect("walk")

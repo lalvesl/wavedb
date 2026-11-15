@@ -98,7 +98,7 @@ fn contact_book_flow_over_the_wire() {
         let book = ContactBook::get(&db)
             .await
             .expect("get")
-            .map(|w| w.decode().unwrap())
+            .map(|w| w.value().unwrap())
             .expect("exists");
         assert_eq!(book.owner, "Ada");
 
@@ -148,7 +148,7 @@ fn contact_book_flow_over_the_wire() {
                 .get(&db, grace)
                 .await
                 .expect("get")
-                .map(|w| w.decode().unwrap())
+                .map(|w| w.value().unwrap())
                 .unwrap()
                 .city,
             "London"
@@ -176,7 +176,7 @@ fn contact_book_flow_over_the_wire() {
                 .get(&db, alan)
                 .await
                 .expect("get")
-                .map(|w| w.decode().unwrap())
+                .map(|w| w.value().unwrap())
                 .is_some()
         );
 
@@ -188,7 +188,7 @@ fn contact_book_flow_over_the_wire() {
 async fn owned<T: WaveWire, E: std::fmt::Debug>(
     walk: impl Stream<Item = core::result::Result<Wire<T>, E>>,
 ) -> Vec<T> {
-    walk.map_ok(|w| w.decode().expect("decode"))
+    walk.map_ok(|w| w.value().expect("decode"))
         .try_collect()
         .await
         .expect("walk")

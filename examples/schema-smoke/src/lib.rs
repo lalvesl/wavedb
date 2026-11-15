@@ -263,7 +263,7 @@ mod tests {
     use super::billing::Invoice;
     use super::{AboutUser, Note, NotePivot, NotePivotId};
     use wavedb_core::traits::Shape;
-    use wavedb_core::wire::{from_wire, to_wire};
+    use wavedb_core::wire::{ThinSlice, decode, encode};
     use wavedb_core::{LocalId, WaveDbStruct};
 
     /// The **generated** collection path produces `Send` futures over a
@@ -310,9 +310,15 @@ mod tests {
         };
         let invoice = Invoice { cents: 42 };
 
-        assert_eq!(from_wire::<AboutUser>(&to_wire(&about)), Ok(about));
-        assert_eq!(from_wire::<Note>(&to_wire(&note)), Ok(note));
-        assert_eq!(from_wire::<Invoice>(&to_wire(&invoice)), Ok(invoice));
+        assert_eq!(
+            decode(&encode(&about).to_bytes()).value::<AboutUser>(),
+            Ok(about)
+        );
+        assert_eq!(decode(&encode(&note).to_bytes()).value::<Note>(), Ok(note));
+        assert_eq!(
+            decode(&encode(&invoice).to_bytes()).value::<Invoice>(),
+            Ok(invoice)
+        );
 
         assert_ne!(AboutUser::STRUCT_HASH, Note::STRUCT_HASH);
         assert_ne!(AboutUser::STRUCT_HASH, Invoice::STRUCT_HASH);
@@ -679,7 +685,10 @@ mod tests {
     fn nonunique_generates_pivot_types() {
         let pivot = NotePivot::default();
         assert_eq!(pivot.permission, None);
-        assert_eq!(from_wire::<NotePivot>(&to_wire(&pivot)), Ok(pivot));
+        assert_eq!(
+            decode(&encode(&pivot).to_bytes()).value::<NotePivot>(),
+            Ok(pivot)
+        );
 
         // The typed handle is what a holder stores to reference the collection.
         let handle: <Note as WaveDbStruct>::PivotId =
@@ -833,7 +842,7 @@ mod tests {
         use futures::executor::block_on;
         use wavedb_core::U48;
         use wavedb_core::expose::{Command, Exposure as _};
-        use wavedb_core::wire::to_wire;
+        use wavedb_core::wire::encode;
 
         use super::REGISTRY;
 
@@ -872,7 +881,10 @@ mod tests {
             };
             assert!(
                 REGISTRY
-                    .decode_check(AboutUser::STRUCT_HASH, &to_wire(&ada))
+                    .decode_check(
+                        AboutUser::STRUCT_HASH,
+                        &encode(&ada).to_bytes()
+                    )
                     .is_ok()
             );
             assert!(
@@ -919,7 +931,7 @@ mod tests {
         use futures::executor::block_on;
         use wavedb_core::U48;
         use wavedb_core::expose::{Command, Exposure as _, Reply};
-        use wavedb_core::wire::to_wire;
+        use wavedb_core::wire::encode;
 
         use super::{CLIENT_REGISTRY, REGISTRY};
 
@@ -939,7 +951,7 @@ mod tests {
                     caller,
                     AboutUser::STRUCT_HASH,
                     Command::Save,
-                    &to_wire(&ada),
+                    &encode(&ada).to_bytes(),
                 )
                 .await
                 .unwrap();
@@ -954,7 +966,7 @@ mod tests {
                 )
                 .await
                 .unwrap();
-            assert_eq!(got, Reply::Value(Some(to_wire(&ada))));
+            assert_eq!(got, Reply::Value(Some(encode(&ada).to_bytes())));
 
             // The override path serves Invoice saves (audited, then stored).
             let before =
@@ -965,7 +977,7 @@ mod tests {
                     caller,
                     Invoice::STRUCT_HASH,
                     Command::Save,
-                    &to_wire(&Invoice { cents: 12 }),
+                    &encode(&Invoice { cents: 12 }).to_bytes(),
                 )
                 .await
                 .unwrap();
@@ -1002,7 +1014,7 @@ mod tests {
         use futures::executor::block_on;
         use wavedb_core::U48;
         use wavedb_core::expose::{Command, Exposure as _};
-        use wavedb_core::wire::to_wire;
+        use wavedb_core::wire::encode;
 
         use super::REGISTRY;
 
@@ -1024,7 +1036,7 @@ mod tests {
                     stranger,
                     AboutUser::STRUCT_HASH,
                     Command::Save,
-                    &to_wire(&ada),
+                    &encode(&ada).to_bytes(),
                 )
                 .await;
             assert!(
@@ -1084,7 +1096,7 @@ mod tests {
         use futures::executor::block_on;
         use wavedb_core::U48;
         use wavedb_core::expose::{Command, Exposure as _, Reply};
-        use wavedb_core::wire::to_wire;
+        use wavedb_core::wire::encode;
 
         use super::NoteSecondaries as _;
         use super::REGISTRY;
@@ -1108,7 +1120,7 @@ mod tests {
                     caller,
                     Note::STRUCT_HASH,
                     Command::Insert,
-                    &to_wire(&(pivot.local_id(), note.clone())),
+                    &encode(&(pivot.local_id(), note.clone())).to_bytes(),
                 )
                 .await
                 .unwrap()
@@ -1124,11 +1136,11 @@ mod tests {
                         caller,
                         Note::STRUCT_HASH,
                         Command::Get,
-                        &to_wire(&(pivot.local_id(), id)),
+                        &encode(&(pivot.local_id(), id)).to_bytes(),
                     )
                     .await
                     .unwrap(),
-                Reply::Value(Some(to_wire(&note)))
+                Reply::Value(Some(encode(&note).to_bytes()))
             );
 
             // Update re-keys the `pinned` secondary index.
@@ -1142,13 +1154,13 @@ mod tests {
                     caller,
                     Note::STRUCT_HASH,
                     Command::Update,
-                    &to_wire(&(pivot.local_id(), id, pinned_now)),
+                    &encode(&(pivot.local_id(), id, pinned_now)).to_bytes(),
                 )
                 .await
                 .unwrap();
             let pinned: Vec<Note> = col
                 .by_pinned(&db, &true)
-                .map_ok(|w| w.decode().unwrap())
+                .map_ok(|w| w.value().unwrap())
                 .try_collect()
                 .await
                 .unwrap();
@@ -1166,7 +1178,7 @@ mod tests {
                         caller,
                         Note::STRUCT_HASH,
                         Command::Remove,
-                        &to_wire(&(pivot.local_id(), id)),
+                        &encode(&(pivot.local_id(), id)).to_bytes(),
                     )
                     .await
                     .unwrap(),
@@ -1174,7 +1186,7 @@ mod tests {
             );
             let live: Vec<Note> = col
                 .all(&db)
-                .map_ok(|w| w.decode().unwrap())
+                .map_ok(|w| w.value().unwrap())
                 .try_collect()
                 .await
                 .unwrap();
@@ -1188,7 +1200,7 @@ mod tests {
     fn a_command_through_another_pivot_cannot_reach_the_record() {
         use futures::executor::block_on;
         use wavedb_core::expose::{Command, Exposure as _, Reply};
-        use wavedb_core::wire::to_wire;
+        use wavedb_core::wire::encode;
         use wavedb_core::{Error, LocalId, U48};
 
         use super::REGISTRY;
@@ -1205,7 +1217,7 @@ mod tests {
             };
             let id = Note::collection(pivot).insert(&db, &note).await.unwrap();
             let store = &store;
-            let run = |command, payload: Vec<u8>| async move {
+            let run = |command, payload: ThinSlice<u8>| async move {
                 REGISTRY
                     .execute(
                         store,
@@ -1218,19 +1230,28 @@ mod tests {
             };
 
             let elsewhere = LocalId::new(1, false, 0);
-            let get = run(Command::Get, to_wire(&(elsewhere, id))).await;
+            let get =
+                run(Command::Get, encode(&(elsewhere, id)).to_bytes()).await;
             assert_eq!(get.unwrap(), Reply::Value(None));
-            let update =
-                run(Command::Update, to_wire(&(elsewhere, id, note.clone())));
+            let update = run(
+                Command::Update,
+                encode(&(elsewhere, id, note.clone())).to_bytes(),
+            );
             assert!(
                 matches!(update.await, Err(Error::RecordMissing(m)) if m == id)
             );
-            let remove = run(Command::Remove, to_wire(&(elsewhere, id))).await;
+            let remove =
+                run(Command::Remove, encode(&(elsewhere, id)).to_bytes()).await;
             assert!(matches!(remove, Err(Error::RecordMissing(m)) if m == id));
 
             // Through its own Pivot it is all still there.
-            let get = run(Command::Get, to_wire(&(pivot.local_id(), id))).await;
-            assert_eq!(get.unwrap(), Reply::Value(Some(to_wire(&note))));
+            let get =
+                run(Command::Get, encode(&(pivot.local_id(), id)).to_bytes())
+                    .await;
+            assert_eq!(
+                get.unwrap(),
+                Reply::Value(Some(encode(&note).to_bytes()))
+            );
         });
     }
 
@@ -1258,7 +1279,7 @@ mod tests {
                 Attachment::get(&db)
                     .await
                     .unwrap()
-                    .map(|w| w.decode().unwrap()),
+                    .map(|w| w.value().unwrap()),
                 Some(Attachment { media: vec![3] })
             );
             let versions: Vec<_> =
@@ -1275,7 +1296,7 @@ mod tests {
             };
             let id = col.insert(&db, &note).await.unwrap();
             assert_eq!(
-                col.get(&db, id).await.unwrap().map(|w| w.decode().unwrap()),
+                col.get(&db, id).await.unwrap().map(|w| w.value().unwrap()),
                 Some(note)
             );
             let pinned = Note {
@@ -1285,7 +1306,7 @@ mod tests {
             col.save(&db, id, &pinned).await.unwrap();
             let all: Vec<Note> = col
                 .all(&db)
-                .map_ok(|w| w.decode().unwrap())
+                .map_ok(|w| w.value().unwrap())
                 .try_collect()
                 .await
                 .unwrap();
@@ -1293,7 +1314,7 @@ mod tests {
             assert!(col.remove(&db, id).await.unwrap());
             let all: Vec<Note> = col
                 .all(&db)
-                .map_ok(|w| w.decode().unwrap())
+                .map_ok(|w| w.value().unwrap())
                 .try_collect()
                 .await
                 .unwrap();
@@ -1323,7 +1344,7 @@ mod tests {
             }
             let versions: Vec<(wavedb_core::Metadata, AboutUser)> =
                 AboutUser::history(&db)
-                    .map_ok(|(a, w)| (a, w.decode().unwrap()))
+                    .map_ok(|(a, w)| (a, w.value().unwrap()))
                     .try_collect()
                     .await
                     .unwrap();
@@ -1339,7 +1360,7 @@ mod tests {
                 AboutUser::get(&db)
                     .await
                     .unwrap()
-                    .map(|w| w.decode().unwrap())
+                    .map(|w| w.value().unwrap())
                     .unwrap()
                     .city,
                 "Lima"
@@ -1390,7 +1411,7 @@ mod tests {
             };
             let pinned: Vec<Note> = col
                 .by_pinned(&db, &true)
-                .map_ok(|w| w.decode().unwrap())
+                .map_ok(|w| w.value().unwrap())
                 .try_collect()
                 .await
                 .unwrap();
@@ -1409,7 +1430,7 @@ mod tests {
             .unwrap();
             let pinned: Vec<Note> = col
                 .by_pinned(&db, &true)
-                .map_ok(|w| w.decode().unwrap())
+                .map_ok(|w| w.value().unwrap())
                 .try_collect()
                 .await
                 .unwrap();
@@ -1419,7 +1440,7 @@ mod tests {
             assert!(col.remove(&db, a).await.unwrap());
             let pinned: Vec<Note> = col
                 .by_pinned(&db, &true)
-                .map_ok(|w| w.decode().unwrap())
+                .map_ok(|w| w.value().unwrap())
                 .try_collect()
                 .await
                 .unwrap();
@@ -1447,9 +1468,9 @@ mod tests {
         // bytes — every build derives the same anchor from the same value.
         assert_eq!(
             s("dark").natural_key(),
-            Some(wavedb_core::natural_key_hash(&wavedb_core::to_wire(
-                &"theme".to_string()
-            ))),
+            Some(wavedb_core::natural_key_hash(
+                &wavedb_core::encode(&"theme".to_string()).to_bytes()
+            )),
         );
 
         block_on(async {
@@ -1465,7 +1486,7 @@ mod tests {
             assert_eq!(a, b, "one key value = one anchor");
             let all: Vec<Setting> = col
                 .all(&db)
-                .map_ok(|w| w.decode().unwrap())
+                .map_ok(|w| w.value().unwrap())
                 .try_collect()
                 .await
                 .unwrap();
@@ -1493,7 +1514,7 @@ mod tests {
             assert_eq!(back, a, "same key, same anchor, through death");
             let versions: Vec<(wavedb_core::Metadata, Setting)> = col
                 .history(&db, a)
-                .map_ok(|(a, w)| (a, w.decode().unwrap()))
+                .map_ok(|(a, w)| (a, w.value().unwrap()))
                 .try_collect()
                 .await
                 .unwrap();
@@ -1525,7 +1546,7 @@ mod tests {
                 AboutUser::get(&db)
                     .await
                     .unwrap()
-                    .map(|w| w.decode().unwrap()),
+                    .map(|w| w.value().unwrap()),
                 Some(about)
             );
 
@@ -1554,7 +1575,7 @@ mod tests {
 
             let walked: Vec<Note> = col
                 .all(&db)
-                .map_ok(|w| w.decode().unwrap())
+                .map_ok(|w| w.value().unwrap())
                 .try_collect()
                 .await
                 .unwrap();
@@ -1569,7 +1590,7 @@ mod tests {
             second.pinned = false;
             col.save(&db, b, &second).await.unwrap();
             assert_eq!(
-                col.get(&db, b).await.unwrap().map(|w| w.decode().unwrap()),
+                col.get(&db, b).await.unwrap().map(|w| w.value().unwrap()),
                 Some(second)
             );
 
@@ -1577,7 +1598,7 @@ mod tests {
             assert!(col.remove(&db, a).await.unwrap());
             let after: Vec<Note> = col
                 .all(&db)
-                .map_ok(|w| w.decode().unwrap())
+                .map_ok(|w| w.value().unwrap())
                 .try_collect()
                 .await
                 .unwrap();
@@ -1587,7 +1608,7 @@ mod tests {
                 col.get(&db, a)
                     .await
                     .unwrap()
-                    .map(|w| w.decode().unwrap())
+                    .map(|w| w.value().unwrap())
                     .is_some()
             );
         });

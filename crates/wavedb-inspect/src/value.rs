@@ -14,7 +14,7 @@
 use serde_json::value::RawValue;
 use wavedb_core::Metadata;
 use wavedb_core::inspect::Registry;
-use wavedb_core::wire::from_wire;
+use wavedb_core::wire::decode;
 
 use crate::fmt::{Key, hex_prefixed};
 use crate::node::Node;
@@ -157,7 +157,7 @@ fn record<R: Registry>(registry: &R, bytes: &[u8]) -> Decoded {
         let (meta, rest) = rest
             .split_at_checked(len)
             .ok_or("the metadata runs past the value")?;
-        let meta: Metadata = from_wire(meta).map_err(|e| e.to_string())?;
+        let meta: Metadata = decode(meta).value().map_err(|e| e.to_string())?;
         let meta = serde_json::value::to_raw_value(&meta)
             .map_err(|e| e.to_string())?;
         Ok::<_, String>(Node::obj(vec![

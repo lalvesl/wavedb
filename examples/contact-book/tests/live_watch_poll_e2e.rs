@@ -142,7 +142,7 @@ fn polling_watcher_sees_mutations_and_keeps_the_cache_warm() {
         let book = ContactBook::get(&b)
             .await
             .expect("get")
-            .map(|w| w.decode().unwrap())
+            .map(|w| w.value().unwrap())
             .expect("exists");
         let mut book_watch =
             b.watch_unique::<ContactBook>().await.expect("watch anchor");
@@ -185,11 +185,11 @@ fn polling_watcher_sees_mutations_and_keeps_the_cache_warm() {
         let warm = ContactBook::get(&b)
             .await
             .expect("warm unique read")
-            .map(|w| w.decode().unwrap());
+            .map(|w| w.value().unwrap());
         assert_eq!(warm, Some(renamed), "the watched save, not the bootstrap");
         let warm_walk: Vec<Contact> = col
             .all(&b)
-            .map_ok(|w| w.decode().unwrap())
+            .map_ok(|w| w.value().unwrap())
             .try_collect()
             .await
             .expect("warm walk");
