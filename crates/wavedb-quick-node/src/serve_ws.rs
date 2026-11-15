@@ -33,7 +33,7 @@ use std::rc::Rc;
 
 use embassy_futures::select::{Either, select};
 use wavedb_core::expose::{Caller, Change, Command, Exposure, Reply};
-use wavedb_core::wire::{from_wire, to_wire};
+use wavedb_core::wire::{decode, encode};
 use wavedb_net::frame::{CommandFrame, Response};
 use wavedb_net::ws::{ClientMsg, ServerMsg, Topic};
 use wavedb_platform::carrier::Here;
@@ -222,12 +222,12 @@ async fn topic_tail<E: Exposure>(
         durable: false,
         struct_hash: topic.struct_hash,
         command: Command::Changes,
-        payload: to_wire(&(topic.pivot, None::<u64>)),
+        payload: encode(&(topic.pivot, None::<u64>)).to_bytes(),
     };
     match router.call(caller, frame).await {
         Response::Ok(Reply::Values(entries)) => entries
             .first()
-            .and_then(|entry| from_wire::<Change>(entry).ok())
+            .and_then(|entry| decode(entry).value::<Change>().ok())
             .map_or(0, |change| match change {
                 Change::Cursor(cursor) => cursor,
                 _ => 0,
@@ -260,7 +260,8 @@ async fn send(
     write: &mut WriteHalf,
     msg: &ServerMsg,
 ) -> wavedb_net::Result<()> {
-    codec::write_message(write, OP_BINARY, &to_wire(msg), false).await?;
+    codec::write_message(write, OP_BINARY, &encode(msg).to_bytes(), false)
+        .await?;
     Ok(())
 }
 

@@ -23,7 +23,7 @@ use futures::TryStreamExt;
 use futures::channel::oneshot;
 use schema_smoke::{AboutUser, REGISTRY, Row};
 use wavedb_core::expose::{Command, Reply, unframed};
-use wavedb_core::wire::to_wire;
+use wavedb_core::wire::{ThinSlice, encode};
 use wavedb_core::{Id, LocalId, Metadata, U48};
 use wavedb_net::NetClient;
 use wavedb_net::auth::{AccessClaims, TokenPurpose, sign};
@@ -112,7 +112,7 @@ fn node_serves_declared_list_pages_over_http() {
                     auth(),
                     Row::STRUCT_HASH,
                     Command::Insert,
-                    to_wire(&(node.rows, Row { n })),
+                    encode(&(node.rows, Row { n })).to_bytes(),
                 )
                 .await
                 .expect("insert row");
@@ -146,7 +146,7 @@ fn node_serves_declared_list_pages_over_http() {
                 auth(),
                 Row::STRUCT_HASH,
                 Command::Listed,
-                to_wire(&(node.rows, 1u32, 0u64, 4u32)),
+                encode(&(node.rows, 1u32, 0u64, 4u32)).to_bytes(),
             )
             .await
             .expect("transport ok")
@@ -171,7 +171,7 @@ fn node_serves_declared_list_pages_over_http() {
                 auth(),
                 AboutUser::STRUCT_HASH,
                 Command::ListLen,
-                to_wire(&(node.rows, 0u32)),
+                encode(&(node.rows, 0u32)).to_bytes(),
             )
             .await
             .expect("transport ok");
@@ -195,12 +195,12 @@ async fn listed(
 ) -> Vec<u64> {
     // A `Values` reply rides as item frames, so a page reads off the
     // streaming path — bounded, but still frames.
-    let items: Vec<Vec<u8>> = client
+    let items: Vec<ThinSlice<u8>> = client
         .call_stream(
             auth(),
             Row::STRUCT_HASH,
             Command::Listed,
-            to_wire(&(pivot, index, offset, limit)),
+            encode(&(pivot, index, offset, limit)).to_bytes(),
         )
         .await
         .expect("listed")
@@ -227,7 +227,7 @@ async fn list_len(client: &NetClient, pivot: LocalId, index: u32) -> u64 {
             auth(),
             Row::STRUCT_HASH,
             Command::ListLen,
-            to_wire(&(pivot, index)),
+            encode(&(pivot, index)).to_bytes(),
         )
         .await
         .expect("list_len");

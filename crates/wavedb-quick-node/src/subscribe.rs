@@ -249,7 +249,7 @@ mod tests {
             id: Id::new(7, tenant, false, 1),
             kind: MutationKind::Saved,
             meta: None,
-            body: vec![1, 2, 3],
+            body: vec![1, 2, 3].into(),
         }
     }
 

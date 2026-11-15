@@ -323,7 +323,7 @@ fn refused(struct_hash: u64, why: &str) -> Response {
 mod tests {
     use super::Router;
     use wavedb_core::expose::{Addressing, Command, Exposure};
-    use wavedb_core::wire::to_wire;
+    use wavedb_core::wire::encode;
     use wavedb_core::{Error, Id, LocalId, U48};
     use wavedb_net::frame::{Auth, CommandFrame, Request};
 
@@ -336,7 +336,7 @@ mod tests {
                 durable: false,
                 struct_hash,
                 command: Command::Get,
-                payload: Vec::new(),
+                payload: Vec::new().into(),
             },
             sync: Vec::new(),
         }
@@ -395,9 +395,10 @@ mod tests {
     fn on_pivot(command: Command, pivot: u64, payload: &[u8]) -> Request {
         let mut r = request(7, COLLECTION);
         r.frame.command = command;
-        let mut bytes = to_wire(&LocalId::new(pivot, false, 9));
+        let mut bytes =
+            encode(&LocalId::new(pivot, false, 9)).to_bytes().to_vec();
         bytes.extend_from_slice(payload);
-        r.frame.payload = bytes;
+        r.frame.payload = bytes.into();
         r
     }
 
@@ -406,7 +407,7 @@ mod tests {
     #[test]
     fn a_collection_routes_by_its_pivot() {
         let router = router(64);
-        let id = to_wire(&Id::new(5, U48::from(7u32), false, 9));
+        let id = encode(&Id::new(5, U48::from(7u32), false, 9)).to_bytes();
         let shards: std::collections::HashSet<usize> = [
             on_pivot(Command::Insert, 11, &[]),
             on_pivot(Command::Get, 11, &id),

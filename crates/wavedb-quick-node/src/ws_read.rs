@@ -11,7 +11,7 @@ use embassy_futures::select::select;
 use embassy_sync::blocking_mutex::raw::NoopRawMutex;
 use embassy_sync::channel::Channel;
 use embassy_sync::signal::Signal;
-use wavedb_core::wire::from_wire;
+use wavedb_core::wire::decode;
 use wavedb_net::ws::ClientMsg;
 use wavedb_platform::carrier::Here;
 use wavedb_platform::io::ReadHalf;
@@ -83,7 +83,7 @@ async fn forward(read: ReadHalf, inbound: &Inbound) {
     loop {
         let forward = match msgs.next(true).await {
             Ok(Some(Msg::Binary(bytes))) => {
-                match from_wire::<ClientMsg>(&bytes) {
+                match decode(&bytes).value::<ClientMsg>() {
                     Ok(msg) => FromClient::Msg(msg),
                     Err(_) => return, // an undecodable envelope ends the session
                 }
@@ -103,7 +103,7 @@ mod tests {
     use std::time::Duration;
 
     use embassy_futures::select::{Either, select};
-    use wavedb_core::wire::to_wire;
+    use wavedb_core::wire::encode;
     use wavedb_net::ws::{ClientMsg, Topic};
     use wavedb_platform::io::pair;
     use wavedb_platform::ws::codec::{self, OP_BINARY};
@@ -119,10 +119,11 @@ mod tests {
             let (server, client) = pair().await.expect("socket pair");
             let (read, _server_write) = server.split();
             let (_client_read, mut write) = client.split();
-            let msg = to_wire(&ClientMsg::Unsubscribe(Topic {
+            let msg = encode(&ClientMsg::Unsubscribe(Topic {
                 struct_hash: 1,
                 pivot: None,
-            }));
+            }))
+            .to_bytes();
             for _ in 0..WS_INBOUND_DEPTH + 4 {
                 codec::write_message(&mut write, OP_BINARY, &msg, true)
                     .await

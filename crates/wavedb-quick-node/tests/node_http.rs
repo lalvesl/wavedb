@@ -20,7 +20,7 @@ use std::thread;
 use futures::channel::oneshot;
 use schema_smoke::{AboutUser, Note, REGISTRY};
 use wavedb_core::expose::{Command, Reply};
-use wavedb_core::wire::{from_wire, to_wire};
+use wavedb_core::wire::{ThinSlice, decode, encode};
 use wavedb_core::{LocalId, U48, WaveDbStruct};
 use wavedb_net::NetClient;
 use wavedb_net::auth::{AccessClaims, TokenPurpose, sign};
@@ -142,7 +142,7 @@ fn node_serves_records_over_http_and_survives_restart() {
                 auth(),
                 Note::STRUCT_HASH,
                 Command::Insert,
-                to_wire(&(node.pivot, item.clone())),
+                encode(&(node.pivot, item.clone())).to_bytes(),
             )
             .await
             .expect("insert")
@@ -163,7 +163,7 @@ fn node_serves_records_over_http_and_survives_restart() {
                 auth(),
                 Note::STRUCT_HASH,
                 Command::Update,
-                to_wire(&(node.pivot, note_id, pinned.clone())),
+                encode(&(node.pivot, note_id, pinned.clone())).to_bytes(),
             )
             .await
             .expect("update");
@@ -175,7 +175,7 @@ fn node_serves_records_over_http_and_survives_restart() {
         // An unlisted hash is refused as an unknown hash — inside a 200, as a
         // structured NodeError (the transport did its job).
         let refusal = client
-            .call(auth(), 0xDEAD_BEEF, Command::Get, Vec::new())
+            .call(auth(), 0xDEAD_BEEF, Command::Get, ThinSlice::default())
             .await
             .expect("transport ok");
         assert_eq!(
@@ -213,7 +213,7 @@ async fn save<T: WaveDbStruct + wavedb_core::WaveWire>(
     value: &T,
 ) -> Reply {
     client
-        .call_ok(auth(), struct_hash, Command::Save, to_wire(value))
+        .call_ok(auth(), struct_hash, Command::Save, encode(value).to_bytes())
         .await
         .expect("save")
 }
@@ -224,7 +224,7 @@ where
     T: WaveDbStruct + wavedb_core::WaveWire,
 {
     let reply = client
-        .call_ok(auth(), T::STRUCT_HASH, Command::Get, Vec::new())
+        .call_ok(auth(), T::STRUCT_HASH, Command::Get, ThinSlice::default())
         .await
         .expect("get");
     decode_value(&reply)
@@ -241,7 +241,12 @@ where
     T: wavedb_core::WaveWire,
 {
     let reply = client
-        .call_ok(auth(), struct_hash, Command::Get, to_wire(&(pivot, id)))
+        .call_ok(
+            auth(),
+            struct_hash,
+            Command::Get,
+            encode(&(pivot, id)).to_bytes(),
+        )
         .await
         .expect("get by id");
     decode_value(&reply)
@@ -251,7 +256,7 @@ where
 fn decode_value<T: wavedb_core::WaveWire>(reply: &Reply) -> Option<T> {
     match reply {
         Reply::Value(Some(bytes)) => {
-            Some(from_wire::<T>(bytes).expect("body decodes"))
+            Some(decode(bytes).value::<T>().expect("body decodes"))
         }
         Reply::Value(None) => None,
         other => panic!("expected a value reply, got {other:?}"),

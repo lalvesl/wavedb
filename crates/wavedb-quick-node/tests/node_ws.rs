@@ -19,7 +19,7 @@ use std::thread;
 use futures::channel::oneshot;
 use schema_smoke::{AboutUser, Note, REGISTRY};
 use wavedb_core::expose::{Command, Reply};
-use wavedb_core::wire::{from_wire, to_wire};
+use wavedb_core::wire::{ThinSlice, decode, encode};
 use wavedb_core::{Id, LocalId, U48};
 use wavedb_net::auth::{AccessClaims, TokenPurpose, sign};
 use wavedb_net::frame::{Auth, CommandFrame, Response};
@@ -102,12 +102,14 @@ fn start(dir: PathBuf) -> Node {
 }
 
 async fn ws_send(conn: &mut Conn, msg: &ClientMsg) {
-    conn.send(&to_wire(msg)).await.expect("ws send");
+    conn.send(&encode(msg).to_bytes()).await.expect("ws send");
 }
 
 async fn ws_recv(conn: &mut Conn) -> ServerMsg {
     let bytes = conn.recv().await.expect("ws recv").expect("not closed");
-    from_wire::<ServerMsg>(&bytes).expect("decode server msg")
+    decode(&bytes)
+        .value::<ServerMsg>()
+        .expect("decode server msg")
 }
 
 /// Open a connection, present the identity, and consume the `HelloOk`.
@@ -123,7 +125,7 @@ async fn open(addr: &str) -> Conn {
 async fn ws_call(
     conn: &mut Conn,
     frame: CommandFrame,
-) -> (Vec<Vec<u8>>, Response) {
+) -> (Vec<ThinSlice<u8>>, Response) {
     ws_send(conn, &ClientMsg::Call(frame)).await;
     let mut items = Vec::new();
     loop {
@@ -138,7 +140,7 @@ async fn ws_call(
 const fn frame(
     struct_hash: u64,
     command: Command,
-    payload: Vec<u8>,
+    payload: ThinSlice<u8>,
 ) -> CommandFrame {
     CommandFrame {
         durable: false,
@@ -192,7 +194,11 @@ fn websocket_binds_identity_runs_commands_and_pushes_subscriptions() {
             name: "Ada".into(),
             city: "London".into(),
         };
-        let save = frame(AboutUser::STRUCT_HASH, Command::Save, to_wire(&ada));
+        let save = frame(
+            AboutUser::STRUCT_HASH,
+            Command::Save,
+            encode(&ada).to_bytes(),
+        );
         assert_eq!(
             ws_call(&mut alice, save).await.1,
             Response::Ok(Reply::Done)
@@ -204,7 +210,7 @@ fn websocket_binds_identity_runs_commands_and_pushes_subscriptions() {
             event.id,
             Id::new(AboutUser::STRUCT_HASH, U48::from(TENANT), true, 0)
         );
-        assert_eq!(from_wire::<AboutUser>(&event.body).unwrap(), ada);
+        assert_eq!(decode(&event.body).value::<AboutUser>().unwrap(), ada);
 
         // Alice inserts into the watched collection; bob sees the minted id.
         let memo = Note {
@@ -214,7 +220,7 @@ fn websocket_binds_identity_runs_commands_and_pushes_subscriptions() {
         let insert = frame(
             Note::STRUCT_HASH,
             Command::Insert,
-            to_wire(&(node.pivot, memo.clone())),
+            encode(&(node.pivot, memo.clone())).to_bytes(),
         );
         let Response::Ok(Reply::Inserted(note_id)) =
             ws_call(&mut alice, insert).await.1
@@ -225,7 +231,7 @@ fn websocket_binds_identity_runs_commands_and_pushes_subscriptions() {
         assert_eq!(event.topic, collection);
         assert_eq!(event.kind, EventKind::Saved);
         assert_eq!(event.id, note_id);
-        assert_eq!(from_wire::<Note>(&event.body).unwrap(), memo);
+        assert_eq!(decode(&event.body).value::<Note>().unwrap(), memo);
 
         unsubscribe_isolates_topics(&mut alice, &mut bob, &node, anchor, &memo)
             .await;
@@ -257,7 +263,7 @@ async fn unsubscribe_isolates_topics(
     let insert = frame(
         Note::STRUCT_HASH,
         Command::Insert,
-        to_wire(&(node.pivot, memo.clone())),
+        encode(&(node.pivot, memo.clone())).to_bytes(),
     );
     ws_call(alice, insert).await;
 
@@ -267,10 +273,13 @@ async fn unsubscribe_isolates_topics(
         name: "Ada".into(),
         city: "Paris".into(),
     };
-    let save =
-        frame(AboutUser::STRUCT_HASH, Command::Save, to_wire(&relocated));
+    let save = frame(
+        AboutUser::STRUCT_HASH,
+        Command::Save,
+        encode(&relocated).to_bytes(),
+    );
     ws_call(alice, save).await;
     let event = expect_event(bob).await;
     assert_eq!(event.topic, anchor);
-    assert_eq!(from_wire::<AboutUser>(&event.body).unwrap(), relocated);
+    assert_eq!(decode(&event.body).value::<AboutUser>().unwrap(), relocated);
 }
