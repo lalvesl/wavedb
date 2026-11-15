@@ -44,7 +44,7 @@ fn cold_cache_propagates_the_fault_and_a_warm_one_answers() {
             AboutUser::get(&db)
                 .await
                 .expect("warm read")
-                .map(|w| w.decode().unwrap()),
+                .map(|w| w.value().unwrap()),
             Some(profile)
         );
 
@@ -66,7 +66,7 @@ fn cold_cache_propagates_the_fault_and_a_warm_one_answers() {
             AboutUser::get(&db)
                 .await
                 .expect("still warm")
-                .map(|w| w.decode().unwrap())
+                .map(|w| w.value().unwrap())
                 .map(|p| p.city),
             Some(String::from("NYC")),
             "the queued offline save mirrored into the cache"

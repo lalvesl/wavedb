@@ -29,6 +29,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 
 use wavedb_core::U48;
 use wavedb_core::expose::{Command, Reply};
+use wavedb_core::wire::ThinSlice;
 
 use crate::db::Db;
 use crate::error::{Error, Result};
@@ -41,7 +42,7 @@ pub struct QueuedOp {
     pub tenant: U48,
     pub struct_hash: u64,
     pub command: Command,
-    pub payload: Vec<u8>,
+    pub payload: ThinSlice<u8>,
 }
 
 /// A client's FIFO of offline writes awaiting replay. Shared across a `Db`'s
@@ -87,7 +88,7 @@ impl Db {
         &self,
         struct_hash: u64,
         command: Command,
-        payload: Vec<u8>,
+        payload: ThinSlice<u8>,
     ) {
         self.offline_queue().push(QueuedOp {
             tenant: self.tenant(),
@@ -149,6 +150,7 @@ pub async fn drain(queue: &OfflineQueue, db: &Db) -> usize {
 mod tests {
     use wavedb_core::U48;
     use wavedb_core::expose::{Command, Reply};
+    use wavedb_core::wire::ThinSlice;
     use wavedb_net::frame::{NodeError, NodeErrorKind};
 
     use super::{OfflineQueue, QueuedOp, still_offline};
@@ -159,7 +161,7 @@ mod tests {
             tenant: U48::from(1u32),
             struct_hash: hash,
             command: Command::Save,
-            payload: Vec::new(),
+            payload: ThinSlice::default(),
         }
     }
 

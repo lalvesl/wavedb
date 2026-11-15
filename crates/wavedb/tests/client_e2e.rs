@@ -135,7 +135,7 @@ async fn unique_phase(db: &Db) {
         AboutUser::get(db)
             .await
             .expect("get")
-            .map(|w| w.decode().unwrap()),
+            .map(|w| w.value().unwrap()),
         None
     );
 
@@ -148,7 +148,7 @@ async fn unique_phase(db: &Db) {
         AboutUser::get(db)
             .await
             .expect("get")
-            .map(|w| w.decode().unwrap()),
+            .map(|w| w.value().unwrap()),
         Some(me.clone())
     );
 
@@ -159,7 +159,7 @@ async fn unique_phase(db: &Db) {
         AboutUser::get(db)
             .await
             .expect("get")
-            .map(|w| w.decode().unwrap())
+            .map(|w| w.value().unwrap())
             .unwrap()
             .city,
         "Paris"
@@ -168,7 +168,7 @@ async fn unique_phase(db: &Db) {
     // History walks the version chain newest-first (pillar 3) — with each
     // version's metadata riding the wire.
     let versions: Vec<(Metadata, AboutUser)> = AboutUser::history(db)
-        .map_ok(|(a, w)| (a, w.decode().unwrap()))
+        .map_ok(|(a, w)| (a, w.value().unwrap()))
         .try_collect()
         .await
         .expect("history");
@@ -208,7 +208,7 @@ async fn nonunique_phase(db: &Db, pivot: NotePivotId) {
             .get(db, id)
             .await
             .expect("get")
-            .map(|w| w.decode().unwrap())
+            .map(|w| w.value().unwrap())
             .unwrap()
             .body,
         "buy milk"
@@ -230,7 +230,7 @@ async fn nonunique_phase(db: &Db, pivot: NotePivotId) {
             .get(db, id)
             .await
             .expect("get")
-            .map(|w| w.decode().unwrap())
+            .map(|w| w.value().unwrap())
             .unwrap()
             .pinned
     );
@@ -248,7 +248,7 @@ async fn nonunique_phase(db: &Db, pivot: NotePivotId) {
         .expect("insert 2");
     let all: Vec<Note> = notes
         .all(db)
-        .map_ok(|w| w.decode().unwrap())
+        .map_ok(|w| w.value().unwrap())
         .try_collect()
         .await
         .expect("all");
@@ -264,7 +264,7 @@ async fn nonunique_phase(db: &Db, pivot: NotePivotId) {
     // The walk now yields only the survivor.
     let all: Vec<Note> = notes
         .all(db)
-        .map_ok(|w| w.decode().unwrap())
+        .map_ok(|w| w.value().unwrap())
         .try_collect()
         .await
         .expect("all after remove");

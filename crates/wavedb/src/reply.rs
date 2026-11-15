@@ -8,7 +8,7 @@
 
 use wavedb_core::Id;
 use wavedb_core::expose::Reply;
-use wavedb_core::wire::{WaveWire, Wire, from_wire};
+use wavedb_core::wire::{WaveWire, Wire, decode};
 
 use crate::error::{Error, Result};
 
@@ -16,9 +16,7 @@ use crate::error::{Error, Result};
 /// of the reply without a copy and checked when viewed (RFC 0076).
 pub fn wire<T: WaveWire>(reply: Reply) -> Result<Option<Wire<T>>> {
     match reply {
-        Reply::Value(bytes) => {
-            Ok(bytes.map(|b| Wire::new(b.into_boxed_slice(), 0)))
-        }
+        Reply::Value(bytes) => Ok(bytes.map(|b| Wire::new(b, 0))),
         _ => Err(Error::UnexpectedReply),
     }
 }
@@ -59,8 +57,9 @@ pub const fn count(reply: &Reply) -> Result<u64> {
 pub fn returned<R: WaveWire>(reply: Reply) -> Result<R> {
     match reply {
         Reply::Returned(bytes) => {
-            let value =
-                from_wire::<R>(&bytes).map_err(wavedb_core::Error::from)?;
+            let value = decode(&bytes)
+                .value::<R>()
+                .map_err(wavedb_core::Error::from)?;
             Ok(value)
         }
         _ => Err(Error::UnexpectedReply),

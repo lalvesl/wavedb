@@ -16,6 +16,7 @@ use std::rc::Rc;
 use std::sync::Arc;
 
 use wavedb_core::expose::{Command, Reply};
+use wavedb_core::wire::ThinSlice;
 use wavedb_core::{LocalHandle, U48};
 use wavedb_net::{CommandFrame, NetClient};
 
@@ -261,7 +262,7 @@ impl Db {
         &self,
         struct_hash: u64,
         command: Command,
-        payload: Vec<u8>,
+        payload: ThinSlice<u8>,
     ) -> Result<Reply> {
         let frame = CommandFrame::new(struct_hash, command, payload);
         self.command_frame(frame).await
@@ -303,8 +304,9 @@ impl Db {
         &self,
         struct_hash: u64,
         command: Command,
-        payload: Vec<u8>,
-    ) -> Result<impl futures::Stream<Item = Result<Vec<u8>>> + use<>> {
+        payload: ThinSlice<u8>,
+    ) -> Result<impl futures::Stream<Item = Result<ThinSlice<u8>>> + use<>>
+    {
         use futures::TryStreamExt;
         let items = self
             .client
@@ -330,7 +332,7 @@ impl Db {
     pub async fn call_fn<R: wavedb_core::WaveWire>(
         &self,
         struct_hash: u64,
-        payload: Vec<u8>,
+        payload: ThinSlice<u8>,
     ) -> Result<R> {
         let reply = self.command(struct_hash, Command::Get, payload).await?;
         crate::reply::returned(reply)
@@ -342,7 +344,7 @@ impl Db {
     pub fn call_fn_stream<R: wavedb_core::WaveWire + 'static>(
         &self,
         struct_hash: u64,
-        payload: Vec<u8>,
+        payload: ThinSlice<u8>,
     ) -> impl futures::Stream<Item = Result<R>> {
         crate::client_handle::streamed(self, struct_hash, Command::Get, payload)
     }

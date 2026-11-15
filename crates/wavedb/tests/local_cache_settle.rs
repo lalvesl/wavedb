@@ -59,7 +59,7 @@ async fn after_a_crash(dir: &Path, n: u32) -> Option<AboutUser> {
         .get_unique::<AboutUser>()
         .await
         .expect("local read")
-        .map(|w| w.decode().unwrap())
+        .map(|w| w.value().unwrap())
 }
 
 #[test]
@@ -105,7 +105,7 @@ fn an_ordinary_local_write_settles_on_the_tick() {
                 .get_unique::<AboutUser>()
                 .await
                 .expect("read")
-                .map(|w| w.decode().unwrap()),
+                .map(|w| w.value().unwrap()),
             Some(ada()),
             "the cache still answers from its record cache"
         );
@@ -129,7 +129,7 @@ fn dropping_the_db_settles_and_frees_the_directory() {
                 .get_unique::<AboutUser>()
                 .await
                 .expect("read")
-                .map(|w| w.decode().unwrap()),
+                .map(|w| w.value().unwrap()),
             Some(ada())
         );
     });
@@ -154,7 +154,7 @@ fn a_durable_save_offline_refuses_instead_of_queueing() {
                 .get_unique::<AboutUser>()
                 .await
                 .expect("read")
-                .map(|w| w.decode().unwrap()),
+                .map(|w| w.value().unwrap()),
             None,
             "nothing was mirrored"
         );

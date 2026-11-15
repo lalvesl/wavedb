@@ -28,7 +28,7 @@ use std::marker::PhantomData;
 
 use futures::StreamExt;
 use futures::channel::mpsc;
-use wavedb_core::wire::from_wire;
+use wavedb_core::wire::decode;
 use wavedb_core::{Id, NonUniqueStruct, PivotHandle, UniqueStruct};
 use wavedb_net::manager::{self, WatchGuard};
 use wavedb_net::ws::{EventKind, RecordEvent, Topic};
@@ -149,7 +149,7 @@ impl<T: UniqueStruct> UniqueWatch<T> {
         let Some(event) = self.events.next().await else {
             return Ok(None);
         };
-        let typed = decode::<T>(&event)?;
+        let typed = typed_event::<T>(&event)?;
         if let WatchEvent::Saved(_, value) = &typed {
             // The event's metadata is the node's chain data — adopt it
             // verbatim (a meta-less event falls back to authoring locally).
@@ -179,7 +179,7 @@ impl<T: NonUniqueStruct> CollectionWatch<T> {
         let Some(pivot) = event.topic.pivot else {
             unreachable!("a collection watch only subscribes with a pivot");
         };
-        let typed = decode::<T>(&event)?;
+        let typed = typed_event::<T>(&event)?;
         match &typed {
             WatchEvent::Saved(id, value) => match event.meta {
                 Some(meta) => {
@@ -196,12 +196,13 @@ impl<T: NonUniqueStruct> CollectionWatch<T> {
 }
 
 /// Decode one wire event into the watched type.
-fn decode<T: wavedb_core::WaveDbStruct>(
+fn typed_event<T: wavedb_core::WaveDbStruct>(
     event: &RecordEvent,
 ) -> Result<WatchEvent<T>> {
     match event.kind {
         EventKind::Saved => {
-            let value = from_wire::<T>(&event.body)
+            let value = decode(&event.body)
+                .value::<T>()
                 .map_err(wavedb_core::Error::from)
                 .map_err(Error::Core)?;
             Ok(WatchEvent::Saved(event.id, value))
