@@ -34,6 +34,7 @@
 //! in [`Driver::after_op`], outside the window, because it is this bracket's
 //! counterpart to a server's background threads.
 
+use std::path::{Path, PathBuf};
 use std::sync::Mutex;
 use std::time::Instant;
 
@@ -77,6 +78,9 @@ pub struct Factory<E> {
     rows: usize,
     /// Whether every write is made durable before it returns (RFC 0072).
     durable: bool,
+    /// The directory the stores live under, whose files `read_disk` drops
+    /// from the OS page cache. `None` for a store with no files of its own.
+    dir: Option<PathBuf>,
     engine: std::marker::PhantomData<fn() -> E>,
 }
 
@@ -94,8 +98,17 @@ impl<E> Factory<E> {
             seeded,
             rows,
             durable,
+            dir: None,
             engine: std::marker::PhantomData,
         }
+    }
+
+    /// Name the directory the stores live under, so the `read_disk` boundary
+    /// can drop its files from the OS page cache.
+    #[must_use]
+    pub fn with_dir(mut self, dir: &Path) -> Self {
+        self.dir = Some(dir.to_path_buf());
+        self
     }
 }
 
@@ -111,6 +124,8 @@ pub struct WavedbDriver<E: Engineish> {
     consumers: u64,
     /// Whether every write is made durable before it returns.
     durable: bool,
+    /// Where the store's files are, for `read_disk`.
+    dir: Option<PathBuf>,
     /// When the store was last settled.
     settled: Instant,
     /// Whether the last op wrote: only a write can leave work to settle or
@@ -169,6 +184,7 @@ where
             ids,
             consumers: self.consumers as u64,
             durable: self.durable,
+            dir: self.dir.clone(),
             settled: Instant::now(),
             wrote: false,
         })
@@ -279,6 +295,17 @@ impl<E: Engineish> Driver for WavedbDriver<E> {
                 self.engine.evict(0);
                 Ok(())
             }
+            // Empty the OS page cache as well: the reads of `read_cold` made
+            // nothing dirty, but settle first so every page of the store is
+            // clean and `DONTNEED` can take it. The engine's cache goes
+            // again, since `read_cold` filled it.
+            "read_cold" => {
+                self.engine.drain()?;
+                self.engine.evict(0);
+                self.dir
+                    .as_deref()
+                    .map_or(Ok(()), crate::page_cache::drop_dir)
+            }
             _ => Ok(()),
         }
     }
@@ -364,10 +391,10 @@ mod tests {
         let scratch = Scratch::new();
         let phases = run_one::<PageStore>(&scratch);
 
-        assert_eq!(phases.len(), 4);
+        assert_eq!(phases.len(), 5);
         assert_eq!(phases[0].samples.len(), 120, "insert");
         assert_eq!(phases[1].samples.len(), 60, "read_hot");
-        assert_eq!(phases[3].samples.len(), 60, "update");
+        assert_eq!(phases[4].samples.len(), 60, "update");
         assert!(phases.iter().all(|p| p.wall_ns > 0));
     }
 
@@ -507,6 +534,6 @@ mod tests {
         let phases = run(&factory, workload()).expect("run");
         assert_eq!(phases[0].samples.len(), 120, "insert");
         assert_eq!(phases[1].samples.len(), 60, "read_hot");
-        assert_eq!(phases[3].samples.len(), 60, "update");
+        assert_eq!(phases[4].samples.len(), 60, "update");
     }
 }

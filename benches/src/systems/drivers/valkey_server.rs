@@ -138,6 +138,22 @@ pub fn restart_server(
     dir: &Path,
     d: Durability,
 ) -> Result<(), String> {
+    restart_with(held, dir, d, false)
+}
+
+/// [`restart_server`], and with `drop_files` the AOF dropped from the OS page
+/// cache between the stop and the start — the `read_disk` boundary. The
+/// replay then reads it from the disk, but the dataset it loads is resident
+/// again before the first read, so the phase still reads memory.
+///
+/// # Errors
+/// The slot was empty or poisoned, or the server would not come back.
+pub fn restart_with(
+    held: &Shared,
+    dir: &Path,
+    d: Durability,
+    drop_files: bool,
+) -> Result<(), String> {
     let mut slot = held
         .lock()
         .map_err(|_| "the server mutex was poisoned".to_string())?;
@@ -145,6 +161,9 @@ pub fn restart_server(
         .take()
         .ok_or_else(|| "the server is already gone".to_string())?;
     stop(old, dir)?;
+    if drop_files {
+        crate::page_cache::drop_dir(dir)?;
+    }
     *slot = Some(start(dir, d)?);
     Ok(())
 }

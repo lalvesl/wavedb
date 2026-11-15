@@ -18,7 +18,7 @@ use std::path::PathBuf;
 use std::sync::Arc;
 
 use super::resp::{Reply, Resp};
-use super::valkey_server::{Shared, meter, restart_server, sock};
+use super::valkey_server::{Shared, meter, restart_with, sock};
 use crate::harness::{Driver, DriverFactory};
 use crate::plan::op::MicroOp;
 use crate::schema::Thing;
@@ -148,16 +148,20 @@ impl Driver for ValkeyDriver {
 
     /// The same boundary as every server row: a restart after `read_hot`. On
     /// Valkey it replays the AOF into memory rather than emptying a cache, so
-    /// `read_cold` reads a resident dataset — the row's notes say so.
+    /// `read_cold` and `read_disk` read a resident dataset — the row's notes say so.
     fn between_phases(
         &mut self,
         done: &str,
         _next: &str,
     ) -> Result<(), String> {
-        if done != "read_hot" {
-            return Ok(());
-        }
-        restart_server(&self.server, &self.dir, self.durability)?;
+        let drop_files = match done {
+            "read_hot" => false,
+            // `read_disk`: the AOF is dropped from the OS page cache while
+            // the server is down. The dataset is resident once it is back.
+            "read_cold" => true,
+            _ => return Ok(()),
+        };
+        restart_with(&self.server, &self.dir, self.durability, drop_files)?;
         self.conn = Resp::connect(&sock(&self.dir))?;
         Ok(())
     }

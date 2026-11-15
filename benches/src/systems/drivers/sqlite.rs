@@ -151,6 +151,27 @@ impl Driver for SqliteDriver {
                 self.conn = connect(&self.path, self.sync)?;
                 Ok(())
             }
+            // Checkpoint so the WAL is in the main file and every page is clean,
+            // close the connection, drop the files from the OS page cache and
+            // reopen: `read_disk` reads from the disk.
+            ("read_cold", _) => {
+                checkpoint(&self.conn)?;
+                let old = std::mem::replace(
+                    &mut self.conn,
+                    Connection::open_in_memory().map_err(sql)?,
+                );
+                old.close().map_err(|(_, e)| sql(e))?;
+                for suffix in ["", "-wal", "-shm"] {
+                    let mut file = self.path.clone().into_os_string();
+                    file.push(suffix);
+                    let file = PathBuf::from(file);
+                    if file.is_file() {
+                        crate::page_cache::drop_file(&file)?;
+                    }
+                }
+                self.conn = connect(&self.path, self.sync)?;
+                Ok(())
+            }
             _ => Ok(()),
         }
     }
@@ -237,11 +258,12 @@ mod tests {
         };
         let phases = run(&factory, workload()).expect("run");
 
-        assert_eq!(phases.len(), 4);
+        assert_eq!(phases.len(), 5);
         assert_eq!(phases[0].name, "insert");
         assert_eq!(phases[0].samples.len(), 200);
         assert_eq!(phases[1].samples.len(), 100);
         assert_eq!(phases[3].samples.len(), 100);
+        assert_eq!(phases[4].samples.len(), 100);
         assert!(phases.iter().all(|p| p.wall_ns > 0));
     }
 
