@@ -31,11 +31,11 @@ pub async fn call_fn_raw(
         tenant: U48::from(tenant),
     };
     let reply = client
-        .call_ok(auth, struct_hash, Command::Get, payload)
+        .call_ok(auth, struct_hash, Command::Get, payload.into())
         .await
         .map_err(|e| JsValue::from_str(&e.to_string()))?;
     match reply {
-        Reply::Returned(bytes) => Ok(bytes),
+        Reply::Returned(bytes) => Ok(bytes.to_vec()),
         _ => Err(JsValue::from_str("not a function reply")),
     }
 }

@@ -15,9 +15,9 @@ use core::time::Duration;
 use std::rc::Rc;
 use std::sync::Arc;
 
+use futures::Stream;
 use wavedb_core::expose::{Command, Reply};
-use wavedb_core::wire::ThinSlice;
-use wavedb_core::{LocalHandle, U48};
+use wavedb_core::{LocalHandle, U48, wire::ThinSlice};
 use wavedb_net::{CommandFrame, NetClient};
 
 use crate::cache::{Cache, CacheStore};
@@ -305,8 +305,7 @@ impl Db {
         struct_hash: u64,
         command: Command,
         payload: ThinSlice<u8>,
-    ) -> Result<impl futures::Stream<Item = Result<ThinSlice<u8>>> + use<>>
-    {
+    ) -> Result<impl Stream<Item = Result<ThinSlice<u8>>> + use<>> {
         use futures::TryStreamExt;
         let items = self
             .client

@@ -5,7 +5,7 @@ use std::collections::BTreeMap;
 
 use serde_json::json;
 use tools::ThinSlice;
-use wavedb_wire::{Json, WaveWire, Wire, serde_json};
+use wavedb_wire::{Json, WaveWire, Wire, encode, serde_json};
 
 #[derive(Debug, Clone, PartialEq, WaveWire)]
 struct Inner {
