@@ -156,14 +156,14 @@ async fn typed_flow_against_a_live_node_with_indexeddb_cache() {
 
 /// A fetched record that must be there, owned.
 fn present<T: WaveWire>(got: Option<Wire<T>>) -> T {
-    got.map(|w| w.decode().expect("decode")).expect("present")
+    got.map(|w| w.value().expect("decode")).expect("present")
 }
 
 /// A walk, owned — for the comparisons.
 async fn owned<T: WaveWire, E: std::fmt::Debug>(
     walk: impl Stream<Item = core::result::Result<Wire<T>, E>>,
 ) -> Vec<T> {
-    walk.map_ok(|w| w.decode().expect("decode"))
+    walk.map_ok(|w| w.value().expect("decode"))
         .try_collect()
         .await
         .expect("walk")

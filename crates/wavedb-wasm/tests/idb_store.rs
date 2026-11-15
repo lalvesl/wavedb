@@ -65,7 +65,7 @@ async fn typed_surface_runs_serverless_over_indexeddb() {
         AboutUser::get(&db)
             .await
             .unwrap()
-            .map(|w| w.decode().unwrap())
+            .map(|w| w.value().unwrap())
             .is_none()
     );
     AboutUser {
@@ -79,7 +79,7 @@ async fn typed_surface_runs_serverless_over_indexeddb() {
         AboutUser::get(&db)
             .await
             .unwrap()
-            .map(|w| w.decode().unwrap())
+            .map(|w| w.value().unwrap())
             .unwrap()
             .city,
         "porto"
@@ -113,14 +113,14 @@ async fn typed_surface_runs_serverless_over_indexeddb() {
         col.get(&db, first)
             .await
             .unwrap()
-            .map(|w| w.decode().unwrap())
+            .map(|w| w.value().unwrap())
             .unwrap()
             .body,
         "hello"
     );
     let all: Vec<Note> = col
         .all(&db)
-        .map_ok(|w| w.decode().unwrap())
+        .map_ok(|w| w.value().unwrap())
         .try_collect()
         .await
         .unwrap();
@@ -129,7 +129,7 @@ async fn typed_surface_runs_serverless_over_indexeddb() {
     // Secondary index search, then removal.
     let pinned: Vec<Note> = col
         .by_pinned(&db, &true)
-        .map_ok(|w| w.decode().unwrap())
+        .map_ok(|w| w.value().unwrap())
         .try_collect()
         .await
         .unwrap();
@@ -139,7 +139,7 @@ async fn typed_surface_runs_serverless_over_indexeddb() {
     assert!(col.remove(&db, first).await.unwrap());
     let left: Vec<Note> = col
         .all(&db)
-        .map_ok(|w| w.decode().unwrap())
+        .map_ok(|w| w.value().unwrap())
         .try_collect()
         .await
         .unwrap();
