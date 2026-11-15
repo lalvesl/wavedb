@@ -113,3 +113,9 @@ items_eq! {
     &[T] => [],
     [T; N] => [const N: usize],
 }
+
+impl<T, H> AsRef<[T]> for ThinSlice<T, H> {
+    fn as_ref(&self) -> &[T] {
+        self
+    }
+}

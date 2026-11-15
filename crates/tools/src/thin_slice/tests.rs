@@ -300,4 +300,5 @@ fn it_compares_to_vectors_slices_and_arrays() {
     assert_eq!(thin, &[1, 2, 3]);
     assert_eq!(thin, [1u8, 2, 3][..]);
     assert_ne!(thin, [1, 2]);
+    assert_eq!(AsRef::<[u8]>::as_ref(&thin), &[1, 2, 3]);
 }
