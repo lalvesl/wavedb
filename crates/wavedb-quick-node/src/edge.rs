@@ -22,7 +22,7 @@ use wavedb_core::Error;
 use wavedb_core::expose::{
     Addressing, Caller, Change, Command, Exposure, Reply,
 };
-use wavedb_core::wire::{from_wire, to_wire};
+use wavedb_core::wire::{ThinSlice, decode, encode};
 use wavedb_net::frame::{CommandFrame, NodeError, Request, Response};
 use wavedb_net::sync::{SYNC_STRUCT_HASH, SyncReply, SyncRequest, TopicCursor};
 use wavedb_net::ws::{EventKind, RecordEvent};
@@ -105,7 +105,7 @@ async fn piggyback<X: Exec>(
     exec: &X,
     caller: Caller,
     topics: &[TopicCursor],
-) -> Option<Vec<u8>> {
+) -> Option<ThinSlice<u8>> {
     if topics.is_empty() {
         return None;
     }
@@ -128,7 +128,7 @@ async fn sync_poll<X: Exec>(
     if caller.is_anonymous() {
         return dispatch::unauthorized(SYNC_STRUCT_HASH);
     }
-    match from_wire::<SyncRequest>(payload) {
+    match decode(payload).value::<SyncRequest>() {
         Ok(request) => navigate(exec, caller, &request.topics).await,
         Err(e) => Response::Err(NodeError::from_core(
             SYNC_STRUCT_HASH,
@@ -156,7 +156,7 @@ async fn navigate<X: Exec>(
             durable: false,
             struct_hash: topic.struct_hash,
             command: Command::Changes,
-            payload: to_wire(&(topic.pivot, declared.since)),
+            payload: encode(&(topic.pivot, declared.since)).to_bytes(),
         };
         let entries = match exec.owned(caller, frame).await {
             Response::Ok(Reply::Values(entries)) => entries,
@@ -171,7 +171,7 @@ async fn navigate<X: Exec>(
             refused @ Response::Err(_) => return refused,
         };
         for entry in entries {
-            match from_wire::<Change>(&entry) {
+            match decode(&entry).value::<Change>() {
                 Ok(Change::Cursor(cursor)) => {
                     reply.cursors.push((topic, cursor));
                 }
@@ -190,7 +190,7 @@ async fn navigate<X: Exec>(
                         id,
                         kind: EventKind::Removed(at),
                         meta: None,
-                        body: Vec::new(),
+                        body: ThinSlice::default(),
                     });
                 }
                 Err(e) => {
@@ -202,7 +202,7 @@ async fn navigate<X: Exec>(
             }
         }
     }
-    Response::Ok(Reply::Returned(to_wire(&reply)))
+    Response::Ok(Reply::Returned(encode(&reply).to_bytes()))
 }
 
 /// An [`Exec`] over one store: every owner is here, behind one lock table.

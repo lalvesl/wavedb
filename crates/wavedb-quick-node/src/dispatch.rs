@@ -26,6 +26,7 @@
 //! [`wavedb-quick-node` README]: https://docs.rs/wavedb-quick-node
 
 use wavedb_core::expose::{Caller, Exposure};
+use wavedb_core::wire::ThinSlice;
 use wavedb_core::{Durability, Error, Store};
 use wavedb_net::auth::{self, TokenPurpose};
 use wavedb_net::frame::{
@@ -76,7 +77,7 @@ pub struct Answer {
     pub response: Response,
     /// The piggyback sync delta, or `None` when the request declared no poll
     /// topics (or the navigation refused — the command reply still stands).
-    pub sync: Option<Vec<u8>>,
+    pub sync: Option<ThinSlice<u8>>,
 }
 
 /// The owner of `frame` reached under `tenant`: what it is placed, locked and
@@ -168,6 +169,7 @@ mod tests {
     use std::sync::Mutex;
 
     use wavedb_core::expose::{Caller, Command, Exposure, Reply};
+    use wavedb_core::wire::ThinSlice;
     use wavedb_core::{Error, Id, Result, Store, U48, Write};
     use wavedb_net::auth::{AccessClaims, TokenPurpose, sign, unix_now};
     use wavedb_net::frame::{
@@ -336,34 +338,36 @@ mod tests {
             }
             if command == Command::Changes {
                 use wavedb_core::expose::Change;
-                use wavedb_core::wire::{from_wire, to_wire};
+                use wavedb_core::wire::{decode, encode};
                 let (_pivot, since): (
                     Option<wavedb_core::LocalId>,
                     Option<u64>,
-                ) = from_wire(payload)?;
+                ) = decode(payload).value()?;
                 // Registration answers the tail alone; a cursored call
                 // answers one saved + one removed change past it.
                 let entries = since.map_or_else(
-                    || vec![to_wire(&Change::Cursor(40))],
+                    || vec![encode(&Change::Cursor(40)).to_bytes()],
                     |c| {
                         let id = Id::new(9, caller.tenant, false, 0);
                         vec![
-                            to_wire(&Change::Cursor(c + 2)),
-                            to_wire(&Change::Saved(
+                            encode(&Change::Cursor(c + 2)).to_bytes(),
+                            encode(&Change::Saved(
                                 id,
                                 wavedb_core::Metadata::default(),
-                                vec![7],
-                            )),
-                            to_wire(&Change::Removed(id, c + 2)),
+                                vec![7].into(),
+                            ))
+                            .to_bytes(),
+                            encode(&Change::Removed(id, c + 2)).to_bytes(),
                         ]
                     },
                 );
                 return Ok(Reply::Values(entries));
             }
             // Echo the resolved user so tests can see gate 1's output.
-            Ok(Reply::Value(Some(vec![
-                u8::try_from(caller.user.get() & 0xFF).unwrap(),
-            ])))
+            Ok(Reply::Value(Some(ThinSlice::from_slice(&[u8::try_from(
+                caller.user.get() & 0xFF,
+            )
+            .unwrap()]))))
         }
     }
 
@@ -374,7 +378,7 @@ mod tests {
                 durable: false,
                 struct_hash,
                 command: Command::Get,
-                payload: Vec::new(),
+                payload: Vec::new().into(),
             },
             sync: Vec::new(),
         }
@@ -430,7 +434,7 @@ mod tests {
                 durable: false,
                 struct_hash: SYNC_STRUCT_HASH,
                 command: Command::Get,
-                payload: wavedb_core::wire::to_wire(&SyncRequest {
+                payload: wavedb_core::wire::encode(&SyncRequest {
                     topics: vec![TopicCursor {
                         topic: Topic {
                             struct_hash: 0x1234,
@@ -438,7 +442,8 @@ mod tests {
                         },
                         since,
                     }],
-                }),
+                })
+                .to_bytes(),
             },
             sync: Vec::new(),
         }
@@ -465,7 +470,7 @@ mod tests {
                 panic!("sync must answer with a return");
             };
             let reply: SyncReply =
-                wavedb_core::wire::from_wire(&bytes).unwrap();
+                wavedb_core::wire::decode(&bytes).value().unwrap();
             assert!(reply.events.is_empty(), "{:?}", reply.events);
             assert_eq!(reply.cursors.first().map(|(_, c)| *c), Some(40));
 
@@ -478,7 +483,7 @@ mod tests {
                 panic!("sync must answer with a return");
             };
             let reply: SyncReply =
-                wavedb_core::wire::from_wire(&bytes).unwrap();
+                wavedb_core::wire::decode(&bytes).value().unwrap();
             assert_eq!(reply.events.len(), 2);
             assert_eq!(reply.events[0].kind, EventKind::Saved);
             assert!(
@@ -510,7 +515,7 @@ mod tests {
             .await;
             assert_eq!(
                 plain.response,
-                Response::Ok(Reply::Value(Some(vec![42])))
+                Response::Ok(Reply::Value(Some(vec![42].into())))
             );
             assert!(plain.sync.is_none(), "no topics declared → no piggyback");
 
@@ -527,12 +532,13 @@ mod tests {
             let answer = answer(&OneHash, &store, &SECRET, req).await;
             assert_eq!(
                 answer.response,
-                Response::Ok(Reply::Value(Some(vec![42]))),
+                Response::Ok(Reply::Value(Some(vec![42].into()))),
                 "the command's own reply is unchanged by the piggyback"
             );
-            let delta: SyncReply = wavedb_core::wire::from_wire(
+            let delta: SyncReply = wavedb_core::wire::decode(
                 &answer.sync.expect("a sync delta rides the reply"),
             )
+            .value()
             .unwrap();
             assert_eq!(
                 delta.events.len(),
@@ -567,7 +573,7 @@ mod tests {
                 Auth::Token(token(42, unix_now() + 60, TokenPurpose::Access));
             let resp =
                 handle(&OneHash, &store, &SECRET, request(auth, 0x1234)).await;
-            assert_eq!(resp, Response::Ok(Reply::Value(Some(vec![42]))));
+            assert_eq!(resp, Response::Ok(Reply::Value(Some(vec![42].into()))));
         });
     }
 
@@ -580,7 +586,10 @@ mod tests {
             let resp =
                 handle(&OneHash, &store, &SECRET, request(anon(), 0x1234))
                     .await;
-            assert_eq!(resp, Response::Ok(Reply::Value(Some(vec![0xFF]))));
+            assert_eq!(
+                resp,
+                Response::Ok(Reply::Value(Some(vec![0xFF].into())))
+            );
         });
     }
 

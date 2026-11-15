@@ -29,7 +29,7 @@ use async_channel::{Receiver, Sender};
 use embassy_futures::select::{Either, select};
 use embedded_io_async::Write;
 use wavedb_core::expose::Reply;
-use wavedb_core::wire::{from_wire, to_wire};
+use wavedb_core::wire::{decode, encode};
 use wavedb_net::frame::{Request, Response, StreamFrame};
 use wavedb_net::http::{self, Incoming};
 use wavedb_platform::carrier::Here;
@@ -140,7 +140,7 @@ async fn serve_connection<E: NodeTasks>(
     match http::read_request(&mut reader).await? {
         None => Ok(()), // peer closed without sending — clean.
         Some(Incoming::Post(body)) => {
-            match from_wire::<Request>(&body) {
+            match decode(&body).value::<Request>() {
                 // Handed off, not handled: the gates and the engine run on
                 // the owning worker, and this task only waits for bytes to
                 // write back.
@@ -181,19 +181,20 @@ where
     // off the front without parsing the command's own item frames; a request
     // that declared no topics gets none.
     if let Some(delta) = sync {
-        http::write_frame(w, &to_wire(&StreamFrame::Sync(delta))).await?;
+        http::write_frame(w, &encode(&StreamFrame::Sync(delta)).to_bytes())
+            .await?;
     }
     let end = match response {
         Response::Ok(Reply::Values(entries)) => {
             for entry in entries {
-                let item = to_wire(&StreamFrame::Item(entry));
+                let item = encode(&StreamFrame::Item(entry)).to_bytes();
                 http::write_frame(w, &item).await?;
             }
             Response::Ok(Reply::Done)
         }
         other => other,
     };
-    http::write_frame(w, &to_wire(&StreamFrame::End(end))).await
+    http::write_frame(w, &encode(&StreamFrame::End(end)).to_bytes()).await
 }
 
 /// What an accept loop carries has to cross onto its worker.
