@@ -159,10 +159,17 @@ no DTO layer and no query DSL (filtered reads = `#[server]` functions).
 - **wavedb-wire / wavedb-wire-derive** — standalone `WaveWire` codec (no STRUCT_HASH,
   no engine coupling) + derive. Gotcha: `#[derive(WaveWire)]` emits absolute
   `::wavedb_wire::` paths, so any crate using it needs `wavedb-wire` as a direct dep.
-  Feature `validation` adds `to_wire_checked`/`from_wire_checked` (`[crc32][wire]`) —
-  every disk/transport boundary uses it; no structure hand-rolls a byte layout.
+  The pipelines are the one way in and out (RFC 0092): `encode(&v).to_bytes()`,
+  `encode(&v).wire()`, `decode(&b).value::<T>()` / `.view::<T>()` / `.wire::<T>()`,
+  with stages `.checked()` (feature `validation`: `[crc32][wire]`, every
+  disk/transport boundary uses it), `.compress()`, `.encrypt()`; no free
+  `to_wire`/`from_wire` functions, no structure hand-rolls a byte layout. Bytes out
+  are a `ThinSlice<u8>` (a plain encoding is written once into a block of its exact
+  length through the `Out` sink that `encode_stack`/`encode_heap` take; a stage costs
+  one copy); a caller that needs a `Vec` converts at its edge. A developer's type
+  may hold `Vec<T>` or `ThinSlice<T>`: the same bytes.
   Every type also has a **borrowed twin** (RFC 0076): `type Ref<'a>` + `view`
-  (`view_wire::<T>(bytes)`, one checked walk, `&str`/`&[u8]`/`ListRef` where
+  (`decode(&bytes).view::<T>()`, one checked walk, `&str`/`&[u8]`/`ListRef` where
   decode copies), the derive emitting `NameRef<'a>` beside `Name` with
   `From` back (and `TryFrom<Wire<Name>>`); `Wire<T>` is the one-buffer `Send` owner.
   `Wire<T>` is itself `WaveWire` with `T`'s exact bytes, so a `#[server]` fn

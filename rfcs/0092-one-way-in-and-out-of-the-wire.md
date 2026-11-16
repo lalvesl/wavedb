@@ -1,11 +1,11 @@
 # RFC 0092 — One way in and out of the wire
 
-- **Status:** Planned (opened 2026-12-03)
+- **Status:** Implemented (opened 2026-12-03, built 2026-12-04)
 - **Builds on:** [RFC 0003] (the wire format), [RFC 0076] (views and
   `Wire<T>`), [RFC 0086] (§6, `ThinSlice`), [RFC 0090] and [RFC 0091] (the
   pipelines' stages)
 - **Crates:** `wavedb-wire`, then every crate that encodes or decodes
-- **Code (target):** `crates/wavedb-wire/src/{lib,view,checked,pipe}.rs`,
+- **Code:** `crates/wavedb-wire/src/{lib,view,out,checked,pipe}.rs`,
   `crates/wavedb-wire/src/pipe/`, `docs/wire_format.md`, every call site
 
 ## Summary
@@ -99,6 +99,46 @@ A view without that walk, for bytes the record cache already checked when
 they were written, is parked in [RFC 0084] (a read from the cache without
 a copy is its real gain, and a borrow of the cache across awaits its
 cost).
+
+## Built
+
+- **Gone:** `to_wire`, `to_wire_pair`, `from_wire`, `view_wire`, the three
+  `*_checked` twins, `Wire::encode`; `Wire::decode` is `Wire::value`. A
+  pair is a tuple (`encode(&(a, b))`); where a call site held a borrowed
+  second value (`&T` of a client write) it encodes `(a, encode(v).wire())`,
+  a `Wire<T>` having `T`'s exact bytes in a tuple.
+- **`Out` (`out.rs`):** `encode_stack` / `encode_heap` write into an `Out`
+  where they wrote into a `Vec<u8>`: a cursor over a `ThinSlice<u8>` block
+  of the encoding's exact length (`STACK_SIZE + heap_size()`, plus 4 for a
+  CRC), so a plain or checked encoding is **one allocation, written in
+  place, no `Vec` in between**. A `heap_size` that is short grows the
+  block, one that is long is cut by `finish`: the bytes are right either
+  way. `tools` gained `ThinSlice::filled` and `from_slice` (one allocation
+  of the exact size), `as_slice`, and comparison to `Vec`/slices/arrays.
+- **Compressed and encrypted outputs cost one copy**, not a bound buffer
+  shrunk after: the codecs (zstd, flate2, the AEADs) hand back a `Vec` they
+  sized themselves, so a bound buffer would be a slice handed to them and a
+  reallocation to shrink, which the allocator may answer with a copy;
+  moving the finished `Vec` into the block (or framing it there, under the
+  CRC) is one `memcpy` of the already-smaller output. Nothing was measured.
+- **`seal` / `unseal` are the `checked` stage's own framing**, `pub` inside
+  a private module: no caller outside the wire frames raw bytes that are
+  not a value, so they are not API.
+- **`Wire<T>`** holds a `ThinSlice<u8>`; `new`, `into_parts`, `body`,
+  `bytes` keep their meaning. `into_body` stays (it returns a
+  `ThinSlice<u8>`: the buffer itself when there is no envelope, a copy of
+  the body otherwise): the node's replies and a walk item's frame carry a
+  record's body. `encode(&v).wire()` exists on the plain chain alone.
+- **The engine's types** that carry what the wire hands out are
+  `ThinSlice<u8>` now: `Reply::{Value, Values, Returned}`, `NodeReply`,
+  `NodeOp` bodies, `Change::Saved`, `Mutation::body`, `CommandFrame`
+  payloads, `StreamFrame::{Item, Sync}`, `RecordEvent::body`, the frame
+  reader's frames and the client's `Db` calls. The store's `Vec<u8>` keys
+  and values, a chain entry, the record envelope and the page body stay
+  `Vec<u8>`, converted at the edge of the encoding (a later RFC's to move).
+- **§4** is tested (`crates/wavedb-wire/tests/thin.rs`): a struct with a
+  `Vec<u32>` and one with a `ThinSlice<u32>` encode to the same bytes and
+  decode both ways.
 
 ## Not in this RFC
 

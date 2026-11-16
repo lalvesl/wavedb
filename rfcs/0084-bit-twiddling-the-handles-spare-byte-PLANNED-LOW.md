@@ -125,4 +125,4 @@ durable rows A/B on x86-64. For §4, the same on wasm32 (`nix build
    built?
 
 [RFC 0082]: 0082-the-page-index-as-a-tree-of-bit-windows-WIP.md
-[RFC 0092]: 0092-one-way-in-and-out-of-the-wire-PLANNED.md
+[RFC 0092]: 0092-one-way-in-and-out-of-the-wire.md

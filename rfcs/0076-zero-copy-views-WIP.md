@@ -11,7 +11,7 @@
   (`#[server]`)
 - **Code:**
   - `crates/wavedb-wire/src/{lib,impls,compound,view}.rs` (the trait, the
-    built-in impls, `ListRef`, `Wire<T>`, `view_wire`)
+    built-in impls, `ListRef`, `Wire<T>`; its views are read through the pipelines, RFC 0092)
   - `crates/wavedb-wire-codegen/src/{lib,twin,enums}.rs` (the expansion both
     derives share)
   - `crates/wavedb-storage/src/page{,/codec}.rs` (the first user)
@@ -104,8 +104,8 @@ pub trait WaveWire: Sized {
   `Ref<'a>` is `T::SliceRef<'a>`. Without it a `Vec<u8>` could not be
   `&[u8]`.
 
-`view_wire::<T>(bytes) -> Result<T::Ref<'_>>` is the entry point, the twin
-of `from_wire`. A hand-written impl writes its own items; one with no heap
+`decode(&bytes).view::<T>() -> Result<T::Ref<'_>>` is the entry point (RFC 0092:
+the free `view_wire` it began as is gone), the twin of `decode(&bytes).value::<T>()`. A hand-written impl writes its own items; one with no heap
 bytes that is `Copy + Debug` (`U48`, `Succession`, `BlockDescriptor`) is its
 own view, and `wavedb_wire::own_view!()` writes them. The derive writes the
 rest.
@@ -177,7 +177,7 @@ A write takes the owned `T`, as today. The derive emits two ways back:
 - `impl TryFrom<Wire<Name>> for Name` — fallible, since a `Wire`'s bytes
   are only checked when read: `wire.try_into()?`. Per type, because a
   blanket `impl<T> TryFrom<Wire<T>> for T` is an orphan; generic code calls
-  `Wire::decode`.
+  `Wire::value`.
 
 **Not `ToOwned`.** The trait asks `Owned: Borrow<Self>` — a `&NameRef` out
 of a `&Name` — and no `NameRef` lives inside a `Name` to point at (`str` and

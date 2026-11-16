@@ -110,7 +110,7 @@ every request queued with one `fsync` per file.
 ### 3. The header
 
 32 KiB (8 blocks), at the **end** of each window, encoded with the wire
-(`#[derive(WaveWire)]`, `to_wire_checked` — its crc is the check):
+(`#[derive(WaveWire)]`, `encode(&v).checked()` — its crc is the check):
 
 ```rust
 struct Header {

@@ -38,7 +38,7 @@ storage/server/client all know the structs by static dispatch (no `dyn`, no sum
 type), with reachability as an explicit allowlist (unlisted types stay
 storage-only; listed ops can be excluded or overridden for hardening).
 
-**Exit:** the schema crate builds on both targets; `from_wire(struct_hash, …)`
+**Exit:** the schema crate builds on both targets; the exposure dispatch (`decode(..).value()`, by `struct_hash`)
 round-trips through the exposure dispatch; an **unlisted** struct's command is
 refused as an unknown hash; `WaveWire` encode/decode is property-tested.
 

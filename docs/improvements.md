@@ -118,7 +118,7 @@ order of cost:
 
 ### Decoding copies every record out of its buffer — zero-copy views
 
-- **Now.** `from_wire::<T>` builds an owned `T`: every `String` and
+- **Now.** `decode(&b).value::<T>()` builds an owned `T`: every `String` and
   `Vec<u8>` is a copy of its bytes (one `memcpy` each since the bulk slice
   paths), every `Vec<T>` an allocation, and a page body one allocation per
   record (391 of them in a micro page). A decoded value is free to move —
