@@ -120,7 +120,7 @@ pub fn logical_bytes(rows: u64, seed: u64) -> u64 {
     }
     let mut total = 0u64;
     for n in 0..sample {
-        total += wavedb_core::to_wire(&thing(n, seed)).len() as u64;
+        total += wavedb_core::encode(&thing(n, seed)).to_bytes().len() as u64;
     }
     total / sample * rows
 }

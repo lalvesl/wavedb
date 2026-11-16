@@ -154,8 +154,11 @@ pub fn fill_wavedb(
     }
     std::fs::write(dir.join("ids.bin"), &bytes)
         .map_err(|e| format!("write ids: {e}"))?;
-    std::fs::write(dir.join("pivot.bin"), wavedb_core::to_wire(&pivot))
-        .map_err(|e| format!("write pivot: {e}"))
+    std::fs::write(
+        dir.join("pivot.bin"),
+        wavedb_core::encode(&pivot).to_bytes(),
+    )
+    .map_err(|e| format!("write pivot: {e}"))
 }
 
 /// Read back what [`fill_wavedb`] wrote beside the store.
@@ -174,7 +177,8 @@ pub fn load_wavedb_sidecar(
         .collect();
     let pivot_bytes = std::fs::read(dir.join("pivot.bin"))
         .map_err(|e| format!("read pivot: {e}"))?;
-    let pivot = wavedb_core::from_wire::<ThingPivotId>(&pivot_bytes)
+    let pivot = wavedb_core::decode(&pivot_bytes)
+        .value::<ThingPivotId>()
         .map_err(|e| format!("decode pivot: {e}"))?;
     Ok((ids, pivot))
 }
