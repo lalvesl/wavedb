@@ -332,7 +332,11 @@ mod tests {
         block_on(async {
             for k in 0..RECORDS {
                 let want = kept(k).then(|| record(k));
-                assert_eq!(s.get_of(SH, id(k)).await.unwrap(), want, "{k}");
+                assert_eq!(
+                    s.get_of(SH, id(k)).await.unwrap(),
+                    want.map(Into::into),
+                    "{k}"
+                );
             }
         });
     }
@@ -399,7 +403,7 @@ mod tests {
             for k in 0..RECORDS {
                 assert_eq!(
                     block_on(s.get_of(SH, id(k))).unwrap(),
-                    Some(want(k)),
+                    Some(want(k).into()),
                     "{k}"
                 );
             }

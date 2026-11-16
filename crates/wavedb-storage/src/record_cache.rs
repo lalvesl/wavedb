@@ -20,12 +20,13 @@
 use crate::record_index::{Loc, RecordIndex, hash_of};
 use crate::record_keys::OrderedKeys;
 use crate::record_log::TypeLog;
+use tools::ThinSlice;
 
 /// What the cache knows about one record.
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub enum Lookup {
+pub enum Lookup<B = Vec<u8>> {
     /// Its newest bytes.
-    Hit(Vec<u8>),
+    Hit(B),
     /// Removed, and the page may still hold its old bytes.
     Removed,
     /// Not cached: its page is the truth.
@@ -115,7 +116,7 @@ impl RecordCache {
             .of(slot)
             .into_iter()
             .flat_map(move |keys| keys.range::<[u8], _>(range))
-            .map(move |key| (&**key, self.get(slot, key)))
+            .map(move |key| (&**key, self.get_vec(slot, key)))
     }
 
     /// Whether every key of `slot` the cache holds in `range` is settled —
@@ -142,20 +143,27 @@ impl RecordCache {
     }
 
     /// What the cache knows about `key` in `slot`.
-    pub fn get(&self, slot: usize, key: &[u8]) -> Lookup {
-        self.lookup(key, |at| at.slot as usize == slot)
+    pub fn get(&self, slot: usize, key: &[u8]) -> Lookup<ThinSlice<u8>> {
+        self.lookup(key, |at| at.slot as usize == slot, ThinSlice::from_slice)
+    }
+
+    /// [`get`](Self::get) with the bytes as a `Vec` — what a lane walk
+    /// merges with the entries it reads.
+    pub fn get_vec(&self, slot: usize, key: &[u8]) -> Lookup {
+        self.lookup(key, |at| at.slot as usize == slot, <[u8]>::to_vec)
     }
 
     /// What the cache knows about `key`, in whichever type holds it.
-    pub fn get_any(&self, key: &[u8]) -> Lookup {
-        self.lookup(key, |_| true)
+    pub fn get_any(&self, key: &[u8]) -> Lookup<ThinSlice<u8>> {
+        self.lookup(key, |_| true, ThinSlice::from_slice)
     }
 
-    fn lookup(
+    fn lookup<B>(
         &self,
         key: &[u8],
         mut slot_ok: impl FnMut(Loc) -> bool,
-    ) -> Lookup {
+        make: fn(&[u8]) -> B,
+    ) -> Lookup<B> {
         let hash = self.index.hash(key);
         let found = self
             .index
@@ -166,7 +174,7 @@ impl RecordCache {
         entry.map_or(Lookup::Miss, |entry| {
             entry
                 .bytes
-                .map_or(Lookup::Removed, |bytes| Lookup::Hit(bytes.to_vec()))
+                .map_or(Lookup::Removed, |bytes| Lookup::Hit(make(bytes)))
         })
     }
 
@@ -300,6 +308,7 @@ impl RecordCache {
 
 #[cfg(test)]
 mod tests {
+    use tools::ThinSlice;
     use wavedb_core::{Id, U48};
 
     use super::{Lookup, RecordCache};
@@ -315,8 +324,8 @@ mod tests {
         RecordCache::new(2, [9, 8, 7, 6])
     }
 
-    fn hit(bytes: &[u8]) -> Lookup {
-        Lookup::Hit(bytes.to_vec())
+    fn hit(bytes: &[u8]) -> Lookup<ThinSlice<u8>> {
+        Lookup::Hit(ThinSlice::from_slice(bytes))
     }
 
     #[test]

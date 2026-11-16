@@ -146,7 +146,11 @@ pub fn assert_uploaded(s: &PageStore, want: impl Fn(u64) -> Option<Vec<u8>>) {
     block_on(async {
         for k in sampled() {
             let got = s.read_uploaded(SH, id(k)).await.unwrap();
-            assert_eq!(got, want(k), "record {k} in the object store");
+            assert_eq!(
+                got,
+                want(k).map(Into::into),
+                "record {k} in the object store"
+            );
         }
     });
 }

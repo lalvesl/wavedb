@@ -12,6 +12,7 @@
 //! and `Expect` now carry the STRUCT_HASH they route by, so nothing has to
 //! search for an id's type any more.
 
+use tools::ThinSlice;
 use wavedb_core::Id;
 
 use crate::block::Run;
@@ -26,7 +27,7 @@ use crate::record_cache::Lookup;
 /// What the synchronous half of a read found.
 pub enum Settled {
     /// The answer: the bytes, or absent.
-    Found(Option<Vec<u8>>),
+    Found(Option<ThinSlice<u8>>),
     /// The key's disk page (of slot `idx`, found by `page`) was evicted:
     /// the object store holds the answer.
     Evicted { idx: usize, page: Vec<u8> },
@@ -35,7 +36,7 @@ pub enum Settled {
 /// What the synchronous half of an untyped read found.
 pub enum SettledAny {
     /// The answer: the bytes, or absent from every type.
-    Found(Option<Vec<u8>>),
+    Found(Option<ThinSlice<u8>>),
     /// Absent from every page on disk; these `(slot, page key)`s were
     /// evicted.
     Evicted(Vec<(usize, Vec<u8>)>),
@@ -66,7 +67,7 @@ impl PageStore {
         }
         self.touch(idx, run.start);
         let bytes = with_page(&self.file, run, slot.struct_hash(), |p| {
-            p.get(key).map(<[u8]>::to_vec)
+            p.get(key).map(ThinSlice::from_slice)
         })?;
         Ok(Settled::Found(bytes))
     }
@@ -82,7 +83,7 @@ impl PageStore {
             && let Some(delta) = self.delta_get(didx, key)?
         {
             return Ok(Settled::Found(match delta {
-                Stored::Set(bytes) => Some(bytes),
+                Stored::Set(bytes) => Some(ThinSlice::from_vec(bytes)),
                 Stored::Removed => None,
             }));
         }
@@ -149,7 +150,7 @@ impl PageStore {
         &self,
         now: StorageResult<Settled>,
         key: &[u8],
-    ) -> StorageResult<Option<Vec<u8>>> {
+    ) -> StorageResult<Option<ThinSlice<u8>>> {
         match now? {
             Settled::Found(bytes) => Ok(bytes),
             Settled::Evicted { idx, page } => {
@@ -165,7 +166,7 @@ impl PageStore {
         &self,
         struct_hash: u64,
         key: &[u8],
-    ) -> StorageResult<Option<Vec<u8>>> {
+    ) -> StorageResult<Option<ThinSlice<u8>>> {
         match self.read_now(struct_hash, key)? {
             Settled::Found(bytes) => Ok(bytes),
             Settled::Evicted { .. } => {
@@ -212,7 +213,7 @@ impl PageStore {
         &self,
         now: StorageResult<SettledAny>,
         key: &[u8],
-    ) -> StorageResult<Option<Vec<u8>>> {
+    ) -> StorageResult<Option<ThinSlice<u8>>> {
         let evicted = match now? {
             SettledAny::Found(bytes) => return Ok(bytes),
             SettledAny::Evicted(evicted) => evicted,
@@ -241,7 +242,7 @@ impl PageStore {
         &self,
         struct_hash: u64,
         id: Id,
-    ) -> StorageResult<Option<Vec<u8>>> {
+    ) -> StorageResult<Option<ThinSlice<u8>>> {
         self.object()?;
         match self.slot_index(struct_hash) {
             Some(idx) => self.read_remote(idx, &key_of_id(id)).await,
@@ -258,13 +259,14 @@ impl PageStore {
         &self,
         idx: usize,
         key: &[u8],
-    ) -> StorageResult<Option<Vec<u8>>> {
+    ) -> StorageResult<Option<ThinSlice<u8>>> {
         let mut run = self.remote_run(idx, key);
         loop {
             let Some(at) = run else {
                 return Ok(None);
             };
-            let read = |page: &SlotPage| page.get(key).map(<[u8]>::to_vec);
+            let read =
+                |page: &SlotPage| page.get(key).map(ThinSlice::from_slice);
             match self.with_remote_page(idx, at, read).await {
                 Ok(bytes) => return Ok(bytes),
                 Err(e) => {

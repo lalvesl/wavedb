@@ -76,7 +76,7 @@ fn assert_a(s: &PageStore, kept: impl Fn(u64) -> bool, when: &str) {
         for k in 0..RECORDS {
             let want = kept(k).then(|| record(A, k));
             let got = s.get_of(A, id(A, k)).await.unwrap();
-            assert_eq!(got, want, "record {k} {when}");
+            assert_eq!(got, want.map(Into::into), "record {k} {when}");
         }
     });
 }

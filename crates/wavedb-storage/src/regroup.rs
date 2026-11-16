@@ -249,7 +249,7 @@ mod tests {
             for k in 0..PAGES {
                 let want = record(k, k % 2);
                 let got = s.get_of(SH, id(k)).await.unwrap();
-                assert_eq!(got, Some(want), "record {k}");
+                assert_eq!(got, Some(want.into()), "record {k}");
             }
         });
     }
@@ -351,7 +351,7 @@ mod tests {
             block_on(async {
                 for k in 0..BIG {
                     let got = s.get_of(SH, id(k)).await.unwrap();
-                    assert_eq!(got, Some(big(k, k % 2)), "record {k}");
+                    assert_eq!(got, Some(big(k, k % 2).into()), "record {k}");
                 }
             });
         };
