@@ -1,10 +1,12 @@
-//! `headers`: each data shard's header chain, newest first, and with
-//! `--diffs` the leaves each header changed.
+//! `headers`: every header, by storage shard then address, newest first (an
+//! address is an age), and with `--diffs` the leaves each header changed.
 
 use wavedb_core::inspect::Registry;
 use wavedb_storage::inspection::{DiffKind, HeaderInfo, HeaderState, Link};
 
-use super::Output;
+use std::cmp::Reverse;
+
+use super::{Output, fill};
 use crate::ctx::Ctx;
 use crate::fmt::hex;
 use crate::node::{Cell, Table};
@@ -68,34 +70,44 @@ pub fn view<R: Registry>(ctx: &Ctx<'_, R>, diffs: bool) -> Output {
             "state",
         ])
     };
+    let mut rows = Vec::new();
     for shard in ctx.shards() {
         for ds in shard.data_shards.iter().filter(|d| ctx.wants_data(d.shard)) {
             for h in &ds.headers {
+                let key = (shard.index, Reverse(h.addr));
                 if !diffs {
-                    table.push(summary(shard.index, h));
+                    rows.push((key, summary(shard.index, h)));
                     continue;
                 }
                 for t in &h.types {
                     for d in &t.changed {
-                        table.push(vec![
-                            Cell::count(shard.index),
-                            Cell::addr(h.addr),
-                            Cell::count(h.data_shard),
-                            Cell::text(ctx.slots.label(t.struct_hash)),
-                            Cell::text(kind(d.kind)),
-                            Cell::text(hex(&d.name)),
-                            Cell::opt(
-                                d.start.as_deref().map(|s| Cell::text(hex(s))),
-                            ),
-                            Cell::opt(d.bits.map(|b| Cell::num(u64::from(b)))),
-                            Cell::count(d.entries.len()),
-                            Cell::count(d.groups.len()),
-                            Cell::count(d.tails.len()),
-                        ]);
+                        rows.push((
+                            key,
+                            vec![
+                                Cell::count(shard.index),
+                                Cell::addr(h.addr),
+                                Cell::count(h.data_shard),
+                                Cell::text(ctx.slots.label(t.struct_hash)),
+                                Cell::text(kind(d.kind)),
+                                Cell::text(hex(&d.name)),
+                                Cell::opt(
+                                    d.start
+                                        .as_deref()
+                                        .map(|s| Cell::text(hex(s))),
+                                ),
+                                Cell::opt(
+                                    d.bits.map(|b| Cell::num(u64::from(b))),
+                                ),
+                                Cell::count(d.entries.len()),
+                                Cell::count(d.groups.len()),
+                                Cell::count(d.tails.len()),
+                            ],
+                        ));
                     }
                 }
             }
         }
     }
+    fill(&mut table, rows);
     Output::Table(table)
 }

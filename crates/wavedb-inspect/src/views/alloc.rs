@@ -1,10 +1,10 @@
 //! `alloc`: the allocator's survey of each storage shard, per file or, with
-//! `--ranges`, per range.
+//! `--ranges`, per range, by storage shard then address, file order.
 
 use wavedb_core::inspect::Registry;
 use wavedb_storage::inspection::RangeState;
 
-use super::Output;
+use super::{Output, fill};
 use crate::ctx::Ctx;
 use crate::node::{Cell, Table};
 
@@ -23,20 +23,24 @@ pub fn view<R: Registry>(ctx: &Ctx<'_, R>, ranges: bool) -> Output {
             "deferred",
         ])
     };
+    let mut rows = Vec::new();
     for shard in ctx.shards() {
         let alloc = &shard.allocator;
         if !ranges {
             for f in &alloc.files {
-                table.push(vec![
-                    Cell::count(shard.index),
-                    Cell::addr(f.start),
-                    Cell::num(f.blocks),
-                    Cell::num(f.live),
-                    Cell::num(f.holes),
-                    Cell::num(f.free_tail),
-                    Cell::num(f.free),
-                    Cell::num(f.deferred),
-                ]);
+                rows.push((
+                    (shard.index, f.start),
+                    vec![
+                        Cell::count(shard.index),
+                        Cell::addr(f.start),
+                        Cell::num(f.blocks),
+                        Cell::num(f.live),
+                        Cell::num(f.holes),
+                        Cell::num(f.free_tail),
+                        Cell::num(f.free),
+                        Cell::num(f.deferred),
+                    ],
+                ));
             }
             continue;
         }
@@ -50,14 +54,18 @@ pub fn view<R: Registry>(ctx: &Ctx<'_, R>, ranges: bool) -> Output {
             if ctx.data.is_some() && dshard != ctx.data {
                 continue;
             }
-            table.push(vec![
-                Cell::count(shard.index),
-                Cell::addr(r.addr),
-                Cell::num(r.blocks),
-                Cell::text(state),
-                Cell::opt(dshard.map(Cell::count)),
-            ]);
+            rows.push((
+                (shard.index, r.addr),
+                vec![
+                    Cell::count(shard.index),
+                    Cell::addr(r.addr),
+                    Cell::num(r.blocks),
+                    Cell::text(state),
+                    Cell::opt(dshard.map(Cell::count)),
+                ],
+            ));
         }
     }
+    fill(&mut table, rows);
     Output::Table(table)
 }

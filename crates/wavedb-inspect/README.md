@@ -69,6 +69,9 @@ app-inspect (--dir <PATH> | --s3 s3://BUCKET/PREFIX --endpoint URL [--ca FILE]..
   separated by tabs (`grep`, `awk`, `sort`, `column -t`). `--json` makes any
   view JSON Lines (an object a line, the columns as fields); `page` is
   indented JSON, one line under `--json`.
+- Order: every listing is by storage shard, then address: `roots` and
+  `headers` descending (newest first, an address being an age), `pages` and
+  `alloc` ascending (file order); `--json` lines come in the same order.
 - Addresses are blocks (4 KiB), hex without leading zeros (`0x1a40`);
   `<ADDR>` takes decimal or `0x…`. Without `--blocks` the size comes from the
   index or the headers; with it, the bytes there are decoded whatever names
