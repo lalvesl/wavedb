@@ -87,12 +87,13 @@ fn a_postgres_micro_row_runs_against_a_live_server() {
 
     let phases = run(&factory, workload()).expect("run");
 
-    assert_eq!(phases.len(), 4);
+    assert_eq!(phases.len(), 5);
     assert_eq!(phases[0].name, "insert");
     assert_eq!(phases[0].samples.len(), 300, "insert");
     assert_eq!(phases[1].samples.len(), 150, "read_hot");
     assert_eq!(phases[2].samples.len(), 150, "read_cold");
-    assert_eq!(phases[3].samples.len(), 150, "update");
+    assert_eq!(phases[3].samples.len(), 150, "read_disk");
+    assert_eq!(phases[4].samples.len(), 150, "update");
     assert!(phases.iter().all(|p| p.wall_ns > 0));
 
     // The restart happened and left a usable server: the row would have died
@@ -125,7 +126,7 @@ fn a_mysql_micro_row_runs_against_a_live_server() {
     };
     let phases = run(&factory, workload()).expect("run");
 
-    assert_eq!(phases.len(), 4);
+    assert_eq!(phases.len(), 5);
     assert_eq!(phases[0].samples.len(), 300, "insert");
     assert_eq!(phases[2].samples.len(), 150, "read_cold");
     assert!(phases.iter().all(|p| p.wall_ns > 0));
@@ -158,7 +159,7 @@ fn a_mongodb_micro_row_runs_against_a_live_server() {
     };
     let phases = run(&factory, workload()).expect("run");
 
-    assert_eq!(phases.len(), 4);
+    assert_eq!(phases.len(), 5);
     assert_eq!(phases[0].samples.len(), 300, "insert");
     assert_eq!(phases[2].samples.len(), 150, "read_cold");
 
