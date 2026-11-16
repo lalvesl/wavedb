@@ -611,6 +611,29 @@ row's data shards), from `PageStore::census`:
 It reads every page once, after the footprint is taken, so it costs the
 point nothing. The object row and every peer's row have none.
 
+### 14. `read_disk`, a fourth micro phase (added 2026-11-27)
+
+`read_cold` empties each engine's **own** cache (WaveDB `evict(0)`, SQLite a
+reopened connection, a server restarted) and leaves the OS page cache warm:
+it models a database restarted on the same machine. At the small tier the
+dataset (~50 MB) fits in the 500 MB cage, so every file it reads is still in
+the fs cache and `read_cold` came out equal to `read_hot` for every system.
+`read_cold` stays exactly as it was — its numbers stay comparable with every
+past row — and the micro phases become
+`insert, read_hot, read_cold, read_disk, update`.
+
+`read_disk` is the same read after the engine's cache **and** the page cache
+of the system's data files are empty, so the reads reach the disk. The
+boundary after `read_cold` quiesces the system (WaveDB drains; SQLite
+checkpoints and closes; the servers stop), asks the OS to drop every file of
+its data directory (`posix_fadvise(DONTNEED)`, `page_cache::drop_dir`, the
+call a cold open already uses — it needs no root and drops clean pages only,
+which is why the quiescing comes first) and brings it back. The phase draws
+its own key sequence (its own salt) and its read counters are recorded like
+any phase's. Valkey keeps the whole dataset resident, so its `read_disk`,
+like its `read_cold`, reads memory, and the row's notes say so. A row filed
+before this section has no `read_disk` phase and renders it as `—`.
+
 ## Alternatives
 
 - **Keep the run as the unit and add a peer-result cache beside it.** Rejected:

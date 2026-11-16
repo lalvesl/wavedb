@@ -180,6 +180,24 @@ not (the gap RFC 0044 names, filled as a side effect of a shard owning its
 cache). A faster `read_cold` on that row is that difference, not a faster read
 path. The row's own `notes` say so in the results file.
 
+## The read phases
+
+A micro row runs `insert`, `read_hot`, `read_cold`, `read_disk`, `update`. The
+two cold ones differ in **which caches are empty**:
+
+- `read_cold` — the engine's own cache is empty and the OS page cache is warm:
+  a database restarted on the same machine, reusing the fs cache. At the
+  small tier the data fits in the cage's RAM, so this stays close to
+  `read_hot`.
+- `read_disk` — the engine's cache **and** the OS page cache of its data files
+  are empty, so the reads hit the disk. The system is quiesced first (WaveDB
+  drained, SQLite checkpointed and closed, a server stopped), every file of
+  its directory is dropped with `posix_fadvise(DONTNEED)` (no root; clean
+  pages only), and it is brought back. Valkey, resident by design, reads
+  memory in both.
+
+Rows recorded before `read_disk` existed lack the phase and show `—`.
+
 The MongoDB seed additionally needs **unprivileged user namespaces** on the
 build host: `mongod` aborts in the Nix sandbox (its tcmalloc `CHECK`s on
 `/sys/devices/system/cpu/possible`, which the sandbox does not provide), so that
@@ -208,7 +226,8 @@ WebSocket halves, and pipelined — a checkout is one `MULTI … EXEC` round tri
 It is the one peer with **no cache budget**: every key is resident, the AOF is
 its only copy on disk (`appendfsync always` durable, `everysec` relaxed, no RDB
 snapshots, rewritten only by the row), and a restart replays the AOF, so its
-`read_cold` reads a resident dataset. Each row says so in its notes.
+`read_cold` and `read_disk` read a resident dataset. Each row says so in its
+notes.
 
 The three server drivers sit behind a `servers` feature, on by default. It
 exists for `bench-gen`, which fills WaveDB and writes a TSV and needs no
