@@ -406,6 +406,9 @@ the engine's own recovery.
   rebuild into `PageIndex`, and phase 2's `DataShard` (`take`, `take_chain`,
   `adopt` were split out of the directory walk so both sources share them).
   `ManifestInfo` gained `origin: ManifestOrigin::{Dir, Bucket, Files}`.
+- **Order**: the tool sorts its rows (the snapshot keeps each chain as it
+  walked it): by storage shard, then address. `roots` and `headers`
+  descending, newest first; `pages` and `alloc` ascending; `--json` the same.
 - **An address** is the engine's remote block: file `f` owns blocks
   `f * 2048 ..` (`FILE_BLOCKS`), so a page's file is `address / 2048` and its
   bytes the range from `(address % 2048) * 4096` of
