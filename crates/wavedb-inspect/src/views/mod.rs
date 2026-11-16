@@ -41,6 +41,16 @@ impl Output {
     }
 }
 
+/// Fill `table` with `rows` ordered by their key (stable: rows of one key
+/// keep the order they were made in). The order is the tool's, not the
+/// snapshot's.
+fn fill<K: Ord>(table: &mut Table, mut rows: Vec<(K, Vec<crate::node::Cell>)>) {
+    rows.sort_by(|a, b| a.0.cmp(&b.0));
+    for (_, row) in rows {
+        table.push(row);
+    }
+}
+
 /// Run `view`.
 ///
 /// # Errors

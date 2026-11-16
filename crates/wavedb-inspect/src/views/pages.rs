@@ -1,5 +1,6 @@
 //! `pages`: every page a live index names (with `--all`, every one the
-//! headers in the files name), one row a page.
+//! headers in the files name), one row a page, by storage shard then
+//! address, file order.
 //!
 //! A pack is one row whose `slot` lists its sections' slots.
 
@@ -8,7 +9,7 @@ use std::collections::BTreeSet;
 use wavedb_core::inspect::Registry;
 use wavedb_storage::inspection::{PageInfo, PageKind, PageState};
 
-use super::Output;
+use super::{Output, fill};
 use crate::cli::KindArg;
 use crate::ctx::Ctx;
 use crate::error::Error;
@@ -115,6 +116,7 @@ pub fn view<R: Registry>(
         "first_key",
         "last_key",
     ]);
+    let mut rows = Vec::new();
     for shard in ctx.shards() {
         for p in shard.pages() {
             if !all && p.state != PageState::Live {
@@ -131,8 +133,9 @@ pub fn view<R: Registry>(
             {
                 continue;
             }
-            table.push(row(ctx, shard.index, &p));
+            rows.push(((shard.index, p.addr), row(ctx, shard.index, &p)));
         }
     }
+    fill(&mut table, rows);
     Ok(Output::Table(table))
 }

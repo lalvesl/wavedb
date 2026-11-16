@@ -1,4 +1,5 @@
-//! `roots`: the roots blocks, one row a data shard's root in each.
+//! `roots`: the roots blocks, one row a data shard's root in each, by
+//! storage shard then address, newest first.
 //!
 //! A storage shard shared by several data shards writes a roots block naming
 //! each one's newest header; one writing its own files has none, and its
@@ -7,7 +8,9 @@
 use wavedb_core::inspect::Registry;
 use wavedb_storage::inspection::Link;
 
-use super::Output;
+use std::cmp::Reverse;
+
+use super::{Output, fill};
 use crate::ctx::Ctx;
 use crate::node::{Cell, Table};
 
@@ -22,21 +25,26 @@ pub fn view<R: Registry>(ctx: &Ctx<'_, R>, all: bool) -> Output {
     let mut table = Table::new(&[
         "sshard", "addr", "state", "dshard", "header", "blocks", "prev",
     ]);
+    let mut rows = Vec::new();
     for shard in ctx.shards() {
         let per = shard.data_shards.len().max(1);
         if shard.roots.is_empty() {
             for ds in &shard.data_shards {
                 if ctx.wants_data(ds.shard) {
                     let (header, blocks) = link(ds.root);
-                    table.push(vec![
-                        Cell::count(shard.index),
-                        Cell::none(),
-                        Cell::text("own"),
-                        Cell::count(ds.shard),
-                        header,
-                        blocks,
-                        Cell::none(),
-                    ]);
+                    let key = (shard.index, Reverse(None), ds.shard);
+                    rows.push((
+                        key,
+                        vec![
+                            Cell::count(shard.index),
+                            Cell::none(),
+                            Cell::text("own"),
+                            Cell::count(ds.shard),
+                            header,
+                            blocks,
+                            Cell::none(),
+                        ],
+                    ));
                 }
             }
         }
@@ -57,17 +65,22 @@ pub fn view<R: Registry>(ctx: &Ctx<'_, R>, all: bool) -> Output {
                     continue;
                 }
                 let (header, blocks) = link(*root);
-                table.push(vec![
-                    Cell::count(shard.index),
-                    Cell::addr(block.addr),
-                    Cell::text(state),
-                    Cell::count(dshard),
-                    header,
-                    blocks,
-                    Cell::opt(block.prev.map(Cell::addr)),
-                ]);
+                let key = (shard.index, Reverse(Some(block.addr)), dshard);
+                rows.push((
+                    key,
+                    vec![
+                        Cell::count(shard.index),
+                        Cell::addr(block.addr),
+                        Cell::text(state),
+                        Cell::count(dshard),
+                        header,
+                        blocks,
+                        Cell::opt(block.prev.map(Cell::addr)),
+                    ],
+                ));
             }
         }
     }
+    fill(&mut table, rows);
     Output::Table(table)
 }
