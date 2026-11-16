@@ -712,8 +712,16 @@ mod tests {
         // A test double, written in the trait's own (async) shape.
         #[allow(clippy::unused_async_trait_impl)]
         impl Store for MemStore {
-            async fn get(&self, id: Id) -> Result<Option<Vec<u8>>> {
-                Ok(self.0.lock().unwrap().get(&id.raw()).cloned())
+            async fn get(
+                &self,
+                id: Id,
+            ) -> Result<Option<wavedb_core::wire::ThinSlice<u8>>> {
+                Ok(self
+                    .0
+                    .lock()
+                    .unwrap()
+                    .get(&id.raw())
+                    .map(|v| wavedb_core::wire::ThinSlice::from_slice(v)))
             }
             async fn scan(
                 &self,
@@ -747,7 +755,8 @@ mod tests {
                 let mut lanes = self.1.lock().unwrap();
                 for w in batch {
                     if let Write::Expect(_, id, expected) = w
-                        && m.get(&id.raw()) != expected.as_ref()
+                        && m.get(&id.raw()).map(Vec::as_slice)
+                            != expected.as_deref()
                     {
                         return Err(wavedb_core::Error::Conflict(*id));
                     }

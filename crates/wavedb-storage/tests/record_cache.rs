@@ -46,7 +46,7 @@ fn put(s: &PageStore, key: u64, version: u8, len: usize) {
 }
 
 fn read(s: &PageStore, key: u64) -> Option<Vec<u8>> {
-    block_on(s.get_of(SH, id(key))).unwrap()
+    block_on(s.get_of(SH, id(key))).unwrap().map(|b| b.to_vec())
 }
 
 /// Settle part of a burst and evict: the settled records leave the cache and

@@ -227,7 +227,11 @@ fn an_upload_reads_a_bounded_share_of_the_object_store() {
         for k in (0..KEYS).step_by(5) {
             let want = big(k, u64::from(k % 5 == 0));
             let got = s.read_uploaded(SH, big_id(k)).await.unwrap();
-            assert_eq!(got, Some(want), "record {k} in the object store");
+            assert_eq!(
+                got,
+                Some(want.into()),
+                "record {k} in the object store"
+            );
         }
     });
 }

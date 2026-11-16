@@ -27,7 +27,7 @@ fn assert_reads(s: &PageStore, want: impl Fn(u64) -> Option<Vec<u8>>) {
     block_on(async {
         for k in sampled() {
             let got = s.get_of(SH, id(k)).await.unwrap();
-            assert_eq!(got, want(k), "record {k}");
+            assert_eq!(got, want(k).map(Into::into), "record {k}");
         }
     });
 }
@@ -187,7 +187,10 @@ fn a_file_the_last_cut_names_is_kept() {
     .unwrap();
     block_on(async {
         for k in 0..10 {
-            assert_eq!(s.get_of(SH, id(k)).await.unwrap(), Some(record(k, 0)));
+            assert_eq!(
+                s.get_of(SH, id(k)).await.unwrap(),
+                Some(record(k, 0).into())
+            );
         }
         assert_eq!(s.get_of(SH, big_id(0)).await.unwrap(), None);
     });

@@ -17,7 +17,6 @@ written before them reads `—` until it is rated.
 
 | entry | area | difficulty | gain |
 |---|---|---|---|
-| [A read copies its record into a buffer of its own](#a-read-copies-its-record-into-a-buffer-of-its-own) | Wire | low | high |
 | [A client write with a borrowed value is encoded twice](#a-client-write-with-a-borrowed-value-is-encoded-twice) | Client | low | high |
 | [A whole entry's read copies every delta of it](#a-whole-entrys-read-copies-every-delta-of-it) | Storage | medium | high |
 | [The node's compaction triggers know nothing of deltas](#the-nodes-compaction-triggers-know-nothing-of-deltas) | Storage | low | medium |
@@ -195,19 +194,6 @@ order of cost:
 - **Taken up** 2026-10-23 as [RFC 0076](../rfcs/0076-zero-copy-views-WIP.md),
   which keeps the format: the views are built eagerly in one pass, so the
   offsets in the stack this entry planned buy nothing.
-
-### A read copies its record into a buffer of its own
-
-- **Now.** `Store::get` hands back a `Vec<u8>`, and `record::wire_record`
-  copies it into the `ThinSlice<u8>` a `Wire<T>` owns: one copy per read,
-  new with [RFC 0092](../rfcs/0092-one-way-in-and-out-of-the-wire.md)
-  (before, `into_boxed_slice` kept the `Vec`'s allocation). It is on the
-  hot read path (`read_hot`).
-- **Instead.** `Store::get` (and `get_of`) hand back a `ThinSlice<u8>`
-  built once where the record leaves the cache or the page, so the
-  `Wire<T>` takes it as it is.
-- **Difficulty / gain.** low / high.
-- **Decided** 2026-12-04, reviewing RFC 0092.
 
 ### A view from the record cache without the check
 

@@ -44,7 +44,9 @@ fn put(hash: u64, k: u64, version: u8) -> Write {
 }
 
 fn read(s: &PageStore, hash: u64, k: u64) -> Option<Vec<u8>> {
-    block_on(s.get_of(hash, id(hash, k))).unwrap()
+    block_on(s.get_of(hash, id(hash, k)))
+        .unwrap()
+        .map(|b| b.to_vec())
 }
 
 fn data_file(dir: &Path) -> PathBuf {

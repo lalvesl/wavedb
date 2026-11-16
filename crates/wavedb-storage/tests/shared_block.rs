@@ -56,7 +56,7 @@ fn other(s: &PageStore, version: u8) {
 fn assert_record(s: &PageStore, k: u64, version: u8) {
     for h in [A, B] {
         let got = block_on(s.get_of(h, id(h, k))).unwrap();
-        assert_eq!(got, Some(record(h, k, version)), "{h:x}/{k}");
+        assert_eq!(got, Some(record(h, k, version).into()), "{h:x}/{k}");
     }
 }
 
@@ -115,5 +115,5 @@ fn a_shared_block_outlives_its_header_while_its_pack_is_named() {
     let s = open(&db);
     assert_record(&s, 1, 2);
     let c = block_on(s.get_of(C, id(C, 1))).unwrap();
-    assert_eq!(c, Some(record(C, 1, 6)));
+    assert_eq!(c, Some(record(C, 1, 6).into()));
 }

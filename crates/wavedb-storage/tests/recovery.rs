@@ -24,7 +24,7 @@ fn assert_reads(s: &PageStore, want: impl Fn(u64) -> Option<Vec<u8>>) {
     block_on(async {
         for k in sampled() {
             let got = s.get_of(SH, id(k)).await.unwrap();
-            assert_eq!(got, want(k), "record {k}");
+            assert_eq!(got, want(k).map(Into::into), "record {k}");
         }
     });
 }
@@ -171,7 +171,7 @@ fn a_crashed_uploads_leftover_files_are_not_the_newest() {
         for k in 0..200 {
             let want = (k < 20).then(|| big(k, 0));
             let got = s.get_of(SH, big_id(k)).await.unwrap();
-            assert_eq!(got, want, "big record {k}");
+            assert_eq!(got, want.map(Into::into), "big record {k}");
         }
     });
     // The adoption named the whole addressing in one batch, its header
@@ -183,7 +183,7 @@ fn a_crashed_uploads_leftover_files_are_not_the_newest() {
         for k in 0..200 {
             let want = (k < 20).then(|| big(k, 0));
             let got = s.get_of(SH, big_id(k)).await.unwrap();
-            assert_eq!(got, want, "big record {k}, reopened");
+            assert_eq!(got, want.map(Into::into), "big record {k}, reopened");
         }
     });
 }
@@ -208,7 +208,7 @@ fn a_small_uploads_header_is_its_size_and_recovers() {
     block_on(async {
         for k in 0..10 {
             let got = s.get_of(SH, id(k)).await.unwrap();
-            assert_eq!(got, Some(record(k, 0)), "record {k}");
+            assert_eq!(got, Some(record(k, 0).into()), "record {k}");
         }
     });
 }

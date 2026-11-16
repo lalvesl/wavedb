@@ -66,7 +66,7 @@ fn put(s: &PageStore, k: u64, version: u8) {
 }
 
 fn read(s: &PageStore, k: u64) -> Option<Vec<u8>> {
-    block_on(s.get_of(SH, id(k))).unwrap()
+    block_on(s.get_of(SH, id(k))).unwrap().map(|b| b.to_vec())
 }
 
 /// Blocks the data files of every storage shard take.

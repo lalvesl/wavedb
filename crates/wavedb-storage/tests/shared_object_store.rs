@@ -72,7 +72,7 @@ fn assert_reads(stores: &[PageStore], version: u64) {
     for (i, s) in stores.iter().enumerate() {
         for k in 0..20 {
             let got = block_on(s.get_of(SH, id(key(i, k)))).unwrap();
-            assert_eq!(got, Some(record(key(i, k), version)), "{i}/{k}");
+            assert_eq!(got, Some(record(key(i, k), version).into()), "{i}/{k}");
         }
     }
 }
@@ -96,7 +96,11 @@ fn data_shards_upload_together_in_one_file() {
     for (i, s) in stores.iter().enumerate() {
         let k = key(i, 3);
         let got = block_on(s.read_uploaded(SH, id(k))).unwrap();
-        assert_eq!(got, Some(record(k, 1)), "{i} read from the object store");
+        assert_eq!(
+            got,
+            Some(record(k, 1).into()),
+            "{i} read from the object store"
+        );
     }
 }
 
