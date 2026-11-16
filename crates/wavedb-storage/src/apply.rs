@@ -8,6 +8,7 @@
 //! and the accessors) the same way the read fallback lives in
 //! `read_through`.
 
+use tools::ThinSlice;
 use wavedb_core::store::{Entry, Span};
 use wavedb_core::{Id, Result as CoreResult, Store, Write};
 
@@ -228,7 +229,10 @@ impl PageStore {
 // (RFC 0070 §14), and a durable write waits for its batch: a store that
 // suspends is used under the owner lock, as on the node.
 impl Store for PageStore {
-    fn get(&self, id: Id) -> impl Future<Output = CoreResult<Option<Vec<u8>>>> {
+    fn get(
+        &self,
+        id: Id,
+    ) -> impl Future<Output = CoreResult<Option<ThinSlice<u8>>>> {
         // Untyped fallback: the id alone names no type, so probe every slot —
         // caches first (cheap), then settled pages. Typed callers use
         // `get_of` and skip this scan entirely.
@@ -241,7 +245,7 @@ impl Store for PageStore {
         &self,
         struct_hash: u64,
         id: Id,
-    ) -> impl Future<Output = CoreResult<Option<Vec<u8>>>> {
+    ) -> impl Future<Output = CoreResult<Option<ThinSlice<u8>>>> {
         // One binary search on the route table, then this type's own log in
         // the record cache. A miss reads through to the settled page, and an
         // evicted page to the object store.

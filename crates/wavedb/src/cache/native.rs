@@ -26,6 +26,7 @@ use async_channel::{Receiver, Sender};
 use embassy_futures::select::{Either, select};
 use futures::channel::oneshot;
 use wavedb_core::store::{Entry, Span};
+use wavedb_core::wire::ThinSlice;
 use wavedb_core::{Error, Id, Result, Store, Write};
 use wavedb_platform::carrier::{self, Here};
 use wavedb_platform::time::sleep;
@@ -43,7 +44,7 @@ enum Ask {
     Get {
         struct_hash: Option<u64>,
         id: Id,
-        answer: oneshot::Sender<Result<Option<Vec<u8>>>>,
+        answer: oneshot::Sender<Result<Option<ThinSlice<u8>>>>,
     },
     Scan {
         lane: u64,
@@ -121,7 +122,7 @@ impl Drop for CacheStore {
 }
 
 impl Store for CacheStore {
-    async fn get(&self, id: Id) -> Result<Option<Vec<u8>>> {
+    async fn get(&self, id: Id) -> Result<Option<ThinSlice<u8>>> {
         self.ask(|answer| Ask::Get {
             struct_hash: None,
             id,
@@ -134,7 +135,7 @@ impl Store for CacheStore {
         &self,
         struct_hash: u64,
         id: Id,
-    ) -> Result<Option<Vec<u8>>> {
+    ) -> Result<Option<ThinSlice<u8>>> {
         self.ask(|answer| Ask::Get {
             struct_hash: Some(struct_hash),
             id,

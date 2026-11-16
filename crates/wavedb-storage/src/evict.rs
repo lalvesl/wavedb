@@ -23,6 +23,7 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use futures::future::try_join_all;
+use tools::ThinSlice;
 use wavedb_core::{Id, Write};
 
 use crate::error::{StorageError, StorageResult};
@@ -327,7 +328,7 @@ impl PageStore {
         idx: usize,
         page: Vec<u8>,
         key: &[u8],
-    ) -> StorageResult<Option<Vec<u8>>> {
+    ) -> StorageResult<Option<ThinSlice<u8>>> {
         self.want(idx, page);
         self.read_remote(idx, key).await
     }

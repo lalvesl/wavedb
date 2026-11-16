@@ -24,6 +24,7 @@ use web_sys::{
 };
 
 use wavedb_core::store::{Entry, Span};
+use wavedb_core::wire::ThinSlice;
 use wavedb_core::{Id, Result, Store, Write};
 
 use crate::cache::idb::{self, LANES_NAME, STORE_NAME, backend};
@@ -146,7 +147,7 @@ impl IdbStore {
 }
 
 impl Store for IdbStore {
-    async fn get(&self, id: Id) -> Result<Option<Vec<u8>>> {
+    async fn get(&self, id: Id) -> Result<Option<ThinSlice<u8>>> {
         let (_tx, store) = self.transaction(IdbTransactionMode::Readonly)?;
         let request = store
             .get(&Self::key(id).into())
@@ -157,7 +158,7 @@ impl Store for IdbStore {
         if value.is_undefined() || value.is_null() {
             return Ok(None);
         }
-        Ok(Some(Uint8Array::new(&value).to_vec()))
+        Ok(Some(bytes_of(&value)))
     }
 
     // `get_of` keeps its default (falls back to `get`): the keyspace is one
@@ -199,7 +200,7 @@ impl Store for IdbStore {
                 let current = if value.is_undefined() || value.is_null() {
                     None
                 } else {
-                    Some(Uint8Array::new(&value).to_vec())
+                    Some(bytes_of(&value))
                 };
                 if current != *expected {
                     let _ = tx.abort();
@@ -215,4 +216,12 @@ impl Store for IdbStore {
         }
         idb::committed(&tx).await.map_err(|e| backend("apply", &e))
     }
+}
+
+/// A JavaScript byte array copied into one buffer, once.
+fn bytes_of(value: &wasm_bindgen::JsValue) -> ThinSlice<u8> {
+    let array = Uint8Array::new(value);
+    let mut bytes = ThinSlice::filled(array.length() as usize, 0u8);
+    array.copy_to(&mut bytes);
+    bytes
 }

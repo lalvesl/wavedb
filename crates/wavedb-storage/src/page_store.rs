@@ -545,7 +545,7 @@ mod tests {
             for k in 0..32u64 {
                 assert_eq!(
                     s.get(nonunique(k)).await.unwrap(),
-                    Some(rec(SH, b"nocache")),
+                    Some(rec(SH, b"nocache").into()),
                     "record {k} must survive a store that cached nothing"
                 );
             }
@@ -599,12 +599,12 @@ mod tests {
                 .unwrap();
             assert_eq!(
                 s.get(nonunique(1)).await.unwrap(),
-                Some(rec(SH, b"alpha"))
+                Some(rec(SH, b"alpha").into())
             );
             // The typed path reaches the same bytes through the slot directly.
             assert_eq!(
                 s.get_of(SH, nonunique(1)).await.unwrap(),
-                Some(rec(SH, b"alpha"))
+                Some(rec(SH, b"alpha").into())
             );
             assert_eq!(s.get_of(SH ^ 1, nonunique(1)).await.unwrap(), None);
             s.apply(&[Write::Remove(SH, nonunique(1))]).await.unwrap();
@@ -623,8 +623,14 @@ mod tests {
             ])
             .await
             .unwrap();
-            assert_eq!(s.get(nonunique(1)).await.unwrap(), Some(rec(SH, b"a")));
-            assert_eq!(s.get(nonunique(2)).await.unwrap(), Some(rec(SH, b"b")));
+            assert_eq!(
+                s.get(nonunique(1)).await.unwrap(),
+                Some(rec(SH, b"a").into())
+            );
+            assert_eq!(
+                s.get(nonunique(2)).await.unwrap(),
+                Some(rec(SH, b"b").into())
+            );
         });
     }
 
@@ -641,7 +647,7 @@ mod tests {
             let s = open(d.path());
             assert_eq!(
                 s.get(nonunique(7)).await.unwrap(),
-                Some(rec(SH, b"durable")),
+                Some(rec(SH, b"durable").into()),
                 "a closed store's writes survive a reopen"
             );
         });
@@ -678,7 +684,11 @@ mod tests {
                     .unwrap();
                 // Satisfied guards (present + absent) ride with a Put.
                 s.apply(&[
-                    Write::Expect(SH, nonunique(1), Some(rec(SH, b"v1"))),
+                    Write::Expect(
+                        SH,
+                        nonunique(1),
+                        Some(rec(SH, b"v1").into()),
+                    ),
                     Write::Expect(SH, nonunique(2), None),
                     Write::Put(nonunique(1), rec(SH, b"v2")),
                 ])
@@ -687,7 +697,11 @@ mod tests {
                 // A stale expectation refuses the whole batch, typed.
                 let err = s
                     .apply(&[
-                        Write::Expect(SH, nonunique(1), Some(rec(SH, b"v1"))),
+                        Write::Expect(
+                            SH,
+                            nonunique(1),
+                            Some(rec(SH, b"v1").into()),
+                        ),
                         Write::Put(nonunique(1), rec(SH, b"lost-race")),
                     ])
                     .await
@@ -702,7 +716,7 @@ mod tests {
             let s = open(d.path());
             assert_eq!(
                 s.get(nonunique(1)).await.unwrap(),
-                Some(rec(SH, b"v2")),
+                Some(rec(SH, b"v2").into()),
                 "the guarded batch must survive a reopen"
             );
         });
@@ -817,7 +831,7 @@ mod tests {
             for k in 0..64u64 {
                 assert_eq!(
                     s.get_of(SH, nonunique(k)).await.unwrap(),
-                    Some(rec(SH, &[1; 8]))
+                    Some(rec(SH, &[1; 8]).into())
                 );
             }
             assert_eq!(
@@ -894,7 +908,7 @@ mod tests {
             for n in 1..=20u64 {
                 assert_eq!(
                     s.get_of(SH, nonunique(n)).await.unwrap(),
-                    Some(rec(SH, b"x")),
+                    Some(rec(SH, b"x").into()),
                     "record {n} lost across the stepped settle"
                 );
             }
@@ -930,12 +944,12 @@ mod tests {
             s.evict_settled(0);
             assert_eq!(
                 s.get_of(SH, nonunique(1)).await.unwrap(),
-                Some(rec(SH, b"settled")),
+                Some(rec(SH, b"settled").into()),
                 "typed read must fall through to the page"
             );
             assert_eq!(
                 s.get(nonunique(2)).await.unwrap(),
-                Some(rec(SH, b"also")),
+                Some(rec(SH, b"also").into()),
                 "untyped read must fall through to the page"
             );
             // Absent ids stay absent through the fallback.
@@ -1006,19 +1020,19 @@ mod tests {
                 assert_eq!(b.get(nonunique(1)).await.unwrap(), None);
                 assert_eq!(
                     b.get(nonunique(2)).await.unwrap(),
-                    Some(rec(SH, b"in b"))
+                    Some(rec(SH, b"in b").into())
                 );
             }
             // And each directory replays only its own.
             let (a, b) = (open(d1.path()), open(d2.path()));
             assert_eq!(
                 a.get(nonunique(1)).await.unwrap(),
-                Some(rec(SH, b"in a"))
+                Some(rec(SH, b"in a").into())
             );
             assert_eq!(a.get(nonunique(2)).await.unwrap(), None);
             assert_eq!(
                 b.get(nonunique(2)).await.unwrap(),
-                Some(rec(SH, b"in b"))
+                Some(rec(SH, b"in b").into())
             );
         });
     }
@@ -1035,7 +1049,7 @@ mod tests {
                 assert!(s.has_pending(), "settle must be deferred");
                 assert_eq!(
                     s.get(nonunique(1)).await.unwrap(),
-                    Some(rec(SH, b"queued")),
+                    Some(rec(SH, b"queued").into()),
                     "the cache serves an unsettled write"
                 );
                 assert_eq!(s.bucket_count(SH), 0, "no page written yet");
@@ -1043,7 +1057,7 @@ mod tests {
             let s = open(d.path());
             assert_eq!(
                 s.get(nonunique(1)).await.unwrap(),
-                Some(rec(SH, b"queued")),
+                Some(rec(SH, b"queued").into()),
                 "a closed store settled its unsettled writes"
             );
         });
@@ -1068,12 +1082,12 @@ mod tests {
                 .unwrap();
             assert_eq!(
                 s.get(nonunique(9)).await.unwrap(),
-                Some(rec(SH, b"v2"))
+                Some(rec(SH, b"v2").into())
             );
             s.drain().unwrap();
             assert_eq!(
                 s.get(nonunique(9)).await.unwrap(),
-                Some(rec(SH, b"v2"))
+                Some(rec(SH, b"v2").into())
             );
         });
     }
@@ -1094,7 +1108,7 @@ mod tests {
             assert_eq!(s.cache_len(), 0, "settled entries evict to budget");
             assert_eq!(
                 s.get(nonunique(1)).await.unwrap(),
-                Some(rec(SH, b"resident")),
+                Some(rec(SH, b"resident").into()),
                 "evicted reads fall through to the page"
             );
         });
@@ -1116,7 +1130,7 @@ mod tests {
             assert!(s.file.page_cache().is_empty(), "dropped whole");
             assert_eq!(
                 s.get(nonunique(1)).await.unwrap(),
-                Some(rec(SH, b"paged")),
+                Some(rec(SH, b"paged").into()),
                 "the page is read again"
             );
             assert!(!s.file.page_cache().is_empty(), "and kept again");
@@ -1148,7 +1162,7 @@ mod tests {
             for k in 0..50u64 {
                 assert_eq!(
                     s.get_of(SH, nonunique(k)).await.unwrap(),
-                    Some(body(k)),
+                    Some(body(k).into()),
                     "record {k} must decompress after the reopen"
                 );
             }
@@ -1165,7 +1179,7 @@ mod tests {
             assert!(s.get_of(SH, nonunique(60)).await.unwrap().is_some());
             assert_eq!(
                 s.get_of(SH, nonunique(0)).await.unwrap(),
-                Some(body(0))
+                Some(body(0).into())
             );
         });
     }
@@ -1230,7 +1244,10 @@ mod tests {
                     s.bucket_count(SH)
                 );
             }
-            assert_eq!(s.get(nonunique(1)).await.unwrap(), Some(big.clone()));
+            assert_eq!(
+                s.get(nonunique(1)).await.unwrap(),
+                Some(big.clone().into())
+            );
         });
     }
 
@@ -1256,7 +1273,7 @@ mod tests {
             for k in 0..200u64 {
                 assert_eq!(
                     s.get(nonunique(k)).await.unwrap(),
-                    Some(rec(SH, &noise(k))),
+                    Some(rec(SH, &noise(k)).into()),
                     "record {k} lost"
                 );
             }
