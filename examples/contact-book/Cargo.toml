@@ -63,3 +63,7 @@ required-features = ["inspection"]
 [[test]]
 name = "inspect_s3_e2e"
 required-features = ["inspection"]
+
+[[test]]
+name = "inspect_order_e2e"
+required-features = ["inspection"]
