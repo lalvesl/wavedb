@@ -4,8 +4,8 @@
 //! straight to a writer. Compiled only under `wavedb-wire`'s feature
 //! `inspection` (`if_inspection!` decides; this crate declares no feature).
 //!
-//! `#[wavedb]` implements [`Described`] for every type; `expose_server!`
-//! emits an `InspectRegistry` implementing [`Registry`] — a generated
+//! `#[wavedb]` implements `Described` for every type; `expose_server!`
+//! emits an `InspectRegistry` implementing `Registry` — a generated
 //! `match` on `STRUCT_HASH`, no `dyn`, no table.
 
 wavedb_wire::if_inspection! {

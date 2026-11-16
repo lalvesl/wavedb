@@ -34,14 +34,14 @@ pub use rebuild::Rebuild;
 pub enum LeafRecord {
     Whole(WholeLeaf),
     Entries {
-        /// The leaf's name ([`name_of`]).
+        /// The leaf's name (`name_of`).
         name: Vec<u8>,
         counted: bool,
         groups: Vec<GroupRecord>,
         entries: Vec<EntryRecord>,
     },
     Gone {
-        /// The leaf's name ([`name_of`]).
+        /// The leaf's name (`name_of`).
         name: Vec<u8>,
     },
 }
@@ -176,7 +176,7 @@ pub(super) const fn layout(counted: bool) -> Layout {
 }
 
 impl WholeLeaf {
-    /// The name of the leaf it holds ([`name_of`]).
+    /// The name of the leaf it holds (`name_of`).
     #[must_use]
     pub fn name(&self) -> Vec<u8> {
         let begins_in_run = self

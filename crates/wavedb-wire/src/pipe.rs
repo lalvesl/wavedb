@@ -200,7 +200,7 @@ impl Cipher for Gcm {
 }
 
 /// A pipeline's compression, named by its type-state: [`On`] is zstd
-/// (feature `compress`), [`Gzip`] is gzip (feature `compress-gzip`). A
+/// (feature `compress`), `Gzip` is gzip (feature `compress-gzip`). A
 /// pipeline has one codec, so two on one chain do not compile:
 ///
 /// (The examples below are there when both codecs are built.)
