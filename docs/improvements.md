@@ -7,6 +7,39 @@ current step simple, recorded so it is not forgotten. Each entry says
 An entry that grows into a design becomes an RFC (`rfcs/`) and is removed
 from here. One that is done is removed too; the commit says so.
 
+Each entry also carries a **difficulty** and a **gain**, each `low`,
+`medium`, `high` or `xhigh`. The gain is subjective — performance,
+readability, anything — and a cheap item can rate a high gain for being
+cheap. They are agreed with the user when an entry is added; an entry
+written before them reads `—` until it is rated.
+
+## Index
+
+| entry | area | difficulty | gain |
+|---|---|---|---|
+| [A read copies its record into a buffer of its own](#a-read-copies-its-record-into-a-buffer-of-its-own) | Wire | low | high |
+| [A client write with a borrowed value is encoded twice](#a-client-write-with-a-borrowed-value-is-encoded-twice) | Client | low | high |
+| [A whole entry's read copies every delta of it](#a-whole-entrys-read-copies-every-delta-of-it) | Storage | medium | high |
+| [The node's compaction triggers know nothing of deltas](#the-nodes-compaction-triggers-know-nothing-of-deltas) | Storage | low | medium |
+| [A delta slot's pages keep the engine's usual size](#a-delta-slots-pages-keep-the-engines-usual-size) | Storage | low | medium |
+| [The object store writes no deltas](#the-object-store-writes-no-deltas) | Storage | high | medium |
+| [A view from the record cache without the check](#a-view-from-the-record-cache-without-the-check) | Wire | xhigh | medium |
+| [`in_run` collects a run's tails per lookup](#in_run-collects-a-runs-tails-per-lookup) | Storage | low | low |
+| [A leaf is searched with branches](#a-leaf-is-searched-with-branches) | Storage | high | low |
+| [The handles' spare byte is unused](#the-handles-spare-byte-is-unused) | Tools | high | low |
+| [`cargo deny` reports unsound `heapless` releases](#cargo-deny-reports-unsound-heapless-releases) | Build | low | low |
+| [Retry when the client is saturated](#retry-when-the-client-is-saturated--the-overload-auto-balancer) | Client | — | — |
+| [At most 32 native caches open in one process](#at-most-32-native-caches-open-in-one-process) | Client | — | — |
+| [The cache's tick settles everything at once](#the-caches-tick-settles-everything-at-once) | Client | — | — |
+| [Pool sizes are plain constants](#pool-sizes-are-plain-constants) | Node | — | — |
+| [Memory per connection](#memory-per-connection) | Node | — | — |
+| [Every object-store request opens its own connection](#every-object-store-request-opens-its-own-connection) | Platform | — | — |
+| [A large page is one PUT of one buffer](#a-large-page-is-one-put-of-one-buffer) | Platform | — | — |
+| [Decoding copies every record out of its buffer](#decoding-copies-every-record-out-of-its-buffer--zero-copy-views) | Wire | — | — |
+| [A bulk fill leaves its free space inside the data files](#a-bulk-fill-leaves-its-free-space-inside-the-data-files) | Storage | — | — |
+| [Finding a record in a page is a plain binary search](#finding-a-record-in-a-page-is-a-plain-binary-search) | Storage | — | — |
+| [A list's count reads the pages at its edges](#a-lists-count-reads-the-pages-at-its-edges) | Storage | — | — |
+
 ## Client
 
 ### Retry when the client is saturated — the overload auto-balancer
@@ -53,6 +86,18 @@ from here. One that is done is removed too; the commit says so.
   `fsync` leaves the carrier too.
 - **Decided** 2026-10-16, in RFC 0072 phase 4: a client's batches are
   small, and the node's valve would be machinery with nothing to weigh.
+
+### A client write with a borrowed value is encoded twice
+
+- **Now.** `insert_with` / `update_with` frame a pivot and a borrowed
+  value: since `to_wire_pair` went ([RFC 0092](../rfcs/0092-one-way-in-and-out-of-the-wire.md)),
+  the value is encoded into a `Wire<T>` of its own, then copied into the
+  frame beside its pivot — one buffer more per client write.
+- **Instead.** Encode the pair in one pass: `encode(&(pivot, value))` over
+  a tuple holding the value by reference (a `WaveWire` for `&T`, or a
+  frame type borrowing it), straight into the frame's one allocation.
+- **Difficulty / gain.** low / high.
+- **Decided** 2026-12-04, reviewing RFC 0092.
 
 ## Node
 
@@ -150,6 +195,34 @@ order of cost:
 - **Taken up** 2026-10-23 as [RFC 0076](../rfcs/0076-zero-copy-views-WIP.md),
   which keeps the format: the views are built eagerly in one pass, so the
   offsets in the stack this entry planned buy nothing.
+
+### A read copies its record into a buffer of its own
+
+- **Now.** `Store::get` hands back a `Vec<u8>`, and `record::wire_record`
+  copies it into the `ThinSlice<u8>` a `Wire<T>` owns: one copy per read,
+  new with [RFC 0092](../rfcs/0092-one-way-in-and-out-of-the-wire.md)
+  (before, `into_boxed_slice` kept the `Vec`'s allocation). It is on the
+  hot read path (`read_hot`).
+- **Instead.** `Store::get` (and `get_of`) hand back a `ThinSlice<u8>`
+  built once where the record leaves the cache or the page, so the
+  `Wire<T>` takes it as it is.
+- **Difficulty / gain.** low / high.
+- **Decided** 2026-12-04, reviewing RFC 0092.
+
+### A view from the record cache without the check
+
+- **Now.** Every `view()` / `value()` walks the record's bytes and checks
+  them (sizes, UTF-8, tags, map order), and every read copies the record
+  out of the cache first.
+- **Instead.** The cache checks a record once, when it is written, and
+  hands out a `T::Ref` borrowed from its log's chunk: no copy, no
+  `Result`, no walk (a type `Checked` for bytes known sound). Costs: a
+  borrow of the cache (a `RefCell`) held across awaits, chunks that cannot
+  move or go while a view lives, a second, trusting walk from the derive.
+- **Difficulty / gain.** xhigh / medium.
+- **Decided** 2026-12-03, parked in
+  [RFC 0084](../rfcs/0084-bit-twiddling-the-handles-spare-byte-PLANNED-LOW.md).
+
 
 ## Storage
 
