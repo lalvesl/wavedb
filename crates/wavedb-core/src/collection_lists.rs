@@ -209,7 +209,7 @@ impl<T: NonUniqueStruct> Collection<T> {
         })
         .try_flatten()
         .and_then(move |(key, bytes)| async move {
-            let (_, value) = wire_record::<T>(T::STRUCT_HASH, bytes)?;
+            let (_, value) = wire_record::<T>(T::STRUCT_HASH, bytes.into())?;
             Ok((key.rec.to_id(tenant), value))
         })
     }
@@ -248,7 +248,7 @@ impl<T: NonUniqueStruct> Collection<T> {
         })
         .try_flatten()
         .and_then(move |(key, bytes)| async move {
-            let (meta, value) = wire_record::<T>(T::STRUCT_HASH, bytes)?;
+            let (meta, value) = wire_record::<T>(T::STRUCT_HASH, bytes.into())?;
             Ok((key.rec.to_id(tenant), meta, value))
         })
     }

@@ -150,11 +150,11 @@ pub(crate) fn split_record(
 /// As [`split_record`].
 pub(crate) fn wire_record<V: WaveWire>(
     hash: u64,
-    bytes: Vec<u8>,
+    bytes: ThinSlice<u8>,
 ) -> Result<(Metadata, Wire<V>)> {
     let (meta, body) = split_record(hash, &bytes)?;
     let start = bytes.len() - body.len();
-    Ok((meta, Wire::new(ThinSlice::from_vec(bytes), start)))
+    Ok((meta, Wire::new(bytes, start)))
 }
 
 /// Decode a stored record into its [`Metadata`] and typed body.
@@ -214,3 +214,24 @@ where
 pub use crate::record_unique::{
     adopt_unique, get_unique, save_unique, save_unique_as, unique_history,
 };
+
+#[cfg(test)]
+mod tests {
+    use super::{encode_record, wire_record};
+    use crate::metadata::Metadata;
+    use crate::wire::ThinSlice;
+
+    /// A read's buffer is the `Wire`'s own: `wire_record` takes the
+    /// `ThinSlice` the store handed over as it is, so a `get` costs the one
+    /// copy that built it where the record left the cache or the page.
+    #[test]
+    fn wire_record_keeps_the_buffer_it_is_handed() {
+        let stored = encode_record(7, &Metadata::default(), &42u64);
+        let bytes = ThinSlice::from_slice(&stored);
+        let at = bytes.as_ptr();
+        let (_, wire) = wire_record::<u64>(7, bytes).unwrap();
+        let (kept, _) = wire.into_parts();
+        assert_eq!(kept.as_ptr(), at, "no copy between the store and the Wire");
+        assert_eq!(&*kept, stored.as_slice());
+    }
+}

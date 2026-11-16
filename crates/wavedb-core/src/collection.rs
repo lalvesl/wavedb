@@ -1138,7 +1138,7 @@ mod tests {
         async fn get(
             &self,
             id: crate::id::Id,
-        ) -> crate::error::Result<Option<Vec<u8>>> {
+        ) -> crate::error::Result<Option<crate::wire::ThinSlice<u8>>> {
             let found = self.0.get(id).await;
             yield_once().await;
             found

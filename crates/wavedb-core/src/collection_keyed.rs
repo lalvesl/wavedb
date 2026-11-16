@@ -75,7 +75,7 @@ impl<T: NonUniqueStruct> Collection<T> {
         id: Id,
         imposed: Option<Metadata>,
         value: &T,
-        current: Option<Vec<u8>>,
+        current: Option<crate::wire::ThinSlice<u8>>,
     ) -> Result<()> {
         let floor = self.instant_floor(store).await?;
         let plan = SavePlan {
@@ -434,7 +434,10 @@ mod tests {
     }
 
     impl crate::store::Store for Counting {
-        async fn get(&self, id: Id) -> crate::error::Result<Option<Vec<u8>>> {
+        async fn get(
+            &self,
+            id: Id,
+        ) -> crate::error::Result<Option<crate::wire::ThinSlice<u8>>> {
             if self.watched.get() == Some(id) {
                 self.reads.set(self.reads.get() + 1);
             }

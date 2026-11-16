@@ -71,7 +71,7 @@ impl<T: NonUniqueStruct> Collection<T> {
         &self,
         store: &S,
         id: Id,
-    ) -> Result<(Anchor<T>, Option<Vec<u8>>)> {
+    ) -> Result<(Anchor<T>, Option<crate::wire::ThinSlice<u8>>)> {
         let Some(bytes) = store.get_of(T::STRUCT_HASH, id).await? else {
             return Ok((Anchor::Vacant, None));
         };

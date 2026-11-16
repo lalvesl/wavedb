@@ -40,13 +40,16 @@ impl MemStore {
 }
 
 impl Store for MemStore {
-    fn get(&self, id: Id) -> impl Future<Output = Result<Option<Vec<u8>>>> {
+    fn get(
+        &self,
+        id: Id,
+    ) -> impl Future<Output = Result<Option<crate::wire::ThinSlice<u8>>>> {
         std::future::ready(Ok(self
             .records
             .lock()
             .unwrap()
             .get(&id.raw())
-            .cloned()))
+            .map(|v| crate::wire::ThinSlice::from_slice(v))))
     }
 
     fn scan(
@@ -94,7 +97,7 @@ impl MemStore {
         // the whole batch before a single write lands.
         for w in batch {
             if let Write::Expect(_, id, expected) = w
-                && m.get(&id.raw()) != expected.as_ref()
+                && m.get(&id.raw()).map(Vec::as_slice) != expected.as_deref()
             {
                 return Err(crate::error::Error::Conflict(*id));
             }

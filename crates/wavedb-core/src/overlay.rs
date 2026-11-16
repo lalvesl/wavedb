@@ -73,9 +73,11 @@ impl<'a, S: Store> Overlay<'a, S> {
 }
 
 impl<S: Store> Store for Overlay<'_, S> {
-    async fn get(&self, id: Id) -> Result<Option<Vec<u8>>> {
+    async fn get(&self, id: Id) -> Result<Option<crate::wire::ThinSlice<u8>>> {
         match self.pending.get(&id.raw()) {
-            Some(slot) => Ok(slot.clone()),
+            Some(slot) => {
+                Ok(slot.as_deref().map(crate::wire::ThinSlice::from_slice))
+            }
             None => self.inner.get(id).await,
         }
     }
@@ -84,9 +86,11 @@ impl<S: Store> Store for Overlay<'_, S> {
         &self,
         struct_hash: u64,
         id: Id,
-    ) -> Result<Option<Vec<u8>>> {
+    ) -> Result<Option<crate::wire::ThinSlice<u8>>> {
         match self.pending.get(&id.raw()) {
-            Some(slot) => Ok(slot.clone()),
+            Some(slot) => {
+                Ok(slot.as_deref().map(crate::wire::ThinSlice::from_slice))
+            }
             None => self.inner.get_of(struct_hash, id).await,
         }
     }

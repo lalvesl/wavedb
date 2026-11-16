@@ -324,7 +324,10 @@ mod tests {
     }
 
     impl Store for Watched<'_> {
-        async fn get(&self, id: Id) -> Result<Option<Vec<u8>>> {
+        async fn get(
+            &self,
+            id: Id,
+        ) -> Result<Option<crate::wire::ThinSlice<u8>>> {
             self.reads.lock().unwrap().push(id);
             self.inner.get(id).await
         }

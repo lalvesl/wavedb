@@ -41,7 +41,7 @@ impl<S> Durability<S> {
 }
 
 impl<S: Store> Store for Durability<S> {
-    async fn get(&self, id: Id) -> Result<Option<Vec<u8>>> {
+    async fn get(&self, id: Id) -> Result<Option<crate::wire::ThinSlice<u8>>> {
         self.store.get(id).await
     }
 
@@ -49,7 +49,7 @@ impl<S: Store> Store for Durability<S> {
         &self,
         struct_hash: u64,
         id: Id,
-    ) -> Result<Option<Vec<u8>>> {
+    ) -> Result<Option<crate::wire::ThinSlice<u8>>> {
         self.store.get_of(struct_hash, id).await
     }
 
@@ -103,7 +103,10 @@ mod tests {
     // A test double, written in the trait's own (async) shape.
     #[allow(clippy::unused_async_trait_impl)]
     impl Store for Recording {
-        async fn get(&self, _: Id) -> Result<Option<Vec<u8>>> {
+        async fn get(
+            &self,
+            _: Id,
+        ) -> Result<Option<crate::wire::ThinSlice<u8>>> {
             Ok(None)
         }
 

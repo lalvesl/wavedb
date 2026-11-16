@@ -160,7 +160,7 @@ impl<T: NonUniqueStruct> Collection<T> {
         id: Id,
         value: &T,
         imposed: Option<Metadata>,
-        current: Option<Vec<u8>>,
+        current: Option<crate::wire::ThinSlice<u8>>,
     ) -> Result<()> {
         // A keyed value may never be saved under a foreign anchor — the
         // key fields ARE the identity ("renaming" = remove + insert).

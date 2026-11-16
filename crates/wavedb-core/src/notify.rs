@@ -90,7 +90,10 @@ mod tests {
     }
 
     impl Store for Recording {
-        async fn get(&self, id: Id) -> Result<Option<Vec<u8>>> {
+        async fn get(
+            &self,
+            id: Id,
+        ) -> Result<Option<crate::wire::ThinSlice<u8>>> {
             self.inner.get(id).await
         }
 
@@ -246,7 +249,7 @@ mod tests {
                 fn get(
                     &self,
                     _: Id,
-                ) -> impl Future<Output = Result<Option<Vec<u8>>>>
+                ) -> impl Future<Output = Result<Option<crate::wire::ThinSlice<u8>>>>
                 {
                     std::future::ready(Ok(None))
                 }
