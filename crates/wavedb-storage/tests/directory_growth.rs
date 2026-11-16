@@ -52,7 +52,7 @@ fn write(s: &PageStore, keys: std::ops::Range<u64>, version: u8) {
 fn assert_reads(s: &PageStore, keys: std::ops::Range<u64>, version: u8) {
     for k in keys {
         let got = block_on(s.get_of(SH, id(k))).unwrap();
-        assert_eq!(got, Some(record(k, version)), "record {k}");
+        assert_eq!(got, Some(record(k, version).into()), "record {k}");
     }
 }
 

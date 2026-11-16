@@ -27,7 +27,7 @@ fn assert_reads(s: &PageStore, want: impl Fn(u64) -> Option<Vec<u8>>) {
     block_on(async {
         for k in sampled() {
             let got = s.get_of(SH, id(k)).await.unwrap();
-            assert_eq!(got, want(k), "record {k}");
+            assert_eq!(got, want(k).map(Into::into), "record {k}");
         }
     });
 }
@@ -124,7 +124,7 @@ fn a_part_of_a_backlog_is_never_recovered() {
     let s = fx.open_object();
     block_on(async {
         let got = s.get_of(SH, big_id(0)).await.unwrap();
-        assert_eq!(got, Some(big(0, 1)));
+        assert_eq!(got, Some(big(0, 1).into()));
     });
 }
 
@@ -152,7 +152,11 @@ fn a_second_writer_is_fenced() {
     block_on(async {
         for k in 0..30 {
             let want = (k < 20).then(|| record(k, 0));
-            assert_eq!(s.get_of(SH, id(k)).await.unwrap(), want, "{k}");
+            assert_eq!(
+                s.get_of(SH, id(k)).await.unwrap(),
+                want.map(Into::into),
+                "{k}"
+            );
         }
     });
 }
@@ -232,7 +236,7 @@ fn a_sharded_database_moves_to_object_mode_by_reopening() {
     for (k, s) in (0u64..).zip(&stores) {
         assert!(s.is_object_mode());
         let got = block_on(s.get_of(SH, id(k))).unwrap();
-        assert_eq!(got, Some(record(k, 0)), "shard {k}");
+        assert_eq!(got, Some(record(k, 0).into()), "shard {k}");
     }
 }
 

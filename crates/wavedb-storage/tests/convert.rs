@@ -46,7 +46,7 @@ fn assert_reads(s: &PageStore, version: u64) {
     block_on(async {
         for k in 0..RECORDS {
             let got = s.get_of(SH, id(k)).await.unwrap();
-            assert_eq!(got, Some(record(k, version)), "record {k}");
+            assert_eq!(got, Some(record(k, version).into()), "record {k}");
         }
     });
 }
@@ -165,7 +165,7 @@ fn assert_sharded_reads(shards: &[PageStore], keys: impl Iterator<Item = u64>) {
     block_on(async {
         for k in keys {
             let got = shards[shard_of(k)].get_of(SH, id(k)).await.unwrap();
-            assert_eq!(got, Some(record(k, 0)), "record {k}");
+            assert_eq!(got, Some(record(k, 0).into()), "record {k}");
         }
     });
 }

@@ -71,7 +71,7 @@ fn assert_records(s: &PageStore, when: &str) {
         for k in 0..RECORDS {
             let want = record(k, u64::from(updated(k)));
             let got = s.get_of(SH, id(k)).await.unwrap();
-            assert_eq!(got, Some(want), "record {k} {when}");
+            assert_eq!(got, Some(want.into()), "record {k} {when}");
         }
     });
 }

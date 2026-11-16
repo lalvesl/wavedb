@@ -51,7 +51,7 @@ fn put(store: &PageStore, k: u64) {
 }
 
 fn read(store: &PageStore, k: u64) -> Option<Vec<u8>> {
-    block_on(store.get(id(k))).unwrap()
+    block_on(store.get(id(k))).unwrap().map(|b| b.to_vec())
 }
 
 /// A tail page of ~40 records takes ten blocks; each durable append past it

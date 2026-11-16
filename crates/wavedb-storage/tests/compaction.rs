@@ -9,7 +9,11 @@
 // The engine is used from one thread; its futures are not `Send` (lib.rs).
 #![allow(clippy::future_not_send)]
 
+mod common;
+
 use std::path::{Path, PathBuf};
+
+use common::copy_dir;
 
 use futures::executor::block_on;
 use wavedb_core::{Id, Store, U48, Write};
@@ -51,21 +55,6 @@ fn data_files(dir: &Path) -> Vec<(u64, u64)> {
         .collect();
     out.sort_unstable();
     out
-}
-
-/// Copy the directory tree `from` to `to` — what a crash leaves on disk,
-/// taken while the store holds it open.
-fn copy_dir(from: &Path, to: &Path) {
-    std::fs::create_dir_all(to).unwrap();
-    for entry in std::fs::read_dir(from).unwrap() {
-        let entry = entry.unwrap();
-        let path = entry.path();
-        if path.is_dir() {
-            copy_dir(&path, &to.join(entry.file_name()));
-        } else {
-            std::fs::copy(&path, to.join(entry.file_name())).unwrap();
-        }
-    }
 }
 
 fn id(key: u64) -> Id {
@@ -123,7 +112,11 @@ fn assert_records(s: &PageStore) {
     block_on(async {
         for k in 0..RECORDS {
             let want = (!removed(k)).then(|| record(k, 0));
-            assert_eq!(s.get_of(SH, id(k)).await.unwrap(), want, "record {k}");
+            assert_eq!(
+                s.get_of(SH, id(k)).await.unwrap(),
+                want.map(Into::into),
+                "record {k}"
+            );
         }
     });
 }
@@ -228,7 +221,11 @@ fn compaction_in_steps_lets_writes_through() {
     assert_records(&s);
     for k in RECORDS..extra {
         let got = block_on(s.get_of(SH, id(k))).unwrap();
-        assert_eq!(got, Some(record(k, 0)), "write {k} during compaction");
+        assert_eq!(
+            got,
+            Some(record(k, 0).into()),
+            "write {k} during compaction"
+        );
     }
 }
 
@@ -318,7 +315,10 @@ fn a_window_past_the_ceiling_lands_whole() {
     let s = open_sized(d.path(), 1 << 20);
     s.evict_settled(0);
     for k in 0..=40 {
-        assert_eq!(block_on(s.get_of(SH, id(k))).unwrap(), Some(record(k, 0)));
+        assert_eq!(
+            block_on(s.get_of(SH, id(k))).unwrap(),
+            Some(record(k, 0).into())
+        );
     }
 }
 
@@ -337,7 +337,7 @@ fn a_merge_does_not_bring_back_what_a_span_removed() {
         for k in 0..RECORDS {
             let want = (!gone(k)).then(|| record(k, 0));
             let got = block_on(s.get_of(SH, id(k))).unwrap();
-            assert_eq!(got, want, "{k} {when}");
+            assert_eq!(got, want.map(Into::into), "{k} {when}");
         }
     };
     check(&s, "before");

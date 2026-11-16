@@ -103,7 +103,11 @@ fn assert_of(
         for k in 0..RECORDS {
             let version = versions.get(&k).copied().unwrap_or(0);
             let got = store.get_of(sh, id(sh, k)).await.unwrap();
-            assert_eq!(got, Some(record(sh, k, version)), "record {k} {when}");
+            assert_eq!(
+                got,
+                Some(record(sh, k, version).into()),
+                "record {k} {when}"
+            );
         }
     });
 }

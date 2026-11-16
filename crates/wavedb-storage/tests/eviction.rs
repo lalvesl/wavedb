@@ -41,7 +41,7 @@ fn assert_reads(s: &PageStore, want: impl Fn(u64) -> Option<Vec<u8>>) {
     block_on(async {
         for k in sampled() {
             let got = s.get_of(SH, id(k)).await.unwrap();
-            assert_eq!(got, want(k), "record {k}");
+            assert_eq!(got, want(k).map(Into::into), "record {k}");
         }
     });
 }
@@ -102,7 +102,7 @@ fn a_write_brings_its_bucket_back() {
         // expectation from a current one.
         let stale = s
             .apply(&[
-                Write::Expect(SH, id(21), Some(record(21, 9))),
+                Write::Expect(SH, id(21), Some(record(21, 9).into())),
                 Write::Put(id(21), record(21, 1)),
             ])
             .await;
@@ -111,7 +111,7 @@ fn a_write_brings_its_bucket_back() {
             "{stale:?}"
         );
         s.apply(&[
-            Write::Expect(SH, id(21), Some(record(21, 0))),
+            Write::Expect(SH, id(21), Some(record(21, 0).into())),
             Write::Put(id(21), record(21, 1)),
         ])
         .await
@@ -139,7 +139,10 @@ fn a_bucket_read_from_the_object_store_comes_back() {
     let s = uploaded(&fx);
     s.evict_cold(0).unwrap();
     block_on(async {
-        assert_eq!(s.get_of(SH, id(35)).await.unwrap(), Some(record(35, 0)));
+        assert_eq!(
+            s.get_of(SH, id(35)).await.unwrap(),
+            Some(record(35, 0).into())
+        );
         assert_eq!(s.restore_wanted(16).await.unwrap(), 1);
     });
     assert!(s.is_resident(SH, id(35)));
