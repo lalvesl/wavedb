@@ -283,3 +283,85 @@ order of cost:
 - **Decided** 2026-10-31, in RFC 0078 phase 4 and again with the edge
   split: the counts are exact without either; two edge reads are what is
   left.
+
+### A whole entry's read copies every delta of it
+
+- **Now.** A walk wanting a few keys reads an entry's deltas by windows
+  ([RFC 0087](../rfcs/0087-one-ordered-structure-writes-as-deltas-PLANNED.md),
+  "Built: phase 2"), but a walk over a whole entry whose count a read can
+  put right — a declared list's lane, `order_page` — still copies every
+  delta of the range and collects the whole page before merging. The shop
+  bench's `order_page` stayed below the release before the deltas.
+- **Instead.** The same windows for the whole-entry walk, the count put
+  right from the merged stream as it passes.
+- **Difficulty / gain.** medium / high.
+- **Decided** 2026-12-04.
+
+### The node's compaction triggers know nothing of deltas
+
+- **Now.** The cleaner folds every entry with deltas when a compaction
+  runs (RFC 0087 phase 4), but nothing starts one for deltas: a store that
+  only grows deltas folds when something else triggers the cleaner.
+- **Instead.** A `wants_fold` beside `wants_regroup`, so the node's
+  triggers see a delta slot past a share of the data.
+- **Difficulty / gain.** low / medium.
+- **Decided** 2026-11-28, RFC 0087 phase 4.
+
+### A delta slot's pages keep the engine's usual size
+
+- **Now.** A delta slot's pages are cut at the engine's default target;
+  one-block pages were unsafe until the index fixes of 2026-11-28.
+- **Instead.** A one-block target for delta slots, measured on the bench.
+- **Difficulty / gain.** low / medium.
+- **Decided** 2026-11-28.
+
+### The object store writes no deltas
+
+- **Now.** A store with a remote (object-backed disk, or object mode)
+  writes no deltas; uploads carry pages only.
+- **Instead.** Deltas there too, each entry folded before its upload (a
+  PUT is what the object store charges for), the delta slots out of the
+  upload and its pending count.
+- **Difficulty / gain.** high / medium.
+- **Decided** 2026-11-27, RFC 0087 settled point 3.
+
+### `in_run` collects a run's tails per lookup
+
+- **Now.** A key that lands in a run of colliding keys collects the run's
+  tails into a `Vec` to walk back through them (RFC 0088).
+- **Instead.** Walk the tails without collecting them (the block's tails
+  read forward once, kept in a small fixed array, or read backward).
+- **Difficulty / gain.** low / low — runs are rare.
+- **Decided** 2026-11-28, reviewing RFC 0088.
+
+### A leaf is searched with branches
+
+- **Now.** A leaf is searched by the scalar code RFC 0082 built.
+- **Instead.** A summary array, then the block; the quanta as a `u16`
+  column searched branchless so the compiler vectorises it on x86-64 and
+  wasm alike. It matters only if reads by `Id` not cached come out close.
+- **Difficulty / gain.** high / low.
+- **Decided** 2026-11-27, RFC 0087 "Not in this RFC".
+
+## Tools
+
+### The handles' spare byte is unused
+
+- **Now.** On x86-64 every `tools` handle has a free top byte; the index
+  builds them all with tag `0`.
+- **Instead.** [RFC 0084](../rfcs/0084-bit-twiddling-the-handles-spare-byte-PLANNED-LOW.md):
+  the byte for what can afford a cache miss, by `cfg`.
+- **Difficulty / gain.** high / low.
+- **Decided** 2026-11-24, RFC 0084 (Planned-Low).
+
+## Build
+
+### `cargo deny` reports unsound `heapless` releases
+
+- **Now.** `cargo deny check advisories` fails on nine `unsound` advisories,
+  most in `heapless` (a deque, the spsc queue, the treiber stack,
+  `IndexMap`), pulled in through the dependency tree; none is from our code.
+- **Instead.** Update or replace what pulls them in, or record a reasoned
+  ignore per advisory in `deny.toml`.
+- **Difficulty / gain.** low / low.
+- **Decided** 2026-12-03.
