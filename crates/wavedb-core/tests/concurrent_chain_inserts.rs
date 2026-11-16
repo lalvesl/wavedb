@@ -63,7 +63,10 @@ type Lanes = BTreeMap<u64, BTreeMap<Vec<u8>, Vec<u8>>>;
 // A test double, written in the trait's own (async) shape.
 #[allow(clippy::unused_async_trait_impl)]
 impl<const YIELDS: bool> Store for Backend<YIELDS> {
-    async fn get(&self, _: Id) -> Result<Option<Vec<u8>>> {
+    async fn get(
+        &self,
+        _: Id,
+    ) -> Result<Option<wavedb_core::wire::ThinSlice<u8>>> {
         Ok(None)
     }
 

@@ -50,7 +50,7 @@ pub enum Write {
     /// batch as [`Error::Conflict`](crate::Error::Conflict) and nothing is
     /// written. A guard is not state — a durable backend validates it but
     /// never persists it.
-    Expect(u64, Id, Option<Vec<u8>>),
+    Expect(u64, Id, Option<crate::wire::ThinSlice<u8>>),
     /// Set `key` in the ordered lane `lane` to `value` — whether or not the
     /// key was there.
     Set(u64, Vec<u8>, Vec<u8>),
@@ -114,7 +114,7 @@ impl Write {
 /// waits until none can.
 pub trait Store {
     /// Fetch a record's wire bytes, or `None` if absent.
-    async fn get(&self, id: Id) -> Result<Option<Vec<u8>>>;
+    async fn get(&self, id: Id) -> Result<Option<crate::wire::ThinSlice<u8>>>;
 
     /// Type-directed fetch: `struct_hash` names the value's type (the same
     /// hash stamped at the head of its stored bytes). The typed layers above
@@ -128,7 +128,7 @@ pub trait Store {
         &self,
         struct_hash: u64,
         id: Id,
-    ) -> Result<Option<Vec<u8>>> {
+    ) -> Result<Option<crate::wire::ThinSlice<u8>>> {
         let _ = struct_hash;
         self.get(id).await
     }
@@ -188,7 +188,7 @@ pub trait Store {
 /// [`Rc`]: std::rc::Rc
 /// [`Arc`]: std::sync::Arc
 impl<S: Store + ?Sized> Store for std::rc::Rc<S> {
-    async fn get(&self, id: Id) -> Result<Option<Vec<u8>>> {
+    async fn get(&self, id: Id) -> Result<Option<crate::wire::ThinSlice<u8>>> {
         (**self).get(id).await
     }
 
@@ -196,7 +196,7 @@ impl<S: Store + ?Sized> Store for std::rc::Rc<S> {
         &self,
         struct_hash: u64,
         id: Id,
-    ) -> Result<Option<Vec<u8>>> {
+    ) -> Result<Option<crate::wire::ThinSlice<u8>>> {
         (**self).get_of(struct_hash, id).await
     }
 
@@ -235,7 +235,7 @@ impl<S: Store + ?Sized> Store for std::rc::Rc<S> {
 ///
 /// [`Rc`]: std::rc::Rc
 impl<S: Store + ?Sized> Store for &S {
-    async fn get(&self, id: Id) -> Result<Option<Vec<u8>>> {
+    async fn get(&self, id: Id) -> Result<Option<crate::wire::ThinSlice<u8>>> {
         (**self).get(id).await
     }
 
@@ -243,7 +243,7 @@ impl<S: Store + ?Sized> Store for &S {
         &self,
         struct_hash: u64,
         id: Id,
-    ) -> Result<Option<Vec<u8>>> {
+    ) -> Result<Option<crate::wire::ThinSlice<u8>>> {
         (**self).get_of(struct_hash, id).await
     }
 
@@ -295,8 +295,16 @@ mod tests {
     // A test double, written in the trait's own (async) shape.
     #[allow(clippy::unused_async_trait_impl)]
     impl Store for MemStore {
-        async fn get(&self, id: Id) -> Result<Option<Vec<u8>>> {
-            Ok(self.0.lock().unwrap().get(&id.raw()).cloned())
+        async fn get(
+            &self,
+            id: Id,
+        ) -> Result<Option<crate::wire::ThinSlice<u8>>> {
+            Ok(self
+                .0
+                .lock()
+                .unwrap()
+                .get(&id.raw())
+                .map(|v| crate::wire::ThinSlice::from_slice(v)))
         }
 
         async fn scan(&self, _: u64, _: &Span) -> Result<Vec<Entry>> {
@@ -320,7 +328,8 @@ mod tests {
                 // it exists for backends with per-type storage.
                 for w in batch {
                     if let Write::Expect(_, id, expected) = w
-                        && map.get(&id.raw()) != expected.as_ref()
+                        && map.get(&id.raw()).map(Vec::as_slice)
+                            != expected.as_deref()
                     {
                         return Err(crate::Error::Conflict(*id));
                     }
@@ -365,15 +374,18 @@ mod tests {
                 ])
                 .await
                 .unwrap();
-            assert_eq!(store.get(id(1)).await.unwrap(), Some(vec![10, 20]));
-            assert_eq!(store.get(id(2)).await.unwrap(), Some(vec![30]));
+            assert_eq!(
+                store.get(id(1)).await.unwrap(),
+                Some(vec![10, 20].into())
+            );
+            assert_eq!(store.get(id(2)).await.unwrap(), Some(vec![30].into()));
 
             store
                 .apply(&[Write::Remove(SH, id(1)), Write::Put(id(2), vec![99])])
                 .await
                 .unwrap();
             assert_eq!(store.get(id(1)).await.unwrap(), None);
-            assert_eq!(store.get(id(2)).await.unwrap(), Some(vec![99]));
+            assert_eq!(store.get(id(2)).await.unwrap(), Some(vec![99].into()));
         });
     }
 

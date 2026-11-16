@@ -91,7 +91,7 @@ pub async fn plan_chained_save<V: WaveWire, S: Store>(
 /// As [`plan_chained_save`], but for the store's.
 pub fn plan_chained_save_over<V: WaveWire>(
     plan: &SavePlan,
-    current: Option<Vec<u8>>,
+    current: Option<crate::wire::ThinSlice<u8>>,
     value: &V,
 ) -> Result<Planned<V>> {
     let Some(old_bytes) = current else {

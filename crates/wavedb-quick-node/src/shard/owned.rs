@@ -557,7 +557,7 @@ mod tests {
             wavedb_platform::carrier::block_on(store.read_uploaded(SH, id(7)));
         let mut want = SH.to_le_bytes().to_vec();
         want.extend_from_slice(&7u64.to_le_bytes());
-        assert_eq!(got.unwrap(), Some(want));
+        assert_eq!(got.unwrap(), Some(want.into()));
 
         // Past the ceiling, the uploaded pages leave the disk, and the
         // compaction it triggers finds nothing worth emptying in a file of

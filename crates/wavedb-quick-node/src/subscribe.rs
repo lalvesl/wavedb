@@ -29,6 +29,7 @@ use std::collections::HashMap;
 use async_channel::{Sender, TrySendError};
 use wavedb_core::notify::{Mutation, MutationKind};
 use wavedb_core::store::{Entry, Span};
+use wavedb_core::wire::ThinSlice;
 use wavedb_core::{Id, Store, U48, Write};
 use wavedb_net::ws::{EventKind, RecordEvent, ServerMsg, Topic};
 
@@ -143,7 +144,7 @@ impl<'a, S> NotifyStore<'a, S> {
 }
 
 impl<S: Store> Store for NotifyStore<'_, S> {
-    async fn get(&self, id: Id) -> wavedb_core::Result<Option<Vec<u8>>> {
+    async fn get(&self, id: Id) -> wavedb_core::Result<Option<ThinSlice<u8>>> {
         self.inner.get(id).await
     }
 
@@ -151,7 +152,7 @@ impl<S: Store> Store for NotifyStore<'_, S> {
         &self,
         struct_hash: u64,
         id: Id,
-    ) -> wavedb_core::Result<Option<Vec<u8>>> {
+    ) -> wavedb_core::Result<Option<ThinSlice<u8>>> {
         self.inner.get_of(struct_hash, id).await
     }
 
@@ -218,7 +219,11 @@ mod tests {
     // A test double, written in the trait's own (async) shape.
     #[allow(clippy::unused_async_trait_impl)]
     impl Store for NullStore {
-        async fn get(&self, _: Id) -> wavedb_core::Result<Option<Vec<u8>>> {
+        async fn get(
+            &self,
+            _: Id,
+        ) -> wavedb_core::Result<Option<wavedb_core::wire::ThinSlice<u8>>>
+        {
             Ok(None)
         }
         async fn scan(
