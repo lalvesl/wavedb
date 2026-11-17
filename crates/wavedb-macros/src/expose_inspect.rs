@@ -32,6 +32,22 @@ pub fn inspect_registry(struct_paths: &[&Path]) -> TokenStream {
             }
         }
     });
+    let layout_arms = struct_paths.iter().map(|p| {
+        quote! {
+            h if h == <#p as ::wavedb_core::WaveDbStruct>::STRUCT_HASH => {
+                ::wavedb_core::inspect::write_layout_of::<#p, S>(
+                    body, at, root, limit, sink,
+                )
+            }
+            h if ::core::option::Option::Some(h)
+                == <#p as ::wavedb_core::inspect::Described>::PIVOT =>
+            {
+                <#p as ::wavedb_core::inspect::Described>::write_pivot_layout(
+                    body, at, root, limit, sink,
+                )
+            }
+        }
+    });
     quote! {
         ::wavedb_core::wire::if_inspection! {
             /// The listed types as the inspect tool reads them
@@ -59,6 +75,30 @@ pub fn inspect_registry(struct_paths: &[&Path]) -> TokenStream {
                 > {
                     match struct_hash {
                         #(#arms)*
+                        other => ::core::result::Result::Err(
+                            ::wavedb_core::inspect::WriteError::Decode(
+                                ::std::format!(
+                                    "struct hash {other:#x} is not listed"
+                                ),
+                            ),
+                        ),
+                    }
+                }
+
+                fn write_layout<S: ::wavedb_core::wire::Sink>(
+                    &self,
+                    struct_hash: u64,
+                    body: &[u8],
+                    at: usize,
+                    root: &str,
+                    limit: ::core::option::Option<usize>,
+                    sink: &mut S,
+                ) -> ::core::result::Result<
+                    (),
+                    ::wavedb_core::inspect::WriteError,
+                > {
+                    match struct_hash {
+                        #(#layout_arms)*
                         other => ::core::result::Result::Err(
                             ::wavedb_core::inspect::WriteError::Decode(
                                 ::std::format!(

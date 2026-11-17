@@ -32,6 +32,18 @@ pub fn described(
             ) -> ::core::result::Result<(), ::wavedb_core::inspect::WriteError> {
                 ::wavedb_core::inspect::write_json::<#pivot, W>(bytes, out)
             }
+
+            fn write_pivot_layout<S: ::wavedb_core::wire::Sink>(
+                bytes: &[u8],
+                at: usize,
+                root: &str,
+                limit: ::core::option::Option<usize>,
+                sink: &mut S,
+            ) -> ::core::result::Result<(), ::wavedb_core::inspect::WriteError> {
+                ::wavedb_core::inspect::write_layout_of::<#pivot, S>(
+                    bytes, at, root, limit, sink,
+                )
+            }
         }
     });
     let name_str = name.to_string();

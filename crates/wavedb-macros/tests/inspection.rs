@@ -90,4 +90,64 @@ fn a_body_is_written_as_json_straight_to_a_writer() {
     let refused = write_json::<Place, _>(&[1], &mut Vec::new());
     assert!(matches!(refused, Err(WriteError::Decode(_))));
 }
+
+// Where each part of a body and of a pivot lies (RFC 0089 section 6).
+#[derive(Default)]
+struct Rows(Vec<String>);
+
+impl wavedb_core::wire::Sink for Rows {
+    fn part(&mut self, part: &wavedb_core::wire::Part<'_>) {
+        let range = |s: Option<wavedb_core::wire::Span>| {
+            s.map_or_else(|| "-".into(), |s| format!("{}+{}", s.at, s.len))
+        };
+        self.0.push(format!(
+            "{} {} {}",
+            part.path,
+            range(part.stack),
+            range(part.heap)
+        ));
+    }
+    fn fault(&mut self, _path: &str, _error: &wavedb_core::wire::Error) {}
+}
+
+#[wavedb(Unique)]
+#[derive(Debug, PartialEq, Eq, Clone, Default)]
+pub struct Unpivoted {
+    pub n: u8,
+}
+
+#[test]
+fn a_wavedb_body_lays_out_its_fields_from_where_it_starts_in_its_record() {
+    use wavedb_core::inspect::write_layout_of;
+    use wavedb_core::wire::encode;
+    let place = Place { name: "ab".into(), city: "c".into(), rank: 3 };
+    let mut rows = Rows::default();
+    write_layout_of::<Place, _>(&encode(&place).to_bytes(), 20, "body", None, &mut rows)
+        .unwrap();
+    assert_eq!(
+        rows.0,
+        [
+            "body 20+12 32+3",
+            "body.name 20+4 32+2",
+            "body.city 24+4 34+1",
+            "body.rank 28+4 -",
+        ]
+    );
+}
+
+#[test]
+fn a_pivot_lays_out_through_the_type_that_owns_it() {
+    use wavedb_core::inspect::Described;
+    use wavedb_core::wire::encode;
+    let pivot = PlacePivot::default();
+    let mut rows = Rows::default();
+    Place::write_pivot_layout(&encode(&pivot).to_bytes(), 8, "body", None, &mut rows)
+        .unwrap();
+    assert!(rows.0[0].starts_with("body 8+"), "{:?}", rows.0);
+    // A type without a pivot refuses.
+    assert!(
+        <Unpivoted as Described>::write_pivot_layout(&[], 0, "b", None, &mut Rows::default())
+            .is_err()
+    );
+}
 }
