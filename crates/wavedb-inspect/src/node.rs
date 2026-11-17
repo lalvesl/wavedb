@@ -171,6 +171,9 @@ fn one_line(s: &str) -> String {
 #[derive(Debug, Clone)]
 pub struct Table {
     pub columns: &'static [&'static str],
+    /// Columns only JSON Lines carries, after `columns`: a row holds a cell
+    /// for each, and the text listing leaves them out.
+    pub json_only: &'static [&'static str],
     pub rows: Vec<Vec<Cell>>,
 }
 
@@ -180,13 +183,28 @@ impl Table {
     pub const fn new(columns: &'static [&'static str]) -> Self {
         Self {
             columns,
+            json_only: &[],
             rows: Vec::new(),
         }
     }
 
+    /// The same table with `json_only` columns after its text ones.
+    #[must_use]
+    pub const fn with_json_only(
+        mut self,
+        json_only: &'static [&'static str],
+    ) -> Self {
+        self.json_only = json_only;
+        self
+    }
+
     /// Add a row; it holds one cell a column.
     pub fn push(&mut self, row: Vec<Cell>) {
-        debug_assert_eq!(row.len(), self.columns.len(), "a cell a column");
+        debug_assert_eq!(
+            row.len(),
+            self.columns.len() + self.json_only.len(),
+            "a cell a column"
+        );
         self.rows.push(row);
     }
 
@@ -198,7 +216,7 @@ impl Table {
         writeln!(out, "{}", self.columns.join("\t"))?;
         for row in &self.rows {
             let mut first = true;
-            for cell in row {
+            for cell in row.iter().take(self.columns.len()) {
                 if !first {
                     out.write_all(b"\t")?;
                 }
@@ -219,6 +237,7 @@ impl Table {
             let fields = self
                 .columns
                 .iter()
+                .chain(self.json_only)
                 .zip(row)
                 .map(|(&name, cell)| (name, cell.json.clone()))
                 .collect();
@@ -257,6 +276,21 @@ mod tests {
             String::from_utf8(out).unwrap(),
             "{\"addr\":\"0x1a40\",\"kind\":\"page\",\"n\":3}\n\
              {\"addr\":\"0x0\",\"kind\":null,\"n\":true}\n"
+        );
+    }
+
+    #[test]
+    fn a_json_only_column_is_in_json_lines_and_not_in_the_listing() {
+        let mut t = Table::new(&["a"]).with_json_only(&["error"]);
+        t.push(vec![Cell::num(1), Cell::none()]);
+        t.push(vec![Cell::num(2), Cell::text("why")]);
+        let (mut text, mut json) = (Vec::new(), Vec::new());
+        t.write_text(&mut text).unwrap();
+        t.write_json(&mut json).unwrap();
+        assert_eq!(String::from_utf8(text).unwrap(), "a\n1\n2\n");
+        assert_eq!(
+            String::from_utf8(json).unwrap(),
+            "{\"a\":1,\"error\":null}\n{\"a\":2,\"error\":\"why\"}\n"
         );
     }
 

@@ -153,6 +153,56 @@ pub enum View {
         blocks: Option<u64>,
     },
 
+    /// Where each part of a record lies in its bytes: one line a part.
+    ///
+    /// Over the same page as `page` (ADDR and --blocks as it takes them): every
+    /// record of it, a pack's sections in order, or the one --record names.
+    /// Offsets are bytes from the start of the record's value (what `page`
+    /// delimits by `at` and `len`), one frame a record: a nested field does not
+    /// restart at zero. A heap offset counts the value's stack before it.
+    ///
+    /// Columns:
+    ///   slot       the slot, as `pages` names it (`Thing`, `Thing.list`, `Thing.recency.delta`)
+    ///   record     the record's `at` in the page's body, as `page` prints it
+    ///   path       the part: `struct_hash`, `meta_len`, `metadata` and its fields,
+    ///              `body` and its fields (`body.emails[0].address`, a tuple's `.0`,
+    ///              an Option's `.some`, an enum's variant by name, a map's
+    ///              `.keys` and `.values`, a list's `.ends`, and `path[16..n]` for
+    ///              the elements left out); a list entry's `len` and a delta's `op`
+    ///              come first; a part that does not decode ends the record with a
+    ///              line `path error: why`
+    ///   stack_at   where the part's stack bytes start (decimal); - when it has none
+    ///   stack_len  how many; a list's count slot, an Option's flag, an enum's tag
+    ///              and payload length are stack
+    ///   heap_at    where the part's heap bytes start; - when it has none
+    ///   heap_len   how many; a list's whole region, an Option's whole value
+    ///
+    /// A part with parts under it keeps its own slot in its ranges, and the parts
+    /// under it lie inside them. With every element listed (--elements all), the
+    /// parts with nothing under them cover the value's bytes exactly. A list of
+    /// bytes, a string or fixed-width elements is one line. --json: one object a
+    /// part, absent ranges null, and an `error` field.
+    #[command(verbatim_doc_comment)]
+    Layout {
+        /// A block, absolute, decimal or 0x….
+        #[arg(value_name = "ADDR", value_parser = crate::parse::address)]
+        addr: u64,
+        /// Decode this many blocks from ADDR, whatever names them.
+        #[arg(long, value_name = "N")]
+        blocks: Option<u64>,
+        /// Only the record at this `at` (what `page` prints), decimal or 0x….
+        #[arg(long, value_name = "AT", value_parser = crate::parse::address)]
+        record: Option<u64>,
+        /// How many elements of each list to list: a count, or `all`.
+        #[arg(
+            long,
+            value_name = "N",
+            default_value = "16",
+            value_parser = crate::parse::elements
+        )]
+        elements: crate::parse::Elements,
+    },
+
     /// The page index of each slot: its leaves and what they name.
     ///
     /// Columns (one row a leaf):
