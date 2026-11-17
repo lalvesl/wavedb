@@ -15,7 +15,7 @@
 wavedb_wire::if_inspection! {
     use wavedb_wire::serde::ser::SerializeStruct as _;
     use wavedb_wire::serde::Serializer;
-    use wavedb_wire::{Inspect, hex_number, inspect_serialize};
+    use wavedb_wire::{Inspect, Layout, Walk, hex_number, inspect_serialize};
 
     use crate::id::Id;
     use crate::local_id::LocalId;
@@ -63,6 +63,31 @@ wavedb_wire::if_inspection! {
     }
 
     inspect_serialize!(Id, LocalId, U48, Succession);
+
+    // The where of the hand `WaveWire` impls (RFC 0089 section 6): `Id` and
+    // `LocalId` are derived (`no_inspect` leaves only their JSON to hand).
+    impl Layout for U48 {
+        fn layout(w: &mut Walk<'_, '_>) -> wavedb_wire::Result<()> {
+            w.leaf::<Self>()
+        }
+    }
+
+    // The tag, then the instant it names: nine bytes of stack, no heap.
+    impl Layout for Succession {
+        fn layout(w: &mut Walk<'_, '_>) -> wavedb_wire::Result<()> {
+            let mut tag = 0;
+            w.line(".tag", |w| {
+                tag = w.stack.u8()?;
+                Ok(())
+            })?;
+            let name = match tag {
+                0 => ".CreatedAt",
+                1 => ".Next",
+                other => return Err(wavedb_wire::Error::InvalidTag(other)),
+            };
+            w.line(name, |w| w.stack.take_at(8).map(drop))
+        }
+    }
 
     #[cfg(test)]
     mod tests {
@@ -117,6 +142,84 @@ wavedb_wire::if_inspection! {
                 serde_json::to_value(Succession::Next(4)).unwrap(),
                 json!({"Next": 4})
             );
+        }
+
+        /// Every part reported, as `path stack heap`.
+        #[derive(Default)]
+        struct Rows(Vec<String>);
+
+        impl wavedb_wire::Sink for Rows {
+            fn part(&mut self, part: &wavedb_wire::Part<'_>) {
+                let range = |s: Option<wavedb_wire::Span>| {
+                    s.map_or_else(|| "-".into(), |s| format!("{}+{}", s.at, s.len))
+                };
+                self.0.push(format!(
+                    "{} {} {}",
+                    part.path,
+                    range(part.stack),
+                    range(part.heap)
+                ));
+            }
+            fn fault(&mut self, _path: &str, _error: &wavedb_wire::Error) {}
+        }
+
+        fn layout_of<T: wavedb_wire::Layout>(value: &T) -> Vec<String> {
+            let mut rows = Rows::default();
+            let bytes = wavedb_wire::encode(value).to_bytes();
+            wavedb_wire::walk::<T, _>(&bytes, 0, "v", None, &mut rows).unwrap();
+            rows.0
+        }
+
+        #[test]
+        fn an_id_is_one_part_and_a_local_id_its_key_and_lower_bits() {
+            // `no_inspect` leaves the JSON to hand; the layout is derived.
+            assert_eq!(layout_of(&Id::default()), ["v 0+16 -", "v.0 0+16 -"]);
+            assert_eq!(
+                layout_of(&LocalId::new(1, true, 2)),
+                ["v 0+10 -", "v.key 0+8 -", "v.lower 8+2 -"]
+            );
+        }
+
+        #[test]
+        fn a_u48_is_six_bytes() {
+            assert_eq!(layout_of(&U48::new(5).unwrap()), ["v 0+6 -"]);
+        }
+
+        #[test]
+        fn a_succession_is_its_tag_then_the_instant_it_names() {
+            assert_eq!(
+                layout_of(&Succession::CreatedAt(1)),
+                ["v 0+9 -", "v.tag 0+1 -", "v.CreatedAt 1+8 -"]
+            );
+            assert_eq!(
+                layout_of(&Succession::Next(1)),
+                ["v 0+9 -", "v.tag 0+1 -", "v.Next 1+8 -"]
+            );
+            let mut rows = Rows::default();
+            let mut bytes = wavedb_wire::encode(&Succession::Next(1)).to_bytes().to_vec();
+            bytes[0] = 5;
+            let walked = wavedb_wire::walk::<Succession, _>(&bytes, 0, "v", None, &mut rows);
+            assert_eq!(walked, Err(wavedb_wire::Error::InvalidTag(5)));
+            assert_eq!(rows.0, ["v 0+1 -", "v.tag 0+1 -"]);
+        }
+
+        #[test]
+        fn metadata_lays_out_its_fields_and_the_chain() {
+            let meta = Metadata {
+                previous: Some(7),
+                succession: Succession::CreatedAt(9),
+                pivot_id: Some(LocalId::new(1, true, 2)),
+                ..Metadata::default()
+            };
+            let rows = layout_of(&meta);
+            let has = |row: &str| rows.iter().any(|r| r == row);
+            assert!(has("v.previous 0+1 27+8"), "{rows:?}");
+            assert!(has("v.previous.some 27+8 -"), "{rows:?}");
+            assert!(has("v.succession 1+9 -"), "{rows:?}");
+            assert!(has("v.succession.tag 1+1 -"), "{rows:?}");
+            assert!(has("v.succession.CreatedAt 2+8 -"), "{rows:?}");
+            assert!(has("v.pivot_id.some.key 35+8 -"), "{rows:?}");
+            assert!(has("v.permission 26+1 -"), "{rows:?}");
         }
     }
 }
