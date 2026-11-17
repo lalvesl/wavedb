@@ -14,14 +14,39 @@ pub fn address(text: &str) -> Result<u64, String> {
     })
 }
 
+/// How many elements of a list `layout` lists: a number, or all of them.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Elements(pub Option<usize>);
+
+/// `--elements`: a count, or `all`.
+///
+/// # Errors
+/// A message for clap when the text is neither.
+pub fn elements(text: &str) -> Result<Elements, String> {
+    if text == "all" {
+        return Ok(Elements(None));
+    }
+    text.parse::<usize>()
+        .map(|n| Elements(Some(n)))
+        .map_err(|_| format!("`{text}` is not a count or `all`"))
+}
+
 #[cfg(test)]
 mod tests {
-    use super::address;
+    use super::{Elements, address, elements};
 
     #[test]
     fn an_address_parses_in_decimal_and_in_hex() {
         assert_eq!(address("6720"), Ok(6720));
         assert_eq!(address("0x1a40"), Ok(0x1a40));
+    }
+
+    #[test]
+    fn elements_are_a_count_or_all() {
+        assert_eq!(elements("16"), Ok(Elements(Some(16))));
+        assert_eq!(elements("all"), Ok(Elements(None)));
+        assert!(elements("-1").is_err());
+        assert!(elements("some").is_err());
     }
 
     #[test]

@@ -242,6 +242,18 @@ mod tests {
         ) -> Result<(), WriteError> {
             Err(WriteError::Decode("not needed".into()))
         }
+
+        fn write_layout<S: wavedb_wire::Sink>(
+            &self,
+            _: u64,
+            _: &[u8],
+            _: usize,
+            _: &str,
+            _: Option<usize>,
+            _: &mut S,
+        ) -> Result<(), WriteError> {
+            Err(WriteError::Decode("not needed".into()))
+        }
     }
 
     #[test]
