@@ -1,0 +1,36 @@
+<section id="wire" class="dark">
+<div class="head">
+<p class="eyebrow rise">Wire · o formato WaveWire</p>
+<h2 class="rise" style="--i:1">[STACK][HEAP]: offsets de compile-time</h2>
+</div>
+<div class="wire-grid">
+<div class="stack">
+<div class="code-card rise" style="--i:2">
+<p class="tag">35 bytes, uma alocação</p>
+<p class="code">#[wavedb]<br>struct User {<br>&#160;&#160;id: u64,&#160;&#160;&#160;&#160;&#160;&#160;&#160;&#160;// 7<br>&#160;&#160;age: u16,&#160;&#160;&#160;&#160;&#160;&#160;&#160;// 31<br>&#160;&#160;name: String,&#160;&#160;&#160;// "Ana"<br>&#160;&#160;tags: Vec&lt;String&gt;,// rust, db<br>}</p>
+</div>
+<p class="point">Option: 1 B de flag, o T no heap só se Some. enum: 1 B de tag (+ u32 de payload).</p>
+<p class="point">Sem varint e sem usize: largura fixa, little-endian; o zstd come os zeros.</p>
+</div>
+<div class="stack">
+<p class="bytes-l">STACK · STACK_SIZE = 18, constante do tipo</p>
+<div class="anat">
+<div class="cell c-a pop" style="width:250px; --i:3"><p class="cell-t">0–7</p><p class="cell-s">id = 7</p></div>
+<div class="cell c-d pop" style="width:190px; --i:4"><p class="cell-t">8–9</p><p class="cell-s">age = 31</p></div>
+<div class="cell c-a pop" style="width:280px; --i:5"><p class="cell-t">10–13</p><p class="cell-s">len(name) = 3</p></div>
+<div class="cell c-d pop" style="width:300px; --i:6"><p class="cell-t">14–17</p><p class="cell-s">count(tags) = 2</p></div>
+</div>
+<p class="bytes-l">HEAP · 17 bytes, na ordem dos campos</p>
+<div class="anat">
+<div class="cell c-b pop" style="width:200px; --i:7"><p class="cell-t">18–20</p><p class="cell-s">"Ana"</p></div>
+<div class="cell c-c pop" style="width:220px; --i:8"><p class="cell-t">21–24</p><p class="cell-s">end₀ = 4</p></div>
+<div class="cell c-c pop" style="width:220px; --i:9"><p class="cell-t">25–28</p><p class="cell-s">end₁ = 6</p></div>
+<div class="cell c-b pop" style="width:300px; --i:10"><p class="cell-t">29–34</p><p class="cell-s">"rustdb"</p></div>
+</div>
+<p class="point">Ler age é ler os bytes 8 e 9: o offset é uma constante, sem parse.</p>
+<p class="point">Uma lista de String não guarda stacks, só [ends][bytes]: o tamanho já está nos ends.</p>
+<p class="point">Escrever é STACK_SIZE + heap_size() alocados uma vez; cada parte cai onde termina, nada se move.</p>
+</div>
+</div>
+<aside>Este é o Wire. Todo valor é uma parte fixa, cujo tamanho o compilador sabe, seguida de uma parte variável. No exemplo, id ocupa os bytes 0 a 7 e age os bytes 8 e 9, sempre. O nome deixa só o tamanho na stack; a lista de tags deixa a contagem. No heap, as strings da lista viram dois ends cumulativos e os bytes colados. Sem varint de propósito: a largura fixa dá offsets constantes, e o zstd come os zeros depois. Sem serde: o derive gera tudo.</aside>
+</section>
