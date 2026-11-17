@@ -22,7 +22,7 @@ const fn state(s: HeaderState) -> &'static str {
 const fn kind(k: DiffKind) -> &'static str {
     match k {
         DiffKind::Whole => "whole",
-        DiffKind::Entries => "entries",
+        DiffKind::Entries => "part",
         DiffKind::Gone => "gone",
     }
 }
@@ -63,10 +63,10 @@ pub fn view<R: Registry>(ctx: &Ctx<'_, R>, diffs: bool) -> Output {
             "dshard",
             "batch_end",
             "prev",
-            "types",
-            "whole",
-            "entries",
-            "gone",
+            "slots",
+            "leaves_whole",
+            "leaves_part",
+            "leaves_gone",
             "state",
         ])
     };
