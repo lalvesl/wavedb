@@ -11,7 +11,7 @@
 //! [RFC 0072]: https://github.com/wavedb/wavedb/blob/main/rfcs/0072-the-settle-is-the-durability-point.md
 
 use wavedb_core::expose::{Command, Reply};
-use wavedb_core::wire::{ThinSlice, encode};
+use wavedb_core::wire::{ThinSlice, encode, plain_pair, plain_triple};
 use wavedb_core::{Id, LocalId, NonUniqueStruct, UniqueStruct};
 use wavedb_net::CommandFrame;
 
@@ -78,8 +78,9 @@ impl Db {
         value: &T,
         durable: bool,
     ) -> Result<Id> {
-        // `(pivot, value)` as the wire tuple the node's insert step decodes.
-        let payload = encode(&(pivot, encode(value).wire())).to_bytes();
+        // `(pivot, value)` as the wire tuple the node's insert step decodes,
+        // written once into the frame's payload with the value by reference.
+        let payload = plain_pair(&pivot, value);
         let r = self
             .write(T::STRUCT_HASH, Command::Insert, payload, durable)
             .await?;
@@ -99,7 +100,7 @@ impl Db {
         // The pivot leads: it owns the operation, so the node places and
         // serialises the update by it (and refuses a record of another
         // collection). Byte-identical to the triple `(pivot, id, value)`.
-        let payload = encode(&(pivot, id, encode(value).wire())).to_bytes();
+        let payload = plain_triple(&pivot, &id, value);
         let r = self
             .write(T::STRUCT_HASH, Command::Update, payload, durable)
             .await?;

@@ -124,9 +124,72 @@ pub fn plain<T: WaveWire>(value: &T) -> ThinSlice<u8> {
     out.finish()
 }
 
+/// The plain encoding of the tuple `(a, b)` — byte for byte what
+/// `encode(&(a.clone(), b.clone()))` writes — with both held **by
+/// reference**, in one block of exactly its length.
+///
+/// A tuple of owned members would need a copy of each, and a borrowed
+/// value cannot be a [`WaveWire`] (it has no decode): this is the
+/// encode-only seam a caller with its parts at hand needs. A member that is
+/// itself a [`Wire`](crate::Wire) writes its bytes as they are.
+pub fn plain_pair<A: WaveWire, B: WaveWire>(a: &A, b: &B) -> ThinSlice<u8> {
+    let stack = A::STACK_SIZE + B::STACK_SIZE;
+    let mut out = Out::with_len(stack + a.heap_size() + b.heap_size());
+    a.encode_stack(&mut out);
+    b.encode_stack(&mut out);
+    a.encode_heap(&mut out);
+    b.encode_heap(&mut out);
+    out.finish()
+}
+
+/// [`plain_pair`] for three members, as `encode(&(a, b, c))` writes them.
+pub fn plain_triple<A: WaveWire, B: WaveWire, C: WaveWire>(
+    a: &A,
+    b: &B,
+    c: &C,
+) -> ThinSlice<u8> {
+    let stack = A::STACK_SIZE + B::STACK_SIZE + C::STACK_SIZE;
+    let heap = a.heap_size() + b.heap_size() + c.heap_size();
+    let mut out = Out::with_len(stack + heap);
+    a.encode_stack(&mut out);
+    b.encode_stack(&mut out);
+    c.encode_stack(&mut out);
+    a.encode_heap(&mut out);
+    b.encode_heap(&mut out);
+    c.encode_heap(&mut out);
+    out.finish()
+}
+
 #[cfg(test)]
 mod tests {
-    use super::Out;
+    use super::{Out, plain_pair, plain_triple};
+    use crate::encode;
+
+    #[test]
+    fn a_pair_by_reference_is_the_tuple_byte_for_byte() {
+        let (id, name, tags) = (7u64, "wave".to_string(), vec![1u32, 2, 3]);
+        assert_eq!(
+            *plain_pair(&id, &name),
+            *encode(&(id, name.clone())).to_bytes()
+        );
+        assert_eq!(
+            *plain_pair(&name, &tags),
+            *encode(&(name.clone(), tags.clone())).to_bytes()
+        );
+        assert_eq!(
+            *plain_triple(&id, &name, &tags),
+            *encode(&(id, name, tags)).to_bytes()
+        );
+    }
+
+    #[test]
+    fn a_wire_member_writes_the_bytes_it_holds() {
+        let body = (String::from("heap"), 9u16);
+        let owned = encode(&(5u64, encode(&body).wire())).to_bytes();
+        assert_eq!(*plain_pair(&5u64, &body), *owned);
+        let owned = encode(&(5u64, 6u8, encode(&body).wire())).to_bytes();
+        assert_eq!(*plain_triple(&5u64, &6u8, &body), *owned);
+    }
 
     #[test]
     fn an_exact_length_is_written_in_place() {

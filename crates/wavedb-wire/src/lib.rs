@@ -72,7 +72,7 @@ mod wire_codec;
 pub use layout::END_BYTES;
 pub use list::{ListIter, ListRef};
 pub use map::{MapIter, MapRef};
-pub use out::Out;
+pub use out::{Out, plain_pair, plain_triple};
 // What the pipelines hand out as bytes: re-exported so a caller needs no
 // `tools` dependency of its own.
 pub use tools::ThinSlice;
