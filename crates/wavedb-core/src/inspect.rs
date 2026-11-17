@@ -13,6 +13,7 @@ wavedb_wire::if_inspection! {
 
     use wavedb_wire::serde::Serialize;
     use wavedb_wire::serde_json;
+    use wavedb_wire::{Layout, Sink, walk};
 
     use crate::traits::WaveDbStruct;
     use crate::wire::{WaveWire, decode};
@@ -58,8 +59,27 @@ wavedb_wire::if_inspection! {
         })
     }
 
+    /// Walk `bytes` as a `T` and report where each part lies to `sink`
+    /// (RFC 0089 section 6): `at` is where `bytes` start in their record,
+    /// `root` the path of the whole, `limit` how many elements of a list
+    /// are listed.
+    ///
+    /// # Errors
+    /// [`WriteError::Decode`] for bytes that are not a `T`, after the parts
+    /// up to the fault went to the sink.
+    pub fn write_layout_of<T: Layout, S: Sink>(
+        bytes: &[u8],
+        at: usize,
+        root: &str,
+        limit: Option<usize>,
+        sink: &mut S,
+    ) -> Result<(), WriteError> {
+        walk::<T, S>(bytes, at, root, limit, sink)
+            .map_err(|e| WriteError::Decode(e.to_string()))
+    }
+
     /// What `#[wavedb]` knows of a type that the inspect tool prints.
-    pub trait Described: WaveDbStruct + Serialize {
+    pub trait Described: WaveDbStruct + Serialize + Layout {
         /// The type's name.
         const NAME: &'static str;
         /// `STRUCT_HASH` of the generated `Pivot` (NonUnique only).
@@ -79,6 +99,20 @@ wavedb_wire::if_inspection! {
         fn write_pivot<W: Write>(
             _bytes: &[u8],
             _out: &mut W,
+        ) -> Result<(), WriteError> {
+            Err(WriteError::Decode("the type has no pivot".into()))
+        }
+
+        /// Walk a stored `Pivot` body, as [`write_layout_of`].
+        ///
+        /// # Errors
+        /// As [`write_layout_of`]; a type without a pivot refuses.
+        fn write_pivot_layout<S: Sink>(
+            _bytes: &[u8],
+            _at: usize,
+            _root: &str,
+            _limit: Option<usize>,
+            _sink: &mut S,
         ) -> Result<(), WriteError> {
             Err(WriteError::Decode("the type has no pivot".into()))
         }
@@ -132,6 +166,23 @@ wavedb_wire::if_inspection! {
             struct_hash: u64,
             body: &[u8],
             out: &mut W,
+        ) -> Result<(), WriteError>;
+
+        /// Report where each part of the body of the type whose hash is
+        /// `struct_hash` (or whose pivot's) lies in `body`, as
+        /// [`write_layout_of`] does: `body` starts `at` bytes into its
+        /// record.
+        ///
+        /// # Errors
+        /// As [`write_layout_of`]; a hash the registry does not list refuses.
+        fn write_layout<S: Sink>(
+            &self,
+            struct_hash: u64,
+            body: &[u8],
+            at: usize,
+            root: &str,
+            limit: Option<usize>,
+            sink: &mut S,
         ) -> Result<(), WriteError>;
     }
 }
