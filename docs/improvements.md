@@ -11,12 +11,14 @@ Each entry also carries a **difficulty** and a **gain**, each `low`,
 `medium`, `high` or `xhigh`. The gain is subjective — performance,
 readability, anything — and a cheap item can rate a high gain for being
 cheap. They are agreed with the user when an entry is added; an entry
-written before them reads `—` until it is rated.
+written before them reads `—` until it is rated. A difficulty of
+`unknown` waits for a cause still to be found.
 
 ## Index
 
 | entry | area | difficulty | gain |
 |---|---|---|---|
+| [Most leaves of an index hold one entry](#most-leaves-of-an-index-hold-one-entry) | Storage | unknown | xhigh |
 | [A whole entry's read copies every delta of it](#a-whole-entrys-read-copies-every-delta-of-it) | Storage | medium | high |
 | [The node's compaction triggers know nothing of deltas](#the-nodes-compaction-triggers-know-nothing-of-deltas) | Storage | low | medium |
 | [A delta slot's pages keep the engine's usual size](#a-delta-slots-pages-keep-the-engines-usual-size) | Storage | low | medium |
@@ -288,6 +290,28 @@ order of cost:
 - **Decided** 2026-10-31, in RFC 0078 phase 4 and again with the edge
   split: the counts are exact without either; two edge reads are what is
   left.
+
+### Most leaves of an index hold one entry
+
+- **Now.** An entry of the page index is one word of 40 bits (48 in a
+  list's lane), and a leaf holds up to 1024 of them in one block
+  ([RFC 0082](../rfcs/0082-the-page-index-as-a-tree-of-bit-windows-WIP.md)).
+  In the micro bench's kept database (2026-12-04, `index` view), 152 of
+  the 238 leaves hold **one** entry, 36 hold 2 to 5, 50 hold 6 to 50, none
+  more: 1024 entries in 9957 bytes of leaves, about 9.7 bytes an entry
+  against the 5 or 6 a full leaf gives — before the tree's inner nodes,
+  which the view does not count. The reason is not known.
+- **Instead.** First find why: the `index --tree` view (RFC 0089) shows
+  the inner nodes, each leaf with its groups and its entries' quanta, so
+  where the leaves split, at which resolution, and around which keys
+  (the leaves of one entry sit at 40 to 62 bits). Then fix what it shows,
+  so an entry costs close to its word.
+- **Difficulty / gain.** unknown / xhigh. The difficulty waits for the
+  cause. The gain is the index's RAM a page, the cost RFC 0082 was built
+  to bring down: here nearly doubled, and the index grows with the pages
+  (the 50M-row tier has far more of them than this database).
+- **Decided** 2026-12-04, reading the `index` view; rated after the cause
+  is found.
 
 ### A whole entry's read copies every delta of it
 
