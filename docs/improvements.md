@@ -21,6 +21,7 @@ written before them reads `—` until it is rated.
 | [The node's compaction triggers know nothing of deltas](#the-nodes-compaction-triggers-know-nothing-of-deltas) | Storage | low | medium |
 | [A delta slot's pages keep the engine's usual size](#a-delta-slots-pages-keep-the-engines-usual-size) | Storage | low | medium |
 | [The object store writes no deltas](#the-object-store-writes-no-deltas) | Storage | high | medium |
+| [A list's records are copied out of a lane scan](#a-lists-records-are-copied-out-of-a-lane-scan) | Wire | medium | medium |
 | [A view from the record cache without the check](#a-view-from-the-record-cache-without-the-check) | Wire | xhigh | medium |
 | [`in_run` collects a run's tails per lookup](#in_run-collects-a-runs-tails-per-lookup) | Storage | low | low |
 | [A leaf is searched with branches](#a-leaf-is-searched-with-branches) | Storage | high | low |
@@ -181,6 +182,35 @@ order of cost:
 - **Taken up** 2026-10-23 as [RFC 0076](../rfcs/0076-zero-copy-views-WIP.md),
   which keeps the format: the views are built eagerly in one pass, so the
   offsets in the stack this entry planned buy nothing.
+
+### A list's records are copied out of a lane scan
+
+- **Now.** A point read hands its record over as the `ThinSlice<u8>` it
+  was built in (one copy, from the cache's or the page's bytes). A lane
+  scan does not: it yields entries as `(Vec<u8>, Vec<u8>)`, and a declared
+  list's record (the value of its lane entry) is copied once more with
+  `ThinSlice::from_vec` when it becomes a `Wire<T>`. Every record a
+  `listed_by_*`, `_at_page` or the shop's `order_page` returns pays that
+  copy.
+- **Instead.** Scans yield their values as `ThinSlice<u8>`, built once
+  where each value leaves its source, so `wire_record` takes it as it is.
+  That reaches:
+  - the `Store` trait's `scan` / `read_span` and every implementation —
+    the in-memory stores, `Overlay`, `Durability`, the client's cache
+    proxy, `IdbStore` (an IndexedDB cursor);
+  - the storage engine's lane merge: pages (a `SlotPage` window), deltas
+    (`Stored::Set(Vec)`), the record cache's ordered keys — `lane_merge.rs`,
+    `delta_walk.rs`'s `Overlay`, `lane_edge.rs` / `delta_edge.rs`;
+  - the count's recount and healing, which read those entries;
+  - core's `Chain` walks (`scan_from`, `scan_skip`, `scan_back`).
+  Keys may stay `Vec<u8>`.
+- **Difficulty / gain.** medium / medium. Mechanical, like the point
+  read's change (commit `d9076f53`), but three to four times its surface,
+  and through the merge of pages and deltas that was reworked for the
+  delta regression (RFC 0087, "Built: phase 2"): a slip there shows as a
+  wrong merge or a wrong count, not as a wrong value. The gain is one copy
+  per listed record; reads by `Id` were already fixed.
+- **Decided** 2026-12-04, after the point read's copy was removed.
 
 ### A view from the record cache without the check
 
