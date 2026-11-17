@@ -147,14 +147,14 @@ sshard	addr	state	dshard	header	blocks	prev
 0	-	own	0	0x2	1	-
 
 $ app-inspect --dir data headers
-sshard	addr	blocks	dshard	batch_end	prev	types	whole	entries	gone	state
+sshard	addr	blocks	dshard	batch_end	prev	slots	leaves_whole	leaves_part	leaves_gone	state
 0	0x2	1	0	yes	0x1	16	9	5	0	live
 0	0x1	1	0	yes	0x0	16	13	2	0	dead
 
 $ app-inspect --dir data headers --diffs
 sshard	addr	dshard	slot	kind	name	start	bits	entries	groups	tails
 0	0x2	0	Contact	whole	18ed0000	18ed	16	1	1	0
-0	0x2	0	Contact.recency.delta	entries	18ed0000	-	-	1	1	0
+0	0x2	0	Contact.recency.delta	part	18ed0000	-	-	1	1	0
 
 $ app-inspect --dir data pages --type Contact.list
 sshard	addr	blocks	kind	state	dshard	slot	records	first_key	last_key
