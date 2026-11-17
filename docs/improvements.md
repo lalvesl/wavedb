@@ -24,6 +24,7 @@ written before them reads `—` until it is rated.
 | [A list's records are copied out of a lane scan](#a-lists-records-are-copied-out-of-a-lane-scan) | Wire | medium | medium |
 | [A view from the record cache without the check](#a-view-from-the-record-cache-without-the-check) | Wire | xhigh | medium |
 | [`in_run` collects a run's tails per lookup](#in_run-collects-a-runs-tails-per-lookup) | Storage | low | low |
+| [`pages --all` calls a page of a deleted file dead](#pages---all-calls-a-page-of-a-deleted-file-dead) | Inspect | medium | low |
 | [A leaf is searched with branches](#a-leaf-is-searched-with-branches) | Storage | high | low |
 | [The allocator is kept whole between cleanups](#the-allocator-is-kept-whole-between-cleanups) | Storage | high | low |
 | [The handles' spare byte is unused](#the-handles-spare-byte-is-unused) | Tools | high | low |
@@ -382,6 +383,27 @@ order of cost:
   newest durable batch names, freed since by a batch not yet durable, or
   a cleanup would cut a run a crash reopens from.
 - **Decided** 2026-12-04, reading the inspector's `alloc --ranges`.
+
+## Inspect
+
+### `pages --all` calls a page of a deleted file dead
+
+- **Now.** `pages --all` lists every run a header still in the files
+  names, and calls `dead` each one no live index names
+  (`inspection/page_list.rs`). A dead header keeps naming the pages of its
+  time, so after a cleanup its rows include pages whose files the cleanup
+  deleted: nothing is there to read (`records` empty), and they occupy no
+  block. In the micro bench's kept database (2026-12-04), 1219 of the 1257
+  dead rows lie below the one file left (`0x618c`); 81 are real blocks.
+- **Instead.** A state of its own, `gone`, for a run no file holds — a
+  data file in a directory, an object in an object store — so `dead`
+  means only a run that still takes blocks (a hole the allocator counts).
+- **Difficulty / gain.** medium / low. The check has to hold for both
+  sources (a directory's data files and an object store's files, whose
+  pages live inside objects), and the states are pinned by the TSV, the
+  JSON and the end-to-end tests over `contact-book` and the bench's
+  databases. The gain is a listing that does not overstate the dead.
+- **Decided** 2026-12-04, reading `pages --all` after a cleanup.
 
 ## Tools
 
