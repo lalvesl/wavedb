@@ -28,6 +28,7 @@ use syn::{Data, DataStruct, DeriveInput, Fields, spanned::Spanned};
 
 mod enums;
 mod inspect;
+mod layout;
 mod twin;
 
 use twin::{Twin, field_list};
@@ -73,6 +74,7 @@ pub fn expand_as(
     if !no_inspect(input) {
         out.extend(inspect::expand(input, k));
     }
+    out.extend(layout::expand(input, k));
     Ok(out)
 }
 
