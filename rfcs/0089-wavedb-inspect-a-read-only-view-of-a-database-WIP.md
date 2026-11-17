@@ -1,6 +1,6 @@
 # RFC 0089 — `wavedb-inspect`: a read-only view of a database
 
-- **Status:** WIP (opened 2026-12-03; phases 1–3 built 2026-12-03)
+- **Status:** WIP (opened 2026-12-03; phases 1–4 built 2026-12-03; phase 5 opened 2026-12-04)
 - **Builds on:** [RFC 0003] (the wire format), [RFC 0070] (the object
   store), [RFC 0071] (data files by address), [RFC 0072] (headers and the
   walk), [RFC 0073] (data and storage shards), [RFC 0081] (packs, spans),
@@ -141,6 +141,7 @@ VIEW:
   headers [--diffs]
   pages [--all] [--type T] [--kind page|pack|delta|header]
   page <ADDR> [--blocks N]
+  layout <ADDR> [--blocks N] [--record AT] [--elements N|all]   (§6)
   index [--type T]
   alloc [--ranges]
 ```
@@ -209,6 +210,64 @@ $ app-inspect --dir data page 0x1a40
 address is absolute, in blocks; what is inside it is relative to what
 holds it.
 
+### §6 The layout of a record
+
+`page` says what a record holds; `layout` says where each part of it lies
+in its bytes — the wire's stack and heap ([RFC 0003]), field by field:
+
+```
+layout <ADDR> [--blocks N] [--record AT] [--elements N|all]
+```
+
+- **A view of its own**, a listing beside `page` (one line a part, for
+  `grep` and `awk`), over the same page: `<ADDR>` and `--blocks` as `page`
+  takes them; `--record AT` keeps one record, by the `at` `page` gives it
+  (decimal or `0x…`); without it, every record of the page, a pack's
+  sections in order.
+- **One frame a record.** Every offset is relative to the record's value —
+  the bytes `page` delimits by `at` and `len` — so `at + offset` is the
+  byte in the page's decoded body. A nested field does not restart at zero.
+- **One line a part**, its path and its two ranges:
+
+  ```
+  slot	record	path	stack_at	stack_len	heap_at	heap_len
+  ```
+
+  `slot` as `pages` names it (`Thing`, `Thing.list(name)`,
+  `Thing.recency.delta`); `record` the record's `at`; `path` the part's
+  — `body.emails[0].address`, a tuple's member `.0`, an `Option`'s value
+  `.some`, an enum's variant by its name, a map's `.keys` and `.values`. A
+  part with no heap prints `-` there. Offsets and lengths are bytes, in
+  decimal, as `page`'s `at` and `len`.
+- **The envelope is parts too**, before the body: an anchor's
+  `struct_hash` (8 bytes), `meta_len` (4), `metadata` and its fields, then
+  `body` and its fields; a list entry's `len` (4) first, then the same; a
+  pivot's `struct_hash`, then `body`; a delta's `op` (its tag, 1), then its
+  value as its slot's; an id-only entry, no line. A head's bytes are in the
+  stack columns.
+- **Lists:** the list's own line (stack: its count in the parent's stack;
+  heap: its whole region), its `ends` column when its elements have heap,
+  then a line an element with its parts, up to `--elements` (16 by
+  default; `all`); the elements left out are one line, `path[16..n]`, with
+  no ranges. A list printed as one value — bytes, a string, a list that is
+  only its length (`LENGTH_ONLY`) — is one line, with no elements.
+- **Checked by its own walk:** the walk is `decode`'s, over the same two
+  cursors, so a part's ranges are where `decode` read it. With every
+  element listed, the parts with no parts under them cover the record's
+  bytes exactly — no gap, no overlap. A value that does not decode prints
+  its lines up to the fault, then a line with its `error`.
+- **`--json`:** JSON Lines, one object a part, the same fields; a range
+  absent is `null`.
+- **How it is built:** a trait `Layout` in `wavedb-wire` under
+  `inspection`, beside `Inspect`: a walk mirroring `decode` that reports
+  each part's path and ranges to a sink (generic, no `dyn`). The derive
+  emits it for every type, through `wavedb-wire-codegen` inside
+  `if_inspection!`, whether `Inspect` is derived or by hand
+  (`no_inspect` leaves only the JSON to a hand impl); the wire's own types
+  and every hand `WaveWire` impl (`U48`, `Succession`, …) have one by hand.
+  `Registry` gains `write_layout`, a `match` on `STRUCT_HASH` as
+  `write_body` is, and `wavedb-inspect` the view.
+
 ## Phases
 
 1. **Wire `inspection`:** the `Serialize` expansion and the hand impls,
@@ -222,8 +281,8 @@ holds it.
    end-to-end test running it.
 4. **The object store:** `--s3`, through `wavedb-platform`'s client and the
    engine's remote recovery.
-5. **Wire offsets (`--layout`):** each field of a record with where its
-   stack and heap lie in it — the derive emitting its layout under
+5. **Wire offsets (`layout`):** each part of a record with where its
+   stack and heap lie in it (§6) — the derive emitting its layout under
    `inspection`; an inspector of the wire itself.
 
 ## Built: phase 1 (2026-12-03)
