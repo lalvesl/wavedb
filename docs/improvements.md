@@ -25,6 +25,7 @@ written before them reads `—` until it is rated.
 | [A view from the record cache without the check](#a-view-from-the-record-cache-without-the-check) | Wire | xhigh | medium |
 | [`in_run` collects a run's tails per lookup](#in_run-collects-a-runs-tails-per-lookup) | Storage | low | low |
 | [A leaf is searched with branches](#a-leaf-is-searched-with-branches) | Storage | high | low |
+| [The allocator is kept whole between cleanups](#the-allocator-is-kept-whole-between-cleanups) | Storage | high | low |
 | [The handles' spare byte is unused](#the-handles-spare-byte-is-unused) | Tools | high | low |
 | [`cargo deny` reports unsound `heapless` releases](#cargo-deny-reports-unsound-heapless-releases) | Build | low | low |
 | [Retry when the client is saturated](#retry-when-the-client-is-saturated--the-overload-auto-balancer) | Client | — | — |
@@ -345,6 +346,42 @@ order of cost:
   wasm alike. It matters only if reads by `Id` not cached come out close.
 - **Difficulty / gain.** high / low.
 - **Decided** 2026-11-27, RFC 0087 "Not in this RFC".
+
+### The allocator is kept whole between cleanups
+
+- **Now.** A storage shard's thread, and a data shard writing its own
+  files, keep a `BlockAllocator` for as long as the store is open
+  (`alloc.rs`, `file_space.rs`; object mode too). It records nothing per
+  page: an allocation only moves the active file's end, and what a page
+  occupies is the page index's to say. What it does hold is, per data
+  file, its end and its **holes** — the free runs, coalesced, one
+  `BTreeMap` entry each — and the frees waiting for a durable batch
+  (RFC 0072 §8). The holes serve:
+  - the free tail cut after every durable batch (`reclaim`, from
+    `synced` in `storage_write.rs`), and the deletion of a file left
+    empty;
+  - the free and deferred counts the node's triggers and compaction's
+    choice of files read (`space`, `files`);
+  - the open's cut of what a crash left past the root (`cut_tails`,
+    through `from_layout` over every run the indexes name).
+- **Instead.** Between cleanups, only where the next run goes — the active
+  file and its end (the ceiling, the roll) — which is all a data shard's
+  reservation asks; and, if the triggers keep reading one, a count of
+  free blocks per file (bytes per 10 GiB file, not per hole). The holes
+  exist only while a cleanup runs, surveyed from the page indexes the way
+  `wavedb-inspect`'s `alloc --ranges` does it (every run a data shard
+  names, its headers and the roots blocks; the gaps are holes). The free
+  tail cut and the emptied files' deletion move into the cleanup; the open
+  needs only each file's last named block.
+- **Difficulty / gain.** high / low. The holes are few and compaction
+  bounds them — the micro bench's kept database (2026-12-04): one file,
+  4327 blocks, 1003 live runs, 47 holes, about 1 KiB of entries — so the
+  gain is a simpler model, not memory. The difficulty is its reach: the
+  storage thread, a data shard's own files, object mode, compaction and
+  defrag, the open. And the survey must still count as used every run the
+  newest durable batch names, freed since by a batch not yet durable, or
+  a cleanup would cut a run a crash reopens from.
+- **Decided** 2026-12-04, reading the inspector's `alloc --ranges`.
 
 ## Tools
 
