@@ -8,7 +8,6 @@
 // No unsafe code in this crate: `unsafe` lives in `crates/tools` alone
 // (and the storage probe's counting allocator, under its `probe` feature).
 #![forbid(unsafe_code)]
-
 // Bench-scale arithmetic: row counts, byte totals and nanosecond sums are all
 // far inside the ranges these lints guard, and the alternative — `try_from`
 // plumbing on every count — would bury the measurement logic.
