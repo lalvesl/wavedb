@@ -17,7 +17,6 @@ written before them reads `—` until it is rated.
 
 | entry | area | difficulty | gain |
 |---|---|---|---|
-| [A client write with a borrowed value is encoded twice](#a-client-write-with-a-borrowed-value-is-encoded-twice) | Client | low | high |
 | [A whole entry's read copies every delta of it](#a-whole-entrys-read-copies-every-delta-of-it) | Storage | medium | high |
 | [The node's compaction triggers know nothing of deltas](#the-nodes-compaction-triggers-know-nothing-of-deltas) | Storage | low | medium |
 | [A delta slot's pages keep the engine's usual size](#a-delta-slots-pages-keep-the-engines-usual-size) | Storage | low | medium |
@@ -85,18 +84,6 @@ written before them reads `—` until it is rated.
   `fsync` leaves the carrier too.
 - **Decided** 2026-10-16, in RFC 0072 phase 4: a client's batches are
   small, and the node's valve would be machinery with nothing to weigh.
-
-### A client write with a borrowed value is encoded twice
-
-- **Now.** `insert_with` / `update_with` frame a pivot and a borrowed
-  value: since `to_wire_pair` went ([RFC 0092](../rfcs/0092-one-way-in-and-out-of-the-wire.md)),
-  the value is encoded into a `Wire<T>` of its own, then copied into the
-  frame beside its pivot — one buffer more per client write.
-- **Instead.** Encode the pair in one pass: `encode(&(pivot, value))` over
-  a tuple holding the value by reference (a `WaveWire` for `&T`, or a
-  frame type borrowing it), straight into the frame's one allocation.
-- **Difficulty / gain.** low / high.
-- **Decided** 2026-12-04, reviewing RFC 0092.
 
 ## Node
 

@@ -104,9 +104,10 @@ cost).
 
 - **Gone:** `to_wire`, `to_wire_pair`, `from_wire`, `view_wire`, the three
   `*_checked` twins, `Wire::encode`; `Wire::decode` is `Wire::value`. A
-  pair is a tuple (`encode(&(a, b))`); where a call site held a borrowed
-  second value (`&T` of a client write) it encodes `(a, encode(v).wire())`,
-  a `Wire<T>` having `T`'s exact bytes in a tuple.
+  pair is a tuple (`encode(&(a, b))`); where a call site holds a borrowed
+  second value (`&T` of a client write) it writes the pair by reference,
+  `plain_pair(&a, v)` / `plain_triple` (`out.rs`, encode-only: a borrow has
+  no decode), byte for byte the tuple, in the frame's one block.
 - **`Out` (`out.rs`):** `encode_stack` / `encode_heap` write into an `Out`
   where they wrote into a `Vec<u8>`: a cursor over a `ThinSlice<u8>` block
   of the encoding's exact length (`STACK_SIZE + heap_size()`, plus 4 for a
@@ -133,9 +134,13 @@ cost).
   `ThinSlice<u8>` now: `Reply::{Value, Values, Returned}`, `NodeReply`,
   `NodeOp` bodies, `Change::Saved`, `Mutation::body`, `CommandFrame`
   payloads, `StreamFrame::{Item, Sync}`, `RecordEvent::body`, the frame
-  reader's frames and the client's `Db` calls. The store's `Vec<u8>` keys
-  and values, a chain entry, the record envelope and the page body stay
-  `Vec<u8>`, converted at the edge of the encoding (a later RFC's to move).
+  reader's frames and the client's `Db` calls. `Store::get` / `get_of`
+  hand a record back as a `ThinSlice<u8>` built once where it leaves the
+  record cache or the page, which `wire_record` takes as it is, and a client
+  write's pair is encoded once into the frame: neither spot holds or copies
+  a `Vec` now. The store's `Vec<u8>` keys, a lane entry's value, a chain
+  entry, the record envelope and the page body stay `Vec<u8>`, converted at
+  the edge of the encoding (a later RFC's to move).
 - **§4** is tested (`crates/wavedb-wire/tests/thin.rs`): a struct with a
   `Vec<u32>` and one with a `ThinSlice<u32>` encode to the same bytes and
   decode both ways.
