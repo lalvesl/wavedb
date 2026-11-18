@@ -13,7 +13,8 @@ use std::num::{NonZeroU8, NonZeroU16, NonZeroU32, NonZeroU64, NonZeroU128};
 
 use tools::ThinSlice;
 
-use crate::inspect_layout::{Lane, Span};
+use crate::inspect_layout::Lane;
+use crate::inspect_sink::Span;
 use crate::layout::{END, le32, length_only, region_len, stack_width};
 use crate::{Error, Layout, ListRef, Result, Walk, Wire};
 

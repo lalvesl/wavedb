@@ -17,47 +17,8 @@
 //! overlap, and with every element listed the parts with none under them
 //! cover the rest.
 
+use crate::inspect_sink::{Layout, Part, Sink, Span};
 use crate::{Cursor, Error, Result, WaveWire};
-
-/// A range of bytes: where it starts and how long it is.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub struct Span {
-    /// Bytes from the start of the value (its stack's first byte).
-    pub at: usize,
-    /// How many bytes.
-    pub len: usize,
-}
-
-/// One part of a value: its path and its two ranges, `None` where a part
-/// has no bytes in that section.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct Part<'a> {
-    /// The path: `body.emails[0].address`.
-    pub path: &'a str,
-    /// Where its stack bytes are.
-    pub stack: Option<Span>,
-    /// Where its heap bytes are.
-    pub heap: Option<Span>,
-}
-
-/// What a [`walk`] reports to, generic so no call goes through a pointer.
-pub trait Sink {
-    /// One part, in the order a reader meets it: a part before the ones
-    /// under it.
-    fn part(&mut self, part: &Part<'_>);
-
-    /// The walk met a fault at `path`; the parts before it were reported.
-    fn fault(&mut self, path: &str, error: &Error);
-}
-
-/// A type that can say where its parts lie: its `decode`, walked.
-pub trait Layout: WaveWire {
-    /// Walk one value over `w`'s cursors, reading what `decode` reads.
-    ///
-    /// # Errors
-    /// Those `decode` raises on the same bytes.
-    fn layout(w: &mut Walk<'_, '_>) -> Result<()>;
-}
 
 /// One of a walk's two sections: a cursor and where it starts in the value.
 pub struct Lane<'a> {
