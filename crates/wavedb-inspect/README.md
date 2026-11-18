@@ -6,10 +6,10 @@ record, every page with its address and size, a page's records decoded, the
 page indexes the headers rebuild, the allocator. It reads a data directory,
 never writes, takes no lock, and runs beside a live database. It reads a
 directory or an S3-compatible object store (GET and LIST only). Design:
-[RFC 0089](../../rfcs/0089-wavedb-inspect-a-read-only-view-of-a-database-WIP.md).
+[RFC 0089](../../rfcs/0089-wavedb-inspect-a-read-only-view-of-a-database.md).
 
-> Status: phase 4 — every view over `--dir` (a directory) or `--s3` (an
-> object store).
+> Status: complete (RFC 0089 phases 1–5) — every view over `--dir` (a
+> directory) or `--s3` (an object store), `layout` included.
 
 ## An application builds its own binary
 
@@ -61,6 +61,8 @@ app-inspect (--dir <PATH> | --s3 s3://BUCKET/PREFIX --endpoint URL [--ca FILE]..
   headers [--diffs]                    the header chain; --diffs: a line a changed leaf
   pages [--all] [--type T] [--kind K]  live pages (--all: dead ones too)
   page <ADDR> [--blocks N]             one page, decoded, as indented JSON
+  layout <ADDR> [--blocks N] [--record AT] [--elements N|all]
+                                       where each part of a record lies in its bytes
   index [--type T]                     each slot's page index, a line a leaf
   alloc [--ranges]                     the allocator, per file or per range
 ```
@@ -201,6 +203,29 @@ A list entry carries its `declaration` (`list(name)`); a delta slot's value is
 `{"op":"set","value":…}` or `{"op":"tombstone"}`; an id-only chain's value is
 `null`; what fails to decode is its hex and an `error`, never a crash.
 
+Where each part lies (`layout`, one line a part; offsets are bytes from the
+start of the record's value, a heap offset counting the stack before it, `-`
+for a range a part has not):
+
+```
+$ app-inspect --dir data layout 0x0 --record 820
+slot	record	path	stack_at	stack_len	heap_at	heap_len
+Contact	820	struct_hash	0	8	-	-
+Contact	820	meta_len	8	4	-	-
+Contact	820	metadata	12	27	39	10
+Contact	820	metadata.succession.tag	13	1	-	-
+…
+Contact	820	body	49	12	61	22
+Contact	820	body.name	49	4	61	8
+Contact	820	body.phone	53	4	69	8
+Contact	820	body.city	57	4	77	6
+```
+
+A list is its own line (its count in the stack, its whole region in the heap),
+its `.ends` column when its elements have heap bytes, then a line an element up
+to `--elements` (16; `all`) and one `path[16..n]` for the rest. A value that
+does not decode prints its lines up to the fault, then `path error: why`.
+
 ## Code
 
 | Module | Holds |
@@ -209,4 +234,5 @@ A list entry carries its `declaration` (`list(name)`); a delta slot's value is
 | `views/` | one module a view |
 | `slots` | hashes → `Type`, `Type.recency`, … and `--type` |
 | `value` | a stored value decoded by its slot, through the registry |
+| `views/layout` | a stored value walked by its slot: the envelope as parts, then the registry's layout |
 | `fmt`, `node`, `pretty` | addresses and keys; the JSON tree and tables; indenting |

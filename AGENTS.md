@@ -87,7 +87,10 @@ Full rationale in `docs/development_standards.md`. The load-bearing ones:
   only under `wavedb-wire`'s `inspection` feature (RFC 0089) — JSON of a
   decoded value for the inspect tool, never in a production build; the derive
   wraps its impls in `wavedb_wire::if_inspection!`, so no deriving crate
-  declares the feature.
+  declares the feature. Beside `Inspect` the same feature has `Layout`, a
+  walk mirroring `decode` that reports where each part of a value lies in its
+  stack and heap (the inspect tool's `layout` view; the derive emits it for
+  every type, `no_inspect` or not).
 - **`seahash` is pinned `=4.1.0`** — STRUCT_HASH identity is load-bearing; never loosen.
   It is vendored in `crates/seahash` (safe, `const fn`, edition 2024 — thanks to Redox OS);
   `tests/golden.rs` there pins its output to the published 4.1.0 bit for bit, and a

@@ -41,7 +41,7 @@
 //! inspect binary enables it through its own `inspection` feature, kept out of
 //! `default` (features unify across a build).
 //!
-//! [RFC 0089]: ../../../rfcs/0089-wavedb-inspect-a-read-only-view-of-a-database-WIP.md
+//! [RFC 0089]: ../../../rfcs/0089-wavedb-inspect-a-read-only-view-of-a-database.md
 //!
 //! [`Exposure`]: wavedb_core::expose::Exposure
 
