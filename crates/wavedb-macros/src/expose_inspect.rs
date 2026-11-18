@@ -13,6 +13,29 @@ use proc_macro2::TokenStream;
 use quote::quote;
 use syn::Path;
 
+/// The arms of `write_layout`: one a listed type, its body and its pivot.
+fn layout_arms(struct_paths: &[&Path]) -> Vec<TokenStream> {
+    struct_paths
+        .iter()
+        .map(|p| {
+            quote! {
+                h if h == <#p as ::wavedb_core::WaveDbStruct>::STRUCT_HASH => {
+                    ::wavedb_core::inspect::write_layout_of::<#p, S>(
+                        body, at, root, limit, sink,
+                    )
+                }
+                h if ::core::option::Option::Some(h)
+                    == <#p as ::wavedb_core::inspect::Described>::PIVOT =>
+                {
+                    <#p as ::wavedb_core::inspect::Described>::write_pivot_layout(
+                        body, at, root, limit, sink,
+                    )
+                }
+            }
+        })
+        .collect()
+}
+
 /// Emit `InspectRegistry` over the listed structs.
 pub fn inspect_registry(struct_paths: &[&Path]) -> TokenStream {
     let infos = struct_paths
@@ -32,22 +55,7 @@ pub fn inspect_registry(struct_paths: &[&Path]) -> TokenStream {
             }
         }
     });
-    let layout_arms = struct_paths.iter().map(|p| {
-        quote! {
-            h if h == <#p as ::wavedb_core::WaveDbStruct>::STRUCT_HASH => {
-                ::wavedb_core::inspect::write_layout_of::<#p, S>(
-                    body, at, root, limit, sink,
-                )
-            }
-            h if ::core::option::Option::Some(h)
-                == <#p as ::wavedb_core::inspect::Described>::PIVOT =>
-            {
-                <#p as ::wavedb_core::inspect::Described>::write_pivot_layout(
-                    body, at, root, limit, sink,
-                )
-            }
-        }
-    });
+    let layout_arms = layout_arms(struct_paths);
     quote! {
         ::wavedb_core::wire::if_inspection! {
             /// The listed types as the inspect tool reads them
