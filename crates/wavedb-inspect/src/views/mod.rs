@@ -4,6 +4,7 @@
 mod alloc;
 mod headers;
 mod index;
+mod layout;
 mod manifest;
 mod page;
 mod pages;
@@ -68,6 +69,12 @@ pub fn run<R: Registry>(
         }
         View::Page { addr, blocks } => page::view(ctx, *addr, *blocks),
         View::Index { ty } => index::view(ctx, ty.as_deref()),
+        View::Layout {
+            addr,
+            blocks,
+            record,
+            elements,
+        } => layout::view(ctx, *addr, *blocks, *record, *elements),
         View::Alloc { ranges } => Ok(alloc::view(ctx, *ranges)),
     }
 }
