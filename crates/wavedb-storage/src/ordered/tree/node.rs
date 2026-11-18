@@ -130,15 +130,21 @@ impl Inner {
         }
     }
 
+    /// Bytes the node alone holds: its 16, and its children's block head
+    /// (length and window, padded).
+    #[must_use]
+    pub const fn own_ram_bytes() -> u64 {
+        (size_of::<Self>() + 2 * size_of::<usize>()) as u64
+    }
+
     /// Bytes its subtree holds, leaves and all.
     #[must_use]
     pub fn ram_bytes(&self) -> u64 {
-        // Its 16, and its children's block head: length and window, padded.
-        let own = (size_of::<Self>() + 2 * size_of::<usize>()) as u64;
-        own + match self.children() {
-            Either::Left(c) => c.iter().map(Self::ram_bytes).sum::<u64>(),
-            Either::Right(c) => c.iter().map(LeafNode::ram_bytes).sum(),
-        }
+        Self::own_ram_bytes()
+            + match self.children() {
+                Either::Left(c) => c.iter().map(Self::ram_bytes).sum::<u64>(),
+                Either::Right(c) => c.iter().map(LeafNode::ram_bytes).sum(),
+            }
     }
 }
 

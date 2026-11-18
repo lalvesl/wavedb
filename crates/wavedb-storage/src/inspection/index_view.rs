@@ -26,6 +26,8 @@ pub struct IndexNode {
     pub cons: usize,
     /// The bits of its keys' window that lead here.
     pub prefix: u64,
+    /// Bytes the node alone takes in RAM (its children's are theirs).
+    pub ram_bytes: u64,
     pub children: IndexChildren,
 }
 
@@ -45,6 +47,10 @@ pub struct LeafInfo {
     pub bytes: usize,
     pub groups: Vec<GroupInfo>,
     pub entries: Vec<EntryInfo>,
+    /// The key each entry's quantum stands for: the leaf's start plus the
+    /// quantum at its resolution, trailing zero bytes trimmed (empty past
+    /// the last key). One a entry, in order.
+    pub keys: Vec<Vec<u8>>,
 }
 
 /// One slot's page index, rebuilt from the headers.
@@ -71,6 +77,7 @@ fn node(inner: &Inner, offset: usize) -> IndexNode {
         offset,
         cons,
         prefix: inner.prefix(),
+        ram_bytes: Inner::own_ram_bytes(),
         children,
     }
 }
@@ -87,7 +94,7 @@ pub(super) fn slot_index(
             let layout = leaf.layout();
             let groups: Vec<_> =
                 (0..leaf.groups()).map(|g| leaf.group(g)).collect();
-            let entries = (0..leaf.len())
+            let entries: Vec<EntryInfo> = (0..leaf.len())
                 .map(|i| {
                     let g = leaf.group_of(i);
                     entry_info(
@@ -96,6 +103,15 @@ pub(super) fn slot_index(
                         (g, groups.get(g).copied()),
                         leaf.tail(i).map(<[u8]>::to_vec),
                     )
+                })
+                .collect();
+            let keys = entries
+                .iter()
+                .map(|e| {
+                    place
+                        .start
+                        .plus(place.bits, u32::from(e.quantum))
+                        .map_or_else(Vec::new, |b| b.trimmed())
                 })
                 .collect();
             LeafInfo {
@@ -107,6 +123,7 @@ pub(super) fn slot_index(
                 bytes: leaf.bytes(),
                 groups: groups.into_iter().map(GroupInfo::of).collect(),
                 entries,
+                keys,
             }
         })
         .collect();
