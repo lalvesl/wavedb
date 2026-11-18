@@ -1,6 +1,6 @@
 # RFC 0089 — `wavedb-inspect`: a read-only view of a database
 
-- **Status:** Implemented (opened 2026-12-03; phases 1–4 built 2026-12-03; phase 5 built 2026-12-04)
+- **Status:** Implemented (opened 2026-12-03; phases 1–4 built 2026-12-03; phase 5 built 2026-12-04); phase 6 opened 2026-12-04
 - **Builds on:** [RFC 0003] (the wire format), [RFC 0070] (the object
   store), [RFC 0071] (data files by address), [RFC 0072] (headers and the
   walk), [RFC 0073] (data and storage shards), [RFC 0081] (packs, spans),
@@ -142,7 +142,7 @@ VIEW:
   pages [--all] [--type T] [--kind page|pack|delta|header]
   page <ADDR> [--blocks N]
   layout <ADDR> [--blocks N] [--record AT] [--elements N|all]   (§6)
-  index [--type T]
+  index [--type T] [--leaf START] [--tree [--depth D] | --entries]   (§7)
   alloc [--ranges]
 ```
 
@@ -268,6 +268,54 @@ layout <ADDR> [--blocks N] [--record AT] [--elements N|all]
   `Registry` gains `write_layout`, a `match` on `STRUCT_HASH` as
   `write_body` is, and `wavedb-inspect` the view.
 
+### §7 The index as a tree
+
+`index` lists the leaves, one row each; the snapshot holds the whole tree
+(§3: the inner nodes from the root, each leaf's groups and entries), and
+the view shows it at every level:
+
+```
+index [--type T] [--leaf START]                    one row a leaf
+index --tree [--type T] [--leaf START] [--depth nodes|leaves|groups|entries]
+index --entries [--type T] [--leaf START]          one row an entry
+```
+
+- **`--tree`** draws each slot's index of each data shard, indented, the
+  levels in key order:
+
+  ```
+  Thing  sshard 0  dshard 0  nodes 3 (48 B)  leaves 197 (7.9 KiB)  entries 812
+  └─ node  bits 0..8
+     └─ node  bits 8..16  prefix 0x18
+        ├─ leaf 18ed  bits 40  entries 1  groups 1  17 B
+        │  ├─ group 0  first 0  base 0x6191  addr ×1  size ×1
+        │  └─ entry 0  q 0  key 18ed  → 0x6191 (5 blocks)  group 0
+        └─ leaf 18ede0c5ce2e…  bits 44  entries 4  groups 1  43 B
+  ```
+
+  The heading counts the inner nodes and their bytes beside the leaves',
+  so the index's RAM per entry reads off it. A node is its window of key
+  bits and the prefix that leads to it; a leaf its start, its resolution,
+  its entries, groups and bytes (and `counted` in a list's lane); a group
+  `first`, its base block and its address and size factors; an entry its
+  quantum, the key the quantum stands for (the leaf's start plus the
+  quantum at the leaf's resolution), its flags (`run`, `pending`,
+  `evicted`), its count in a counted lane, the page it names and its
+  group, and a run's `tail`. `--depth` stops at a level (`entries` by
+  default).
+- **`--entries`**: TSV, one row an entry, for `awk`:
+
+  ```
+  sshard	dshard	slot	leaf	entry	quantum	key	flags	count	group	base	page	blocks	tail
+  ```
+
+  `flags` joined by `,`, or `-`; `page` and `blocks` `-` for a hole.
+- **`--leaf START`** keeps the leaves whose start, as printed, begins
+  with `START` (hex), with the nodes above them.
+- **`--json`**: with `--tree`, one document a slot's index, nested node →
+  children → leaves → groups and entries; otherwise JSON Lines of the rows.
+- Every column and level is documented in the subcommand's `--help`.
+
 ## Phases
 
 1. **Wire `inspection`:** the `Serialize` expansion and the hand impls,
@@ -284,6 +332,8 @@ layout <ADDR> [--blocks N] [--record AT] [--elements N|all]
 5. **Wire offsets (`layout`):** each part of a record with where its
    stack and heap lie in it (§6) — the derive emitting its layout under
    `inspection`; an inspector of the wire itself.
+6. **The index as a tree (§7):** `index --tree`, `--entries`, `--leaf`,
+   `--depth`, over what the snapshot already holds.
 
 ## Built: phase 1 (2026-12-03)
 
