@@ -577,18 +577,20 @@ The `layout` view of §6, whole.
   `--json` the same fields and `error`. A range of no bytes prints `-`
   (`null`). A heap offset counts the value's whole stack before it, so
   `at + offset` is the byte in the page's decoded body.
-- **Tests**: `crates/wavedb-wire/tests/layout.rs` (reference rows for every kind
-  of field, the limit, the tiling over many values, the faults),
+- **Tests**: `crates/wavedb-wire/tests/layout_rows.rs` (reference rows for every
+  kind of field, the limit) and `layout_tiling.rs` (the tiling over many values,
+  the faults),
   `crates/wavedb-core/src/inspection.rs` (`Id`, `LocalId`, `U48`, `Succession`,
   `Metadata`), `crates/wavedb-macros/tests/inspection.rs` (a `#[wavedb]` body
   and its pivot), `crates/wavedb-inspect/src/views/layout.rs` (the envelope per
   slot kind over a fake registry), `examples/contact-book/tests/inspect_layout_e2e.rs`
-  (the binary: paths, envelope, `--record`, `--elements`, `--json`, every live
-  record tiled). Run with `cargo test -p wavedb-wire --features inspection
-  --test layout`, `cargo test -p wavedb-wire -p wavedb-core -p wavedb-macros
-  --features wavedb-wire/inspection`, `cargo test -p wavedb-inspect --features
-  inspection` and `cargo test -p contact-book --features inspection --test
-  inspect_layout_e2e`.
+  and `inspect_layout_flags_e2e.rs` (the binary: paths, envelope, every live
+  record tiled; `--record`, `--elements`, `--json`). Run with `cargo test -p
+  wavedb-wire --features inspection --test layout_rows --test layout_tiling`,
+  `cargo test -p wavedb-wire -p wavedb-core -p wavedb-macros --features
+  wavedb-wire/inspection`, `cargo test -p wavedb-inspect --features inspection`
+  and `cargo test -p contact-book --features inspection --test
+  inspect_layout_e2e --test inspect_layout_flags_e2e`.
 - **Different from §6**:
   - **Tiling.** A part with parts under it keeps its own slot (a list's count,
     an `Option`'s flag, an enum's tag and payload length) in its line, so the
