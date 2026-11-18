@@ -92,11 +92,15 @@ mod inspect;
 mod inspect_layout;
 #[cfg(feature = "inspection")]
 mod inspect_layout_impls;
+#[cfg(feature = "inspection")]
+mod inspect_sink;
 
 #[cfg(feature = "inspection")]
 pub use inspect::{Inspect, Json, hex, hex_number};
 #[cfg(feature = "inspection")]
-pub use inspect_layout::{Lane, Layout, Part, Sink, Span, Walk, walk};
+pub use inspect_layout::{Lane, Walk, walk};
+#[cfg(feature = "inspection")]
+pub use inspect_sink::{Layout, Part, Sink, Span};
 #[cfg(feature = "inspection")]
 pub use {serde, serde_json};
 
