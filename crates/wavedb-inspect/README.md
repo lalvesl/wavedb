@@ -171,14 +171,15 @@ $ app-inspect --dir data index --type Contact.list
 sshard	dshard	slot	start	bits	entries	pages	groups	bytes	counted
 0	0	Contact.list	18ed	16	1	1	1	17	yes
 
-$ app-inspect --dir data index --tree --type Contact
-Contact  sshard 0  dshard 0  nodes 1 (32 B)  leaves 5 (489 B)  entries 76
-└─ node  bits 0..32
-   ├─ leaf 18ed  bits 48  entries 17  groups 1  108 B
-   │  ├─ group 0  first 0  base 0x0  addr ×1  size ×1
-   │  ├─ entry 0  q 0  key 18ed  → 0x630d (6 blocks)  group 0
-   │  └─ entry 1  q 20  key 18ed0014  → 0x6313 (5 blocks)  group 0
-…
+$ app-inspect --dir data --data-shard 0 index --tree --type Thing --leaf 18ede0c5ce2e
+Thing  sshard 0  dshard 0  nodes 1 (32 B)  leaves 1 (43 B)  entries 4
+└─ node  bits 0..28
+   └─ leaf 18ede0c5ce2e18750000000000014829  bits 44  entries 4  groups 1  43 B
+      ├─ group 0  first 0  base 0x0  addr ×1  size ×1
+      ├─ entry 0  q 0  key 18ede0c5ce2e18750000000000014829  → 0x6319 (5 blocks)  group 0
+      ├─ entry 1  q 20  key 18ede0c5cf6e18750000000000014829  → 0x631e (4 blocks)  group 0
+      ├─ entry 2  q 22  key 18ede0c5cf8e18750000000000014829  → 0x6322 (3 blocks)  group 0
+      └─ entry 3  q 31  key 18ede0c5d01e18750000000000014829  → 0x6549 (4 blocks)  group 0
 
 $ app-inspect --dir data alloc --ranges
 sshard	addr	blocks	state	dshard
