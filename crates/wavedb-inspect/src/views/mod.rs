@@ -4,6 +4,7 @@
 mod alloc;
 mod headers;
 mod index;
+mod index_json;
 mod index_tree;
 mod layout;
 mod manifest;
