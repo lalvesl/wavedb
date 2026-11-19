@@ -56,6 +56,15 @@ pub struct Cli {
     pub view: View,
 }
 
+/// A level of the index tree, for `index --tree --depth`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, ValueEnum)]
+pub enum DepthArg {
+    Nodes,
+    Leaves,
+    Groups,
+    Entries,
+}
+
 /// A kind of page, for `pages --kind`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, ValueEnum)]
 pub enum KindArg {
@@ -205,22 +214,73 @@ pub enum View {
 
     /// The page index of each slot: its leaves and what they name.
     ///
-    /// Columns (one row a leaf):
+    /// Three forms of the same snapshot; --leaf START keeps the leaves whose
+    /// printed start begins with START (hex), and with --tree and --entries
+    /// the nodes above them, and counts what is kept.
+    ///
+    /// Columns of the default form (one row a leaf):
     ///   sshard   storage shard
     ///   dshard   data shard
     ///   slot     the slot (page index) the leaf belongs to
-    ///   start    the leaf's key prefix (hex)
-    ///   bits     bits of that prefix
+    ///   start    the leaf's key prefix (hex; 0 when all its bits are zero)
+    ///   bits     bits of that prefix: the leaf's resolution
     ///   entries  entries in the leaf
     ///   pages    entries that name a page
     ///   groups   groups the leaf reaches its pages through
     ///   bytes    the leaf's size in bytes
     ///   counted  yes when its entries carry counts (a declared list)
+    ///
+    /// --tree draws each slot's index of each data shard, levels in key order:
+    ///   heading  the slot, its shards, then `nodes N (B)` inner nodes and the
+    ///            bytes they take in RAM, `leaves N (B)` and `entries N`
+    ///   node     `bits a..b` the window of key bits it reads, `prefix 0x..`
+    ///            its value of its parent's window (not the root's)
+    ///   leaf     its start, `bits` its resolution (a quantum is one unit of
+    ///            the bit before it), entries, groups, bytes, and `counted`
+    ///            in a list's lane
+    ///   group    `first` its first entry, `base` the block its addresses
+    ///            count from, `addr ×` and `size ×` the blocks an address and
+    ///            a size unit are
+    ///   entry    `q` its quantum, `key` the key the quantum stands for (the
+    ///            leaf's start plus q at the leaf's resolution), `→` the page
+    ///            it names (address, blocks) or `hole`, `group`, and when set
+    ///            `flags` (run, pending, evicted), `count` (a counted lane),
+    ///            `tail` (a run's later page's first key)
+    /// --depth stops at nodes, leaves, groups or entries (the default).
+    ///
+    /// --entries is one row an entry (TSV):
+    ///   sshard dshard slot  as above
+    ///   leaf     the leaf's start
+    ///   entry    its index in the leaf
+    ///   quantum  its quantum
+    ///   key      the key the quantum stands for (hex)
+    ///   flags    run, pending, evicted joined by `,`; - for none
+    ///   count    records its page holds in a counted lane; - elsewhere
+    ///   group    the group it counts through
+    ///   base     that group's base block (hex)
+    ///   page     the page's first block (hex); - for a hole
+    ///   blocks   its length in blocks; - for a hole
+    ///   tail     a run's later page's first key (hex); - for none
+    ///
+    /// --json: JSON Lines of the rows; with --tree one nested document a slot
+    /// index (node, children, leaves, groups and entries).
     #[command(verbatim_doc_comment)]
     Index {
         /// A type's name or STRUCT_HASH, as for `pages`.
         #[arg(long = "type", value_name = "T")]
         ty: Option<String>,
+        /// Draw each slot's index as a tree.
+        #[arg(long, conflicts_with = "entries")]
+        tree: bool,
+        /// One row an entry instead of one a leaf.
+        #[arg(long)]
+        entries: bool,
+        /// Only the leaves whose printed start begins with START (hex).
+        #[arg(long, value_name = "START")]
+        leaf: Option<String>,
+        /// With --tree, the deepest level drawn.
+        #[arg(long, value_enum, default_value = "entries", requires = "tree")]
+        depth: DepthArg,
     },
 
     /// The allocator: per file, or per range.
