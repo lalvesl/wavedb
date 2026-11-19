@@ -79,3 +79,7 @@ required-features = ["inspection"]
 [[test]]
 name = "inspect_index_e2e"
 required-features = ["inspection"]
+
+[[test]]
+name = "inspect_index_filters_e2e"
+required-features = ["inspection"]
