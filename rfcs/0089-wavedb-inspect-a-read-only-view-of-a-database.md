@@ -698,9 +698,11 @@ The `layout` view of §6, whole.
   document), `examples/contact-book/tests/inspect_index_e2e.rs` (a database of
   1 200 contacts of 5 KB over three batches: the counts of leaves, groups,
   entries and nodes agree across `--tree`, `--entries`, `--json` and plain
-  `index`; the key property below; `--leaf` and `--depth`; the help; bad
-  requests). Run with `cargo test -p wavedb-inspect --features inspection` and
-  `cargo test -p contact-book --features inspection --test inspect_index_e2e`.
+  `index`; the key property below) and `inspect_index_filters_e2e.rs`
+  (`--leaf` and `--depth`; the help; bad requests). Run with `cargo test -p
+  wavedb-inspect --features inspection` and `cargo test -p contact-book
+  --features inspection --test inspect_index_e2e --test
+  inspect_index_filters_e2e`.
 - **The key a quantum stands for**, tested over every entry that names a page of
   a page or pack slot: the page's first key is **at or after** the entry's key,
   and the page's **last** key is before the next entry's key in the leaf (the
