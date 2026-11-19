@@ -4,6 +4,7 @@
 mod alloc;
 mod headers;
 mod index;
+mod index_tree;
 mod layout;
 mod manifest;
 mod page;
@@ -24,6 +25,11 @@ use crate::node::{Node, Table};
 pub enum Output {
     Table(Table),
     Document(Node),
+    /// A drawing: its lines as text, its documents as JSON Lines.
+    Tree {
+        lines: Vec<String>,
+        docs: Vec<Node>,
+    },
 }
 
 impl Output {
@@ -38,6 +44,12 @@ impl Output {
             (Self::Table(t), true) => t.write_json(out),
             (Self::Document(n), false) => n.write_pretty(out),
             (Self::Document(n), true) => n.write_line(out),
+            (Self::Tree { lines, .. }, false) => {
+                lines.iter().try_for_each(|l| writeln!(out, "{l}"))
+            }
+            (Self::Tree { docs, .. }, true) => {
+                docs.iter().try_for_each(|d| d.write_line(out))
+            }
         }
     }
 }
@@ -68,7 +80,19 @@ pub fn run<R: Registry>(
             pages::view(ctx, *all, ty.as_deref(), *kind)
         }
         View::Page { addr, blocks } => page::view(ctx, *addr, *blocks),
-        View::Index { ty } => index::view(ctx, ty.as_deref()),
+        View::Index {
+            ty,
+            tree,
+            entries,
+            leaf,
+            depth,
+        } => {
+            if *tree {
+                index_tree::view(ctx, ty.as_deref(), leaf.as_deref(), *depth)
+            } else {
+                index::view(ctx, ty.as_deref(), *entries, leaf.as_deref())
+            }
+        }
         View::Layout {
             addr,
             blocks,
