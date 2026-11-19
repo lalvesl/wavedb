@@ -558,5 +558,4 @@ mod tests {
         let json = serde_json::to_value(&doc).unwrap();
         assert!(json["root"]["children"][0].get("children").is_none());
     }
-    Ok(Output::Tree { lines, docs })
 }
