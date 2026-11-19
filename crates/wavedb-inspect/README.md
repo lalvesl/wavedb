@@ -8,8 +8,9 @@ never writes, takes no lock, and runs beside a live database. It reads a
 directory or an S3-compatible object store (GET and LIST only). Design:
 [RFC 0089](../../rfcs/0089-wavedb-inspect-a-read-only-view-of-a-database.md).
 
-> Status: complete (RFC 0089 phases 1–5) — every view over `--dir` (a
-> directory) or `--s3` (an object store), `layout` included.
+> Status: complete (RFC 0089 phases 1–6) — every view over `--dir` (a
+> directory) or `--s3` (an object store), `layout` and `index --tree`
+> included.
 
 ## An application builds its own binary
 
@@ -63,7 +64,11 @@ app-inspect (--dir <PATH> | --s3 s3://BUCKET/PREFIX --endpoint URL [--ca FILE]..
   page <ADDR> [--blocks N]             one page, decoded, as indented JSON
   layout <ADDR> [--blocks N] [--record AT] [--elements N|all]
                                        where each part of a record lies in its bytes
-  index [--type T]                     each slot's page index, a line a leaf
+  index [--type T] [--leaf START]      each slot's page index, a line a leaf
+  index --entries [--type T] [--leaf START]
+                                       a line an entry, the key its quantum stands for
+  index --tree [--type T] [--leaf START] [--depth nodes|leaves|groups|entries]
+                                       the index drawn as its tree
   alloc [--ranges]                     the allocator, per file or per range
 ```
 
@@ -166,10 +171,26 @@ $ app-inspect --dir data index --type Contact.list
 sshard	dshard	slot	start	bits	entries	pages	groups	bytes	counted
 0	0	Contact.list	18ed	16	1	1	1	17	yes
 
+$ app-inspect --dir data index --tree --type Contact
+Contact  sshard 0  dshard 0  nodes 1 (32 B)  leaves 5 (489 B)  entries 76
+└─ node  bits 0..32
+   ├─ leaf 18ed  bits 48  entries 17  groups 1  108 B
+   │  ├─ group 0  first 0  base 0x0  addr ×1  size ×1
+   │  ├─ entry 0  q 0  key 18ed  → 0x630d (6 blocks)  group 0
+   │  └─ entry 1  q 20  key 18ed0014  → 0x6313 (5 blocks)  group 0
+…
+
 $ app-inspect --dir data alloc --ranges
 sshard	addr	blocks	state	dshard
 0	0x0	1	live	0
 ```
+
+`index --tree` draws a slot's index of a data shard level by level (the heading
+counts inner nodes and their RAM, leaves, entries); `--entries` is the same
+entries one a row for `awk`; `--leaf START` keeps the leaves whose printed start
+begins with START and the nodes above them. The key of an entry is the leaf's
+start plus its quantum at the leaf's resolution: its page's keys lie from it to
+the next entry's.
 
 A page, decoded (a pack lists its `sections`; a plain page carries `slot`,
 `envelope` and `records` itself; `at` and `len` are relative to the decoded

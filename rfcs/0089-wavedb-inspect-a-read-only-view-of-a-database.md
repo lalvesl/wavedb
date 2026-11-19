@@ -1,6 +1,6 @@
 # RFC 0089 — `wavedb-inspect`: a read-only view of a database
 
-- **Status:** Implemented (opened 2026-12-03; phases 1–4 built 2026-12-03; phase 5 built 2026-12-04); phase 6 opened 2026-12-04
+- **Status:** Implemented (opened 2026-12-03; phases 1–4 built 2026-12-03; phases 5–6 built 2026-12-04)
 - **Builds on:** [RFC 0003] (the wire format), [RFC 0070] (the object
   store), [RFC 0071] (data files by address), [RFC 0072] (headers and the
   walk), [RFC 0073] (data and storage shards), [RFC 0081] (packs, spans),
@@ -663,6 +663,71 @@ The `layout` view of §6, whole.
     fields has a line with no ranges.
   - `Registry::write_layout` returns `WriteError`; the walk's fault also comes
     through the sink.
+
+## Built: phase 6 (2026-12-04)
+
+`index` drawn as a tree, one row an entry, and a leaf filter (§7), whole.
+
+- **Snapshot additions** (`wavedb-storage`, feature `inspection`,
+  `inspection/index_view.rs`): `LeafInfo::keys`, the key each entry's quantum
+  stands for, from the engine's own `Bits::plus` (the leaf's start plus the
+  quantum at its resolution, trailing zero bytes trimmed); `IndexNode::ram_bytes`,
+  from a new `Inner::own_ram_bytes()` that `Inner::ram_bytes` now uses. Nothing
+  else was needed: the leaves are in key order in `SlotIndex::leaves` and each
+  node says how many hang under it (`Leaves(n)`), so one walk down the nodes
+  takes them as it meets them.
+- **The view** (`wavedb-inspect`): `views/index.rs` (the leaf rows, the entry
+  rows, the `--leaf` filter and the selection of slot indexes shared by the
+  forms), `views/index_tree.rs` (the drawing and its counts) and
+  `views/index_json.rs` (the nested document). `Output` gained `Tree { lines,
+  docs }`: text lines, or one document a line under `--json`. The subcommand's
+  `--help` documents every level and every column.
+- **Forms**: `index` (a row a leaf, as before), `index --entries` (the §7
+  columns), `index --tree [--depth nodes|leaves|groups|entries]`; all three
+  take `--type` and `--leaf START` (hex, `0x` accepted; the leaves whose printed
+  start begins with it, with the nodes above them). `--json`: JSON Lines of the
+  rows, or with `--tree` one document a slot index: `slot`, `sshard`, `dshard`,
+  `nodes`, `node_bytes`, `leaves`, `leaf_bytes`, `entries`, and `root`, a node
+  (`kind`, `offset`, `cons`, `prefix`, `children`) over nodes or leaves (`kind`,
+  `start`, `bits`, `n_entries`, `n_groups`, `bytes`, `counted`, `groups`,
+  `entries`; a group has `first`, `base`, `address_factor`, `size_factor`; an
+  entry `quantum`, `key`, `flags`, `count`, `group`, `page`, `blocks`, `tail`).
+  `--depth` also bounds the document.
+- **Tests**: `crates/wavedb-inspect/src/views/index_tree.rs` (a synthetic index
+  with a root over two inner nodes: the drawing, `--depth`, `--leaf`, the
+  document), `examples/contact-book/tests/inspect_index_e2e.rs` (a database of
+  1 200 contacts of 5 KB over three batches: the counts of leaves, groups,
+  entries and nodes agree across `--tree`, `--entries`, `--json` and plain
+  `index`; the key property below; `--leaf` and `--depth`; the help; bad
+  requests). Run with `cargo test -p wavedb-inspect --features inspection` and
+  `cargo test -p contact-book --features inspection --test inspect_index_e2e`.
+- **The key a quantum stands for**, tested over every entry that names a page of
+  a page or pack slot: the page's first key is **at or after** the entry's key,
+  and the page's **last** key is before the next entry's key in the leaf (the
+  stronger form of "first key before it": a page lies inside its entry's quanta).
+  It holds exactly, runs and tails included. It does not apply to delta pages,
+  whose records are a lane's changes, not its keys, so they are left out.
+- **Different from §7**:
+  - The heading counts what is shown: under `--leaf` it counts the kept leaves
+    and the nodes above them, so every form agrees with the others for the same
+    arguments.
+  - A leaf or key of no set bit prints `0`, not nothing, in all three forms (and
+    in plain `index`, whose `start` column printed an empty cell before).
+  - The root node has no `prefix`.
+  - The end-to-end database has several leaves a slot under one node, not inner
+    nodes below the root: a node holds inner nodes only past 128 leaves, and
+    leaves come a few a hundred pages (a 40 MB database of 20 KB records made 23
+    leaves in 80 seconds). Nested drawing, `--leaf` above nested nodes, and
+    `--depth` are tested over a synthetic `SlotIndex` instead.
+- **What the tree showed** in a kept bench database (`Thing`, 3 data shards, 197
+  leaves of which 125 hold one entry, 101 of those at resolution 60 or finer):
+  a cut that opens a leaf past its neighbour's quanta gives it the resolution
+  `span + 6` bits, `span` being where the *page's own* keys differ (RFC 0082's
+  `SPREAD`); keys minted by `key_nanos` are bursty (milliseconds times 1e6 plus a
+  counter), so a page is one burst whose keys differ only in the counter, its
+  leaf is resolved 62 to 65 bits fine and reaches only 2^-46 of the key space,
+  and the next page, a millisecond burst away, falls outside it and opens a leaf
+  of its own, again.
 
 ## Not in this RFC
 
