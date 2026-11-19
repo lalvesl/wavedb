@@ -345,10 +345,125 @@ pub fn view<R: Registry>(
     let filter = leaf.map(wanted);
     let (mut lines, mut docs) = (Vec::new(), Vec::new());
     for s in scopes(ctx, ty)? {
-        let mut leaves = s.index.leaves.iter();
-        let Some(kept) = build(&s.index.root, &mut leaves, filter.as_deref())
-        else {
-            continue;
+        if let Some((mut drawn, doc)) = render(&s, filter.as_deref(), depth) {
+            lines.append(&mut drawn);
+            docs.push(doc);
+        }
+    }
+    Ok(Output::Tree { lines, docs })
+}
+
+/// One slot index drawn: its heading and tree as lines, and its document;
+/// `None` when `filter` keeps no leaf of it.
+fn render(
+    s: &Scope<'_>,
+    filter: Option<&str>,
+    depth: DepthArg,
+) -> Option<(Vec<String>, Node)> {
+    let mut leaves = s.index.leaves.iter();
+    let kept = build(&s.index.root, &mut leaves, filter)?;
+    let mut totals = Totals::default();
+    count(&kept, &mut totals);
+    let mut drawing = Drawing {
+        lines: vec![heading(s, &totals)],
+        depth,
+    };
+    drawing.node(&kept, "", true, true);
+    let doc = document(s, &totals, tree_node(&kept, depth, true));
+    Some((drawing.lines, doc))
+}
+
+#[cfg(test)]
+mod tests {
+    use wavedb_storage::inspection::SlotIndex;
+
+    use super::*;
+
+    fn entry(q: u16, page: Option<(u64, u64)>) -> EntryInfo {
+        EntryInfo {
+            quantum: q,
+            flags: 0,
+            run: false,
+            pending: false,
+            evicted: false,
+            count: None,
+            group: 0,
+            page,
+            tail: None,
+        }
+    }
+
+    fn leaf(start: &[u8], bits: usize, entries: Vec<EntryInfo>) -> LeafInfo {
+        let keys = entries
+            .iter()
+            .map(|e| vec![start[0], u8::try_from(e.quantum).unwrap()])
+            .collect();
+        LeafInfo {
+            start: start.to_vec(),
+            bits,
+            parent_offset: 8,
+            parent_cons: 8,
+            counted: false,
+            bytes: 20,
+            groups: vec![GroupInfo {
+                first: 0,
+                base_block: 0x40,
+                address_factor: 1,
+                size_factor: 1,
+            }],
+            entries,
+            keys,
+        }
+    }
+
+    fn node(
+        offset: usize,
+        cons: usize,
+        prefix: u64,
+        children: IndexChildren,
+    ) -> IndexNode {
+        IndexNode {
+            offset,
+            cons,
+            prefix,
+            ram_bytes: 32,
+            children,
+        }
+    }
+
+    /// A root over two inner nodes, the first over two leaves and the second
+    /// over one: three leaves, five entries.
+    fn nested() -> SlotIndex {
+        let a = node(8, 8, 0x18, IndexChildren::Leaves(2));
+        let b = node(8, 8, 0x19, IndexChildren::Leaves(1));
+        SlotIndex {
+            struct_hash: 1,
+            delta_of: None,
+            counted: false,
+            root: node(0, 8, 0, IndexChildren::Nodes(vec![a, b])),
+            leaves: vec![
+                leaf(&[0x18, 0xed], 40, vec![entry(0, Some((0x61, 5)))]),
+                leaf(
+                    &[0x18, 0xee],
+                    44,
+                    vec![entry(0, Some((0x70, 2))), entry(9, None)],
+                ),
+                leaf(
+                    &[0x19],
+                    48,
+                    vec![entry(0, Some((0x80, 1))), entry(3, Some((0x90, 1)))],
+                ),
+            ],
+        }
+    }
+
+    fn draw(filter: Option<&str>, depth: DepthArg) -> Option<Vec<String>> {
+        let index = nested();
+        let scope = Scope {
+            sshard: 0,
+            dshard: 1,
+            slot: "Thing".into(),
+            index: &index,
         };
         let mut totals = Totals::default();
         count(&kept, &mut totals);
