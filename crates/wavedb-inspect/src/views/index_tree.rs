@@ -465,16 +465,98 @@ mod tests {
             slot: "Thing".into(),
             index: &index,
         };
-        let mut totals = Totals::default();
-        count(&kept, &mut totals);
-        lines.push(heading(&s, &totals));
-        let mut drawing = Drawing {
-            lines: Vec::new(),
-            depth,
+        render(&scope, filter, depth).map(|(lines, _)| lines)
+    }
+
+    #[test]
+    fn a_tree_draws_nodes_leaves_groups_and_entries_in_key_order() {
+        let lines = draw(None, DepthArg::Entries).unwrap();
+        assert_eq!(
+            lines[0],
+            "Thing  sshard 0  dshard 1  nodes 3 (96 B)  leaves 3 (60 B)  entries 5"
+        );
+        assert_eq!(lines[1], "└─ node  bits 0..8");
+        assert_eq!(lines[2], "   ├─ node  bits 8..16  prefix 0x18");
+        assert_eq!(
+            lines[3],
+            "   │  ├─ leaf 18ed  bits 40  entries 1  groups 1  20 B"
+        );
+        assert_eq!(
+            lines[4],
+            "   │  │  ├─ group 0  first 0  base 0x40  addr ×1  size ×1"
+        );
+        assert_eq!(
+            lines[5],
+            "   │  │  └─ entry 0  q 0  key 1800  → 0x61 (5 blocks)  group 0"
+        );
+        assert!(
+            lines
+                .iter()
+                .any(|l| l.contains("entry 1  q 9") && l.contains("→ hole"))
+        );
+        assert_eq!(
+            lines.last().unwrap(),
+            "         └─ entry 1  q 3  key 1903  → 0x90 (1 blocks)  group 0"
+        );
+    }
+
+    #[test]
+    fn depth_stops_the_drawing_at_its_level() {
+        let count = |lines: &[String], what: &str| {
+            lines.iter().filter(|l| l.contains(what)).count()
         };
-        drawing.node(&kept, "", true, true);
-        lines.append(&mut drawing.lines);
-        docs.push(document(&s, &totals, tree_node(&kept, depth, true)));
+        let nodes = draw(None, DepthArg::Nodes).unwrap();
+        assert_eq!((count(&nodes, "node "), count(&nodes, "leaf ")), (3, 0));
+        let leaves = draw(None, DepthArg::Leaves).unwrap();
+        assert_eq!((count(&leaves, "leaf "), count(&leaves, "group ")), (3, 0));
+        let groups = draw(None, DepthArg::Groups).unwrap();
+        assert_eq!(
+            (count(&groups, "group "), count(&groups, "entry ")),
+            (3, 0)
+        );
+        let entries = draw(None, DepthArg::Entries).unwrap();
+        assert_eq!(count(&entries, "entry "), 5);
+    }
+
+    #[test]
+    fn leaf_keeps_the_matching_leaves_and_the_nodes_above_them() {
+        let lines = draw(Some("19"), DepthArg::Leaves).unwrap();
+        assert_eq!(
+            lines,
+            [
+                "Thing  sshard 0  dshard 1  nodes 2 (64 B)  leaves 1 (20 B)  entries 2",
+                "└─ node  bits 0..8",
+                "   └─ node  bits 8..16  prefix 0x19",
+                "      └─ leaf 19  bits 48  entries 2  groups 1  20 B",
+            ]
+        );
+        let both = draw(Some("18e"), DepthArg::Leaves).unwrap();
+        assert_eq!(both.iter().filter(|l| l.contains("leaf ")).count(), 2);
+        assert!(draw(Some("ff"), DepthArg::Leaves).is_none());
+    }
+
+    #[test]
+    fn the_json_document_nests_node_children_leaves_groups_and_entries() {
+        let index = nested();
+        let scope = Scope {
+            sshard: 0,
+            dshard: 1,
+            slot: "Thing".into(),
+            index: &index,
+        };
+        let (_, doc) = render(&scope, None, DepthArg::Entries).unwrap();
+        let json = serde_json::to_value(&doc).unwrap();
+        assert_eq!(json["leaves"], 3);
+        assert_eq!(json["entries"], 5);
+        let first = &json["root"]["children"][0]["children"][0];
+        assert_eq!(first["kind"], "leaf");
+        assert_eq!(first["groups"][0]["base"], "0x40");
+        assert_eq!(first["entries"][0]["page"], "0x61");
+        assert_eq!(json["root"]["children"][0]["prefix"], "0x18");
+        // A shallower depth leaves the deeper levels out.
+        let (_, doc) = render(&scope, None, DepthArg::Nodes).unwrap();
+        let json = serde_json::to_value(&doc).unwrap();
+        assert!(json["root"]["children"][0].get("children").is_none());
     }
     Ok(Output::Tree { lines, docs })
 }
