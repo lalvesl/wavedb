@@ -18,7 +18,7 @@ written before them reads `—` until it is rated. A difficulty of
 
 | entry | area | difficulty | gain |
 |---|---|---|---|
-| [Most leaves of an index hold one entry](#most-leaves-of-an-index-hold-one-entry) | Storage | unknown | xhigh |
+| [Most leaves of an index hold one entry](#most-leaves-of-an-index-hold-one-entry) | Storage | medium | xhigh |
 | [A whole entry's read copies every delta of it](#a-whole-entrys-read-copies-every-delta-of-it) | Storage | medium | high |
 | [The node's compaction triggers know nothing of deltas](#the-nodes-compaction-triggers-know-nothing-of-deltas) | Storage | low | medium |
 | [A delta slot's pages keep the engine's usual size](#a-delta-slots-pages-keep-the-engines-usual-size) | Storage | low | medium |
@@ -300,18 +300,35 @@ order of cost:
   the 238 leaves hold **one** entry, 36 hold 2 to 5, 50 hold 6 to 50, none
   more: 1024 entries in 9957 bytes of leaves, about 9.7 bytes an entry
   against the 5 or 6 a full leaf gives — before the tree's inner nodes,
-  which the view does not count. The reason is not known.
-- **Instead.** First find why: the `index --tree` view (RFC 0089) shows
-  the inner nodes, each leaf with its groups and its entries' quanta, so
-  where the leaves split, at which resolution, and around which keys
-  (the leaves of one entry sit at 40 to 62 bits). Then fix what it shows,
-  so an entry costs close to its word.
-- **Difficulty / gain.** unknown / xhigh. The difficulty waits for the
-  cause. The gain is the index's RAM a page, the cost RFC 0082 was built
-  to bring down: here nearly doubled, and the index grows with the pages
-  (the 50M-row tier has far more of them than this database).
-- **Decided** 2026-12-04, reading the `index` view; rated after the cause
-  is found.
+  which the view does not count.
+
+  The `index --tree` view (RFC 0089 phase 6) shows why. A cut whose right
+  half falls past its leaf's quanta opens a leaf, and `resolution()` in
+  `ordered/reshape.rs` resolves it `SPREAD` (6) bits below where the
+  **page's own span** begins (its first key against its last). Ids from
+  `key_nanos` come in bursts, a counter in the sub-millisecond digits, so a
+  page's span is tiny and the leaf resolves at 62 to 68 bits: 101 of the
+  125 one-entry leaves of the `Thing` slot sit there, the leaves of many
+  entries at 42 to 50. The next burst lies a millisecond on, outside the
+  leaf's 65 536 quanta, and opens a leaf of its own. Leaf `18ede0c60180`:
+  95 records over 148 counter values at 62 bits, and the next page starts
+  past its reach. The gap to the left neighbour (`parted`, the first bit
+  where the cut's two keys differ) is already computed, but read only when
+  the page holds one key.
+- **Instead.** Resolve the leaf from the coarser of the two:
+  `min(span, parted) + SPREAD`. A leaf opened at a burst boundary then
+  reaches about a thousand gaps like the one that opened it, so a stream
+  of bursts fills it. The cost: coarser quanta put more pages of one burst
+  in one quantum, which a later cut refines (RFC 0082 §6) or cuts as a run.
+  Measure both, entries a leaf and refinements, before and after.
+- **Difficulty / gain.** medium / xhigh. The change is one line, but in
+  the cut every write round goes through, and its trade-off against
+  refinement needs a bench. The gain is the index's RAM a page, the cost
+  RFC 0082 was built to bring down: here nearly doubled, and the index
+  grows with the pages (the 50M-row tier has far more of them than this
+  database).
+- **Decided** 2026-12-04, reading the `index` view; cause found with
+  `index --tree` the same day, rated then, fix ordered.
 
 ### A whole entry's read copies every delta of it
 
