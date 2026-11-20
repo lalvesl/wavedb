@@ -56,64 +56,40 @@ def table_row(row, columns):
 
 
 def table(rows):
-    """The header and the body of one workload's table."""
-    phases, written, read = WORKLOADS[rows[0]["key"]["workload"]]
-    # A phase no row of the run recorded (one added after it) gets no column.
-    ran = {p["name"] for r in rows for p in r["phases"]}
-    phases, written, read = ([p for p in ps if p in ran] for ps in (phases, written, read))
-    header = ["system", "durability", "code", "row"]
-    header += [f"{p}/s" for p in phases] + [f"KiB/{p}" for p in written]
-    header += [f"disk B/{p}" for p in read]
-    header += ["peak MB", "compacted MB"]
+    """The columns, the header and the body of one workload's table."""
+    columns = tbl.metric_columns(rows[0]["key"]["workload"], rows)
+    header = ["system", "durability", "code", "row"] + [c.header for c in columns]
     order = ("system", "variant", "durability")
     rows = sorted(rows, key=lambda r: [r["key"][k] for k in order])
-    return header, [table_row(r, phases, written, read) for r in rows]
+    return columns, header, [table_row(r, columns) for r in rows]
 
 
 def markdown_table(header, body):
-    numeric = len(header) - TEXT_COLUMNS
+    numeric = len(header) - tbl.TEXT_COLUMNS
     lines = [
         "| " + " | ".join(header) + " |",
-        "|" + "---|" * TEXT_COLUMNS + "---:|" * numeric,
+        "|" + "---|" * tbl.TEXT_COLUMNS + "---:|" * numeric,
     ]
     lines += ["| " + " | ".join(cells) + " |" for cells in body]
     return "\n".join(lines)
 
 
-def bar(value, largest):
-    """A linear bar in eighths of a cell; any non-zero value shows."""
-    eighths = round(value / largest * BAR_WIDTH * 8) if largest else 0
-    if value > 0:
-        eighths = max(eighths, 1)
-    return "█" * (eighths // 8) + ("▏▎▍▌▋▊▉"[eighths % 8 - 1] if eighths % 8 else "")
-
-
-def chart(header, body, column):
-    """One metric, best first, a block per durability."""
-    higher = header[column].endswith("/s")
-    lines = []
-    for durability in DURABILITIES:
-        picked = [
-            (cells[0].removesuffix("/-"), float(cells[column]))
-            for cells in body
-            if cells[1] == durability and cells[column] != "—"
+def chart(workload, tier, stamp, column, rows):
+    """One column of one table as an SVG: the file name and the drawing."""
+    panels = []
+    for durability in tbl.DURABILITIES:
+        cols = [
+            (f"{r['key']['system']}/{r['key']['variant']}".removesuffix("/-"),
+             tbl.value(column, r))
+            for r in rows
+            if r["key"]["durability"] == durability
         ]
-        if not picked:
-            continue
-        largest = max(value for _, value in picked)
-        if lines:
-            lines.append("")
-        lines.append(durability)
-        for system, value in sorted(picked, key=lambda p: p[1], reverse=higher):
-            shown = f"{value:,.1f}".removesuffix(".0").replace(",", " ")
-            lines.append(
-                f"  {system:<14} {bar(value, largest):<{BAR_WIDTH}} {shown:>11}"
-            )
-    if not lines:
+        panels.append((durability, cols))
+    if all(v is None for _, cols in panels for _, v in cols):
         return None
-    better = "higher" if higher else "lower"
-    title = f"**{header[column]}** ({better} is better)"
-    return "\n".join([title, "", "```text", *lines, "```"])
+    shown = f"{workload} ({tier}) · {stamp}"
+    drawing = svg.column_chart(column.header, shown, tbl.higher_is_better(column), panels)
+    return f"{workload}-{tier}-{tbl.slug(column)}.svg", drawing
 
 
 def joined(items):
@@ -178,6 +154,10 @@ def description(lane, rows):
 
 
 def section(lane, stamp, rows):
+    """The section's markdown, and the SVG files it links: `{path: drawing}`.
+
+    Paths are relative to the directory holding `index.md`.
+    """
     shas = sorted({r["key"]["wavedb_git_sha"] for r in rows} - {"", None})
     heading = f"## `{stamp}` · {lane}"
     if shas:
@@ -193,8 +173,8 @@ def section(lane, stamp, rows):
     tables = []
     for (workload, tier), group in sorted(groups.items()):
         name = workload if len(tiers) == 1 else f"{workload} ({tier})"
-        tables.append((name, *table(group)))
-    for name, header, body in tables:
+        tables.append((workload, tier, name, group, *table(group)))
+    for _, _, name, _, _, header, body in tables:
         blocks += [f"### {name}", markdown_table(header, body)]
     note = (
         "`disk B/<phase>`: what the block layer served per operation (`read_bytes`\n"
