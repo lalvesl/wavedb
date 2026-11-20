@@ -71,14 +71,17 @@ fn a_postgres_micro_row_runs_against_a_live_server() {
     use wavedb_bench::systems::drivers::postgres::{
         Factory, init, start, stop,
     };
+    use wavedb_bench::systems::socket::SocketDir;
 
     let scratch = Scratch::new("pg");
     init(&scratch.0).expect("initdb");
-    let server = start(&scratch.0, "off").expect("start");
+    let socket_dir = Arc::new(SocketDir::create().expect("socket dir"));
+    let server = start(&scratch.0, socket_dir.path(), "off").expect("start");
     let shared = Arc::new(Mutex::new(Some(server)));
 
     let factory = Factory {
-        socket_dir: scratch.0.clone(),
+        dir: scratch.0.clone(),
+        socket_dir: Arc::clone(&socket_dir),
         create: true,
         sync: "off",
         server: Arc::clone(&shared),
