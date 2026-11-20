@@ -24,15 +24,17 @@ use std::sync::{Arc, Mutex};
 use super::resp::{Reply, Resp};
 use crate::systems::Durability;
 use crate::systems::server::{self, Server};
+use crate::systems::socket;
 
 /// A running server, shared so a phase boundary can restart it.
 pub type Shared = Arc<Mutex<Option<Server>>>;
 
 /// The socket path, kept short on purpose: a unix socket is capped at ~107
-/// bytes, which a nested temp directory can reach on its own.
+/// bytes, which a nested temp directory can reach on its own — past that it
+/// moves to a short directory under `/tmp` (see [`socket`]).
 #[must_use]
 pub fn sock(dir: &Path) -> PathBuf {
-    dir.join("s")
+    socket::path_for(dir, "s")
 }
 
 /// The `appendfsync` policy a durability row runs under.
@@ -73,6 +75,7 @@ pub fn start(dir: &Path, d: Durability) -> Result<Server, String> {
     let data = dir.join("data");
     std::fs::create_dir_all(&data).map_err(|e| format!("mkdir: {e}"))?;
     let log = dir.join("valkey.log");
+    socket::prepare(&sock(dir))?;
     let owned = [
         sock(dir).display().to_string(),
         data.display().to_string(),
@@ -122,10 +125,12 @@ pub fn start(dir: &Path, d: Durability) -> Result<Server, String> {
 /// # Errors
 /// `valkey-cli` refusing, or the process failing to reap.
 pub fn stop(v: Server, dir: &Path) -> Result<(), String> {
-    v.stop(
+    let stopped = v.stop(
         "valkey-cli",
         &["-s", &sock(dir).display().to_string(), "SHUTDOWN"],
-    )
+    );
+    socket::release(&sock(dir));
+    stopped
 }
 
 /// Stop whatever is in `held` and start a replacement under the same

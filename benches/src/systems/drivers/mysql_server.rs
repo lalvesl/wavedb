@@ -13,14 +13,16 @@ use mysql::prelude::Queryable as _;
 use mysql::{Conn, OptsBuilder};
 
 use crate::systems::server::{self, Server};
+use crate::systems::socket;
 
 use super::mysql::{Shared, sql};
 
 /// The socket path, kept short on purpose: a unix socket is capped at ~107
-/// bytes, which a nested temp directory can reach on its own.
+/// bytes, which a nested temp directory can reach on its own — past that it
+/// moves to a short directory under `/tmp` (see [`socket`]).
 #[must_use]
 pub fn sock(dir: &Path) -> PathBuf {
-    dir.join("s")
+    socket::path_for(dir, "s")
 }
 
 /// What the server runs without, beyond the cache budget every system shares.
@@ -84,6 +86,7 @@ pub fn init(dir: &Path) -> Result<(), String> {
 /// The process failing to spawn, or never becoming connectable.
 pub fn start(dir: &Path, flush: &'static str) -> Result<Server, String> {
     let log = dir.join("mysqld.log");
+    socket::prepare(&sock(dir))?;
     let owned = [
         format!("--datadir={}", dir.join("data").display()),
         format!("--socket={}", sock(dir).display()),
@@ -116,7 +119,7 @@ pub fn start(dir: &Path, flush: &'static str) -> Result<Server, String> {
 /// # Errors
 /// `mysqladmin` refusing, or the process failing to reap.
 pub fn stop(my: Server, dir: &Path) -> Result<(), String> {
-    my.stop(
+    let stopped = my.stop(
         "mysqladmin",
         &[
             "--socket",
@@ -125,7 +128,9 @@ pub fn stop(my: Server, dir: &Path) -> Result<(), String> {
             "root",
             "shutdown",
         ],
-    )
+    );
+    socket::release(&sock(dir));
+    stopped
 }
 
 /// Connect to an already-running server in `dir`, optionally selecting a
