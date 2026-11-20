@@ -1,0 +1,4 @@
+# Keep the talk deck and its fixtures out of the repository's language
+# statistics (GitHub Linguist): they are slides, not code.
+docs/presentation/** linguist-documentation
+slides/tests/golden/** linguist-documentation
