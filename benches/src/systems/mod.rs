@@ -15,6 +15,7 @@ pub mod engine;
 pub mod object_store;
 pub mod server;
 pub mod shop;
+pub mod socket;
 pub mod wavedb;
 
 // The server bracket. Behind a feature so `bench-gen` — a build input of every

@@ -14,6 +14,7 @@ use crate::harness::{Driver, DriverFactory};
 use crate::plan::op::ShopOp;
 use crate::shop::PAGE;
 use crate::systems::drivers::postgres::{Shared, connect_at, restart_server};
+use crate::systems::socket::SocketDir;
 
 use super::SETTLE_AFTER;
 
@@ -59,7 +60,8 @@ const SEL_ITEMS: &str = "SELECT name FROM product WHERE shopping_id = $1 \
                          ORDER BY name LIMIT $2";
 
 pub struct Factory {
-    pub socket_dir: PathBuf,
+    pub dir: PathBuf,
+    pub socket_dir: Arc<SocketDir>,
     pub sync: &'static str,
     pub server: Shared,
 }
@@ -67,7 +69,8 @@ pub struct Factory {
 pub struct ShopPostgres {
     client: Client,
     stmts: Stmts,
-    socket_dir: PathBuf,
+    dir: PathBuf,
+    socket_dir: Arc<SocketDir>,
     sync: &'static str,
     server: Shared,
 }
@@ -104,11 +107,12 @@ impl DriverFactory for Factory {
     }
 
     fn build(&self, _shard: usize) -> Result<ShopPostgres, String> {
-        let mut client = connect_at(&self.socket_dir)?;
+        let mut client = connect_at(self.socket_dir.path())?;
         Ok(ShopPostgres {
             stmts: Stmts::prepare(&mut client)?,
             client,
-            socket_dir: self.socket_dir.clone(),
+            dir: self.dir.clone(),
+            socket_dir: Arc::clone(&self.socket_dir),
             sync: self.sync,
             server: Arc::clone(&self.server),
         })
@@ -218,8 +222,13 @@ impl Driver for ShopPostgres {
         if done != SETTLE_AFTER {
             return Ok(());
         }
-        restart_server(&self.server, &self.socket_dir, self.sync)?;
-        let mut client = connect_at(&self.socket_dir)?;
+        restart_server(
+            &self.server,
+            &self.dir,
+            self.socket_dir.path(),
+            self.sync,
+        )?;
+        let mut client = connect_at(self.socket_dir.path())?;
         self.stmts = Stmts::prepare(&mut client)?;
         self.client = client;
         Ok(())
