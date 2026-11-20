@@ -21,6 +21,7 @@ use crate::footprint::Point;
 use crate::harness::shop::ShopWorkload;
 use crate::systems::drivers::shop as drv;
 use crate::systems::server::{CACHE_GB, CACHE_MYSQL, CACHE_POSTGRES, Server};
+use crate::systems::socket::SocketDir;
 use crate::systems::{Durability, drivers};
 
 /// # Errors
@@ -39,10 +40,12 @@ pub fn postgres(run: &RowRun, d: Durability) -> Result<RowRecord, String> {
     let data = dir.join("data");
     let mut points = Points::of(&data, postgres_is_log);
 
-    let held = share(pg::start(&dir, sync)?);
+    let socket_dir = Arc::new(SocketDir::create()?);
+    let sock = socket_dir.path().to_path_buf();
+    let held = share(pg::start(&dir, &sock, sync)?);
     points.take(Point::Baseline)?;
     {
-        let mut client = pg::connect_at(&dir)?;
+        let mut client = pg::connect_at(&sock)?;
         client
             .batch_execute(drv::postgres::DDL)
             .map_err(|e| format!("postgres: {e}"))?;
@@ -50,7 +53,8 @@ pub fn postgres(run: &RowRun, d: Durability) -> Result<RowRecord, String> {
     }
 
     let factory = drv::postgres::Factory {
-        socket_dir: dir.clone(),
+        dir: dir.clone(),
+        socket_dir: Arc::clone(&socket_dir),
         sync,
         server: Arc::clone(&held),
     };
@@ -59,8 +63,8 @@ pub fn postgres(run: &RowRun, d: Durability) -> Result<RowRecord, String> {
     stop(&held, |s| pg::stop(s, &dir))?;
     points.take(Point::Settled)?;
 
-    let running = share(pg::start(&dir, sync)?);
-    pg::compact(&dir)?;
+    let running = share(pg::start(&dir, &sock, sync)?);
+    pg::compact(&sock)?;
     stop(&running, |s| pg::stop(s, &dir))?;
     points.take(Point::Compacted)?;
 

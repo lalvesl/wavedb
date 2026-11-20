@@ -38,6 +38,7 @@ use crate::footprint::Point;
 use crate::systems::Durability;
 use crate::systems::drivers;
 use crate::systems::server::{CACHE_GB, CACHE_MYSQL, CACHE_POSTGRES, Server};
+use crate::systems::socket::SocketDir;
 
 /// # Errors
 /// The cluster would not initialise or start, or an operation was refused.
@@ -58,12 +59,15 @@ pub fn postgres(run: &RowRun, d: Durability) -> Result<RowRecord, String> {
     let data = dir.join("data");
     let mut points = Points::of(&data, postgres_is_log);
 
-    let held = share(pg::start(&dir, sync)?);
+    let socket_dir = Arc::new(SocketDir::create()?);
+    let sock = socket_dir.path().to_path_buf();
+    let held = share(pg::start(&dir, &sock, sync)?);
     if !seeded {
         points.take(Point::Baseline)?;
     }
     let factory = pg::Factory {
-        socket_dir: dir.clone(),
+        dir: dir.clone(),
+        socket_dir: Arc::clone(&socket_dir),
         create: !seeded,
         sync,
         server: Arc::clone(&held),
@@ -73,8 +77,8 @@ pub fn postgres(run: &RowRun, d: Durability) -> Result<RowRecord, String> {
     stop(&held, |s| pg::stop(s, &dir))?;
     points.take(Point::Settled)?;
 
-    let running = share(pg::start(&dir, sync)?);
-    pg::compact(&dir)?;
+    let running = share(pg::start(&dir, &sock, sync)?);
+    pg::compact(&sock)?;
     stop(&running, |s| pg::stop(s, &dir))?;
     points.take(Point::Compacted)?;
 

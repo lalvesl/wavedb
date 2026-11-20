@@ -18,6 +18,7 @@ use postgres::{Client, NoTls, Statement};
 use crate::harness::{Driver, DriverFactory};
 use crate::plan::op::MicroOp;
 use crate::systems::server::{self, Server};
+use crate::systems::socket::SocketDir;
 
 pub const DDL: &str = "
 CREATE TABLE thing (
@@ -46,9 +47,11 @@ const UPDATE: &str = "UPDATE thing SET kind = $2, score = $3, name = $4, \
 /// restart has to take it out and put a new one back.
 pub type Shared = Arc<Mutex<Option<Server>>>;
 
-/// The socket directory of an already-running server.
+/// An already-running server: its run directory (data, log) and the short
+/// directory its socket lives in.
 pub struct Factory {
-    pub socket_dir: PathBuf,
+    pub dir: PathBuf,
+    pub socket_dir: Arc<SocketDir>,
     pub create: bool,
     /// `on` or `off` — kept so a restart brings the server back under the
     /// same durability it was measured with.
@@ -61,7 +64,8 @@ pub struct PostgresDriver {
     insert: Statement,
     select: Statement,
     update: Statement,
-    socket_dir: PathBuf,
+    dir: PathBuf,
+    socket_dir: Arc<SocketDir>,
     sync: &'static str,
     server: Shared,
 }
@@ -76,7 +80,7 @@ impl DriverFactory for Factory {
     }
 
     fn build(&self, _shard: usize) -> Result<PostgresDriver, String> {
-        let mut client = connect(&self.socket_dir)?;
+        let mut client = connect(self.socket_dir.path())?;
         if self.create {
             client.batch_execute(DDL).map_err(sql)?;
         }
@@ -85,7 +89,8 @@ impl DriverFactory for Factory {
             select: client.prepare(SELECT).map_err(sql)?,
             update: client.prepare(UPDATE).map_err(sql)?,
             client,
-            socket_dir: self.socket_dir.clone(),
+            dir: self.dir.clone(),
+            socket_dir: Arc::clone(&self.socket_dir),
             sync: self.sync,
             server: Arc::clone(&self.server),
         })
@@ -217,14 +222,14 @@ impl PostgresDriver {
         let old = slot
             .take()
             .ok_or_else(|| "the server is already gone".to_string())?;
-        stop(old, &self.socket_dir)?;
+        stop(old, &self.dir)?;
         if drop_files {
-            crate::page_cache::drop_dir(&self.socket_dir)?;
+            crate::page_cache::drop_dir(&self.dir)?;
         }
-        *slot = Some(start(&self.socket_dir, self.sync)?);
+        *slot = Some(start(&self.dir, self.socket_dir.path(), self.sync)?);
         drop(slot);
 
-        self.client = connect(&self.socket_dir)?;
+        self.client = connect(self.socket_dir.path())?;
         self.insert = self.client.prepare(INSERT).map_err(sql)?;
         self.select = self.client.prepare(SELECT).map_err(sql)?;
         self.update = self.client.prepare(UPDATE).map_err(sql)?;
@@ -232,11 +237,16 @@ impl PostgresDriver {
     }
 }
 
-/// Start a server in `dir`, and wait until it answers.
+/// Start a server over the data in `dir`, listening on a socket in `sock`
+/// (short: see [`SocketDir`]), and wait until it answers.
 ///
 /// # Errors
 /// The process failing to spawn, or never becoming connectable.
-pub fn start(dir: &Path, sync: &'static str) -> Result<Server, String> {
+pub fn start(
+    dir: &Path,
+    sock: &Path,
+    sync: &'static str,
+) -> Result<Server, String> {
     let log = dir.join("postgres.log");
     let mut pg = Server::spawn(
         "postgres",
@@ -244,9 +254,9 @@ pub fn start(dir: &Path, sync: &'static str) -> Result<Server, String> {
             "-D",
             &dir.join("data").display().to_string(),
             "-k",
-            &dir.display().to_string(),
-            // No TCP: the socket is in the run's own directory, so two rows
-            // cannot reach each other's server even by accident.
+            &sock.display().to_string(),
+            // No TCP: the socket is in a directory of the run's own, so two
+            // rows cannot reach each other's server even by accident.
             "-c",
             "listen_addresses=",
             "-c",
@@ -256,7 +266,7 @@ pub fn start(dir: &Path, sync: &'static str) -> Result<Server, String> {
         ],
         &log,
     )?;
-    pg.wait_ready("postgres", server::STARTUP_SECS, || connect(dir).is_ok())
+    pg.wait_ready("postgres", server::STARTUP_SECS, || connect(sock).is_ok())
         .map_err(|e| format!("{e}\n{}", server::log_tail(&log, 10)))?;
     Ok(pg)
 }
@@ -293,9 +303,9 @@ pub fn init(dir: &Path) -> Result<(), String> {
     .map(|_| ())
 }
 
-fn connect(dir: &Path) -> Result<Client, String> {
+fn connect(sock: &Path) -> Result<Client, String> {
     Client::connect(
-        &format!("host={} user=bench dbname=postgres", dir.display()),
+        &format!("host={} user=bench dbname=postgres", sock.display()),
         NoTls,
     )
     .map_err(sql)
@@ -307,18 +317,18 @@ fn connect(dir: &Path) -> Result<Client, String> {
 ///
 /// # Errors
 /// The server refused the connection or the rewrite.
-pub fn compact(dir: &Path) -> Result<(), String> {
-    let mut client = connect(dir)?;
+pub fn compact(sock: &Path) -> Result<(), String> {
+    let mut client = connect(sock)?;
     client.batch_execute("VACUUM FULL").map_err(sql)
 }
 
-/// Connect to an already-running cluster in `dir`. The shop driver's entry
+/// Connect to an already-running cluster through the socket directory `sock`. The shop driver's entry
 /// point into the same connection settings the micro driver uses.
 ///
 /// # Errors
 /// The server refused the connection.
-pub fn connect_at(dir: &Path) -> Result<Client, String> {
-    connect(dir)
+pub fn connect_at(sock: &Path) -> Result<Client, String> {
+    connect(sock)
 }
 
 /// Stop whatever is in `held` and start a replacement under the same
@@ -333,6 +343,7 @@ pub fn connect_at(dir: &Path) -> Result<Client, String> {
 pub fn restart_server(
     held: &Shared,
     dir: &Path,
+    sock: &Path,
     sync: &'static str,
 ) -> Result<(), String> {
     let mut slot = held
@@ -342,6 +353,6 @@ pub fn restart_server(
         .take()
         .ok_or_else(|| "the server is already gone".to_string())?;
     stop(old, dir)?;
-    *slot = Some(start(dir, sync)?);
+    *slot = Some(start(dir, sock, sync)?);
     Ok(())
 }
