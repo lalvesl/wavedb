@@ -2,37 +2,38 @@
 
 nix run .#post-benchs -- benches/results/rows/<lane> [--stdout]
 
-One section per run stamp: a generated description, the tables and text bar
-charts. A stamp that already has a section for the lane is left as it is (the
-index is append-only), so running this twice changes nothing. `--stdout`
-prints every run of the lane, recorded or not, and writes nothing.
+One section per run stamp: a generated description, the tables and, per table
+column, an SVG chart of vertical columns (relaxed left, durable right, each
+panel on its own linear scale from zero) under
+`benches/results/charts/<lane>/<stamp>/`. A stamp that already has a section
+for the lane is left as it is (the index is append-only for run sections), so
+running this twice changes nothing.
+
+At the end of the index sits the WaveDB history, between
+`<!-- wavedb-history:start -->` and `<!-- wavedb-history:end -->`: every
+`wavedb` row of every lane, run by run, as SVGs under
+`benches/results/charts/history/`. Each run deletes that block and those files
+and rebuilds them, so new sections always land before it. Output is
+deterministic: the same rows give the same bytes.
+
+`--stdout` prints every run of the lane, recorded or not, and writes nothing
+(no section, no SVG, no history).
 """
 
 import argparse
 import json
-import math
 import re
 import sys
 import textwrap
 from pathlib import Path
 
-# workload -> (phases shown as rates, phases shown as KiB written per
-# operation, phases shown as KiB the disk served per operation)
-WORKLOADS = {
-    "micro": (
-        ["insert", "read_hot", "read_cold", "read_disk", "update"],
-        ["insert", "update"],
-        ["read_hot", "read_cold", "read_disk", "update"],
-    ),
-    "shop": (
-        ["signup", "checkout", "profile", "order_page", "order_detail"],
-        ["checkout"],
-        ["profile", "order_page", "order_detail"],
-    ),
-}
-# Variants whose reads reach a separate object-store process: the row's IO
-# counters see the local disk alone, so a read column would understate them.
-NO_DISK_READS = {"object"}
+# `python3 -I` leaves the script's own directory off `sys.path`.
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+
+import post_benchs_history as history  # noqa: E402
+import post_benchs_svg as svg  # noqa: E402
+import post_benchs_table as tbl  # noqa: E402
+
 PEERS = {
     "sqlite": "SQLite",
     "postgres": "PostgreSQL",
@@ -40,30 +41,10 @@ PEERS = {
     "mongodb": "MongoDB",
     "valkey": "Valkey",
 }
-DURABILITIES = ("durable", "relaxed")
-TEXT_COLUMNS = 4
-BAR_WIDTH = 40
 
 
-def number(value):
-    """One decimal, without a trailing `.0`; a dash when not recorded."""
-    if value is None:
-        return "—"
-    return f"{math.floor(value * 10 + 0.5) / 10:.1f}".removesuffix(".0")
-
-
-def per_op(phase, field, unit=1):
-    """`field` of a phase per operation, in `unit` bytes; `None` when not recorded."""
-    if not phase or not phase.get("count") or field not in phase:
-        return None
-    return phase[field] / phase["count"] / unit
-
-
-def table_row(row, phases, written, read):
+def table_row(row, columns):
     key = row["key"]
-    by_phase = {p["name"]: p for p in row["phases"]}
-    bytes_at = {f["point"]: f["allocated_bytes"] for f in row["footprints"]}
-    peaks = [bytes_at[p] for p in ("hot", "settled") if p in bytes_at]
     sha = key["wavedb_git_sha"]
     cells = [
         f"{key['system']}/{key['variant']}",
@@ -71,16 +52,7 @@ def table_row(row, phases, written, read):
         f"`{sha}`" if sha else "—",
         row["digest"][:8],
     ]
-    cells += [number(by_phase.get(p, {}).get("ops_per_sec")) for p in phases]
-    cells += [number(per_op(by_phase.get(p), "bytes_written", 1024)) for p in written]
-    no_reads = key["variant"] in NO_DISK_READS
-    for name in read:
-        served = None if no_reads else per_op(by_phase.get(name), "read_bytes")
-        cells.append("—" if served is None else str(round(served)))
-    compacted = bytes_at.get("compacted")
-    cells.append(str(math.floor(max(peaks) / 1e6 + 0.5)) if peaks else "—")
-    cells.append(number(None if compacted is None else compacted / 1e6))
-    return cells
+    return cells + [tbl.show(c, tbl.value(c, row)) for c in columns]
 
 
 def table(rows):
