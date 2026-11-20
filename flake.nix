@@ -180,8 +180,10 @@
         # `bench-seeded-large`). `nix flake show` lists them all.
 
         apps = bench.apps // {
-          # Appends a lane's unrecorded runs (tables and text charts) to
-          # `benches/results/index.md`.
+          # Appends a lane's unrecorded runs (tables and SVG charts) to
+          # `benches/results/index.md`, and rebuilds the WaveDB history at its
+          # end. The script is split in modules, so the whole directory is
+          # copied into the store.
           #
           #   nix run .#post-benchs -- benches/results/rows/<lane> [--stdout]
           post-benchs = {
@@ -191,7 +193,7 @@
                 name = "post-benchs";
                 runtimeInputs = [ pkgs.python3 ];
                 text = ''
-                  python3 -I ${./scripts/post_benchs.py} "$@"
+                  python3 -I ${./scripts}/post_benchs.py "$@"
                 '';
               }
             }/bin/post-benchs";

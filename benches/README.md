@@ -246,6 +246,13 @@ Runs are recorded to `results/<host-key>/<timestamp>-<sha>.json`, one appended
 line per run in `results/index.md`. The corpus is **append-only**: a past run is
 never edited to look better.
 
+`nix run .#post-benchs -- results/rows/<lane>` appends a lane's unrecorded runs
+to `results/index.md`: tables plus one SVG chart per column under
+`results/charts/<lane>/<stamp>/` (relaxed left, durable right). The index ends
+with a **WaveDB history** between `wavedb-history` markers, every `wavedb` row
+of every lane run by run, with the lane marked on the x axis; each run of the
+script rebuilds that block and `results/charts/history/` from the rows.
+
 > **Two rows are comparable only when their host keys match.** A different
 > machine is a different lane, never a trend line.
 
