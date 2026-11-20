@@ -180,29 +180,54 @@ def section(lane, stamp, rows):
         "`disk B/<phase>`: what the block layer served per operation (`read_bytes`\n"
         "of `/proc/<pid>/io`, a server's processes included)."
     )
-    if any(r["key"]["variant"] in NO_DISK_READS for r in rows):
+    if any(r["key"]["variant"] in tbl.NO_DISK_READS for r in rows):
         note += (
             " A dash for\n`wavedb/object`, whose reads go to the object store's"
             " own process."
         )
     blocks.append(note)
     blocks.append(
-        "Bars are linear and scaled to the largest value of their durability group,\n"
-        "so lengths compare within a group only."
+        "Charts: one per table column, relaxed on the left and durable on the right;\n"
+        "each panel is scaled linearly from zero on its own, so heights compare\n"
+        "within a panel only."
     )
-    for name, header, body in tables:
+    files = {}
+    for workload, tier, name, group, columns, _, _ in tables:
         blocks.append(f"#### {name} charts")
-        charts = (chart(header, body, i) for i in range(TEXT_COLUMNS, len(header)))
-        blocks += [c for c in charts if c]
+        images = []
+        for column in columns:
+            made = chart(workload, tier, stamp, column, group)
+            if made is None:
+                continue
+            file, drawing = made
+            path = f"charts/{lane}/{stamp}/{file}"
+            files[path] = drawing
+            images.append(f"![{name}: {column.header}]({path})")
+        blocks.append("\n\n".join(images))
     blocks.append(
         "Rows: every digest in the tables above (`row`), under\n"
         f"`benches/results/rows/{lane}/`."
     )
-    return "\n\n".join(blocks) + "\n"
+    return "\n\n".join(blocks) + "\n", files
+
+
+def load_runs(lane_dir, files):
+    runs = {}
+    for path in files:
+        row = json.loads(path.read_text(encoding="utf-8"))
+        workload = row["key"]["workload"]
+        if workload not in tbl.WORKLOADS:
+            sys.exit(f"post-benchs: {path.name}: unknown workload `{workload}`")
+        runs.setdefault(row["timestamp"], []).append(row)
+    return runs
 
 
 def main():
-    parser = argparse.ArgumentParser(prog="post-benchs", description=__doc__)
+    parser = argparse.ArgumentParser(
+        prog="post-benchs",
+        description=__doc__,
+        formatter_class=argparse.RawDescriptionHelpFormatter,
+    )
     parser.add_argument("lane", type=Path, help="benches/results/rows/<lane>")
     parser.add_argument(
         "--stdout", action="store_true", help="print every run's section, write nothing"
@@ -217,17 +242,10 @@ def main():
     if not index.is_file():
         sys.exit(f"post-benchs: {index} not found")
 
-    runs = {}
-    for path in files:
-        row = json.loads(path.read_text(encoding="utf-8"))
-        workload = row["key"]["workload"]
-        if workload not in WORKLOADS:
-            sys.exit(f"post-benchs: {path.name}: unknown workload `{workload}`")
-        runs.setdefault(row["timestamp"], []).append(row)
-
-    text = index.read_text(encoding="utf-8")
+    runs = load_runs(lane_dir, files)
+    text = history.strip_block(index.read_text(encoding="utf-8"))
     lane = lane_dir.name
-    new = []
+    new, drawings = [], {}
     for stamp, rows in sorted(runs.items()):
         recorded = not args.stdout
         if recorded and f"## `{stamp}` · {lane}" in text:
@@ -237,17 +255,25 @@ def main():
         if recorded and not unlisted:
             print(f"{stamp}: rows already listed", file=sys.stderr)
             continue
-        new.append(section(lane, stamp, rows))
+        markdown, made = section(lane, stamp, rows)
+        new.append(markdown)
+        drawings.update(made)
         print(f"{stamp}: {len(rows)} rows", file=sys.stderr)
 
-    if not new:
-        return
     added = "".join("\n" + s for s in new)
     if args.stdout:
         sys.stdout.write(added)
-    else:
-        index.write_text(text.rstrip("\n") + "\n" + added, encoding="utf-8")
-        print(f"appended {len(new)} section(s) to {index}", file=sys.stderr)
+        return
+    results = index.parent
+    for path, drawing in sorted(drawings.items()):
+        target = results / path
+        target.parent.mkdir(parents=True, exist_ok=True)
+        target.write_text(drawing, encoding="utf-8")
+    block = history.build(results)
+    index.write_text(
+        text.rstrip("\n") + "\n" + added + "\n" + block, encoding="utf-8"
+    )
+    print(f"appended {len(new)} section(s) to {index}; history rebuilt", file=sys.stderr)
 
 
 if __name__ == "__main__":
