@@ -1,0 +1,25 @@
+<section id="evolution" class="dark">
+<div class="head">
+<p class="eyebrow rise">As estruturas</p>
+<h2 class="rise" style="--i:1">Cinco versões até aqui</h2>
+</div>
+<div class="host" style="width:1664px">
+<svg style="position:absolute; left:0; top:0" width="1664" height="150" viewBox="0 0 1664 150" aria-label="Uma onda passando pelas cinco versões, a quinta em destaque">
+<path d="M 0 100 L 157 100 C 325 100, 325 50, 494 50 C 663 50, 663 100, 832 100 C 1001 100, 1001 50, 1170 50 C 1339 50, 1339 100, 1507 100 L 1664 100" fill="none" stroke="#2A4A66" stroke-width="6" stroke-linecap="round" stroke-dasharray="2200" stroke-dashoffset="0"><animate attributeName="stroke-dashoffset" from="2200" to="0" dur="1.4s" begin="0s"/></path>
+<circle cx="157" cy="100" r="14" fill="#5EE0D0"/>
+<circle cx="494" cy="50" r="14" fill="#5EE0D0"/>
+<circle cx="832" cy="100" r="14" fill="#5EE0D0"/>
+<circle cx="1170" cy="50" r="14" fill="#5EE0D0"/>
+<circle cx="1507" cy="100" r="30" fill="none" stroke="#FF8A65" stroke-width="3" opacity="0.6"><animate attributeName="r" values="22;38;22" dur="2.4s" begin="0s" repeatCount="indefinite"/></circle>
+<circle cx="1507" cy="100" r="20" fill="#FF8A65"/>
+</svg>
+<div class="evo-grid">
+<div class="card rise" style="--i:2"><p class="vnum">V1</p><p class="bt">HashMap</p><p class="sm soft">Id → bytes. Simples e rápida, mas tudo na RAM e sem ordem.</p></div>
+<div class="card rise" style="--i:3"><p class="vnum">V2</p><p class="bt">Hashing linear</p><p class="sm soft">Páginas no disco; cresce um balde por vez, na vez do ponteiro.</p></div>
+<div class="card rise" style="--i:4"><p class="vnum">V3</p><p class="bt">Hashing extensível</p><p class="sm soft">Diretório de 2^d entradas, várias na mesma página. A main3.</p></div>
+<div class="card rise" style="--i:5"><p class="vnum">V4</p><p class="bt">B+tree + quantização</p><p class="sm soft">A ordem chegou. Os problemas também.</p></div>
+<div class="card accent rise" style="--i:6"><p class="vnum-hot">V5</p><p class="bt">Janelas de bits</p><p class="sm soft">Ordem, deltas e RAM previsível. A de hoje.</p></div>
+</div>
+</div>
+<aside>Cada versão resolveu o problema da anterior e criou o seu. Vou passar rápido pelas quatro primeiras e gastar o tempo na quinta.</aside>
+</section>
