@@ -1,0 +1,55 @@
+<section id="leaf">
+<div class="head">
+<p class="eyebrow rise">V5 · a folha</p>
+<h2 class="rise" style="--i:1">A folha: o quantum é uma diferença</h2>
+</div>
+<p class="lightbytes">Os bits da chave, do ponto de vista de uma folha</p>
+<div class="anat">
+<div class="cell c-e pop" style="width:470px; --i:2"><p class="cell-t">bits do caminho (os pais)</p></div>
+<div class="cell c-a pop" style="width:300px; --i:3"><p class="cell-t">prefix · 16</p></div>
+<div class="cell c-d pop" style="width:340px; --i:4"><p class="cell-t">residue · width</p></div>
+<div class="cell c-b pop" style="width:330px; --i:5"><p class="cell-t">quantum · 16 bits</p></div>
+<div class="cell c-e pop" style="width:200px; --i:6"><p class="cell-t">resto</p></div>
+</div>
+<p class="mono sm rise" style="--i:6; margin-bottom:6px">d = bits(chave, o + cons, width) − residue</p>
+<p class="sm soft rise" style="--i:6; margin-bottom:16px">d &lt; 0: folha anterior · d &gt; 0xFFFF: última entrada · senão: a última entrada com q ≤ d (busca binária nas palavras mascaradas)</p>
+<div class="host" style="width:1664px; height:130px">
+<!-- ruler: 65 536 quanta over 0..1664; entries at q 0, 6000, 14000, 21000, 33000, 41000, 52000, 60000 -->
+<svg style="position:absolute; left:0; top:0" width="1664" height="130" viewBox="0 0 1664 130" aria-label="Uma régua de 65 536 quanta com oito páginas; uma chave desliza por ela e cai na página cujo quantum é o último antes dela">
+<rect x="0" y="40" width="152" height="44" fill="#CDEFEA" stroke="#0A1F33" stroke-width="2"/>
+<rect x="152" y="40" width="203" height="44" fill="#E2ECE8" stroke="#0A1F33" stroke-width="2"/>
+<rect x="355" y="40" width="178" height="44" fill="#CDEFEA" stroke="#0A1F33" stroke-width="2"/>
+<rect x="533" y="40" width="305" height="44" fill="#E2ECE8" stroke="#0A1F33" stroke-width="2"/>
+<rect x="838" y="40" width="203" height="44" fill="#CDEFEA" stroke="#0A1F33" stroke-width="2"/>
+<rect x="1041" y="40" width="279" height="44" fill="#E2ECE8" stroke="#0A1F33" stroke-width="2"/>
+<rect x="1320" y="40" width="203" height="44" fill="#CDEFEA" stroke="#0A1F33" stroke-width="2"/>
+<rect x="1523" y="40" width="139" height="44" fill="#E2ECE8" stroke="#0A1F33" stroke-width="2"/>
+<g><animateTransform attributeName="transform" type="translate" values="0 0;640 0;1400 0;260 0;0 0" dur="10s" begin="0s" repeatCount="indefinite"/>
+<path d="M60 8 L76 8 L68 34 Z" fill="#E0663F"/>
+<path d="M68 34 L68 92" stroke="#E0663F" stroke-width="4"/>
+</g>
+</svg>
+<p class="lbl soft" style="left:0; top:96px; width:300px">q = 0, início da folha</p>
+<p class="lbl soft" style="left:1064px; top:96px; width:600px; text-align:right">65 535 quanta depois</p>
+<p class="lbl" style="left:420px; top:96px; width:620px; color:#0A1F33">…0FFF0 → …10010: a mesma folha</p>
+</div>
+<div class="two" style="margin-top:12px">
+<div class="stack">
+<p class="lightbytes">O bloco da folha: uma alocação</p>
+<div class="anat">
+<div class="cell c-e pop" style="width:200px; --i:7"><p class="cell-t">residue</p></div>
+<div class="cell c-d pop" style="width:240px; --i:8"><p class="cell-t">grupos · 10 B</p></div>
+<div class="cell c-a pop" style="width:340px; --i:9"><p class="cell-t">entradas · 5 B</p></div>
+</div>
+</div>
+<div class="stack">
+<p class="lightbytes">Uma entrada: 40 bits (48 numa lista)</p>
+<div class="anat">
+<div class="cell c-b pop" style="width:200px; --i:8"><p class="cell-t">q · 16</p></div>
+<div class="cell c-c pop" style="width:180px; --i:9"><p class="cell-t">flags · 3</p></div>
+<div class="cell c-a pop" style="width:400px; --i:10"><p class="cell-t">endereço+tam · 21</p></div>
+</div>
+</div>
+</div>
+<aside>A folha guarda o próprio início e mede o quantum como diferença em relação a ele: d é os bits da chave menos o residue. Com isso, um carry no meio da chave, como …0FFF0 para …10010, não quebra a folha, coisa que acontecia na V4 a cada potência de dois. O bloco da folha é uma alocação só: o residue quando não cabe no nó, os grupos de 10 bytes e as entradas de 5. Uma entrada tem o quantum nos bits altos, três flags (pending, evicted, run) e endereço mais tamanho; numa lista, mais 12 bits de contagem. Com o q nos bits altos, a busca binária compara as palavras mascaradas direto, e inserir no meio é um resize e um copy_within. Uma folha com 1 024 entradas se divide no meio.</aside>
+</section>
