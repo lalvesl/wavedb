@@ -1,0 +1,37 @@
+<section id="memory">
+<div class="head">
+<p class="eyebrow rise">V5 · memória</p>
+<h2 class="rise" style="--i:1">RAM para 1 leitura por busca</h2>
+</div>
+<div class="split" style="grid-template-columns: 640px 1fr">
+<div class="stack">
+<p class="hero-l n">200×</p>
+<p class="sm soft rise" style="--i:2">menos RAM que o PostgreSQL para garantir que achar um registro custe 1 leitura de disco.</p>
+<p class="hero-l">0,01 B</p>
+<p class="sm soft rise" style="--i:3">de RAM por registro no WaveDB: 5 B por página de ~750 registros. Um B-tree denso gasta ~20 B por linha, em cada índice que precisa ficar quente.</p>
+<h3 class="rise" style="--i:4">1 bilhão de linhas: ~10 MB contra ~20 GB por índice.</h3>
+</div>
+<div class="stack">
+<p class="lightbytes">O que precisa estar na RAM · bench micro, 200 000 registros · escala linear</p>
+<div class="host" style="width:960px; height:330px">
+<!-- rows y=10+80i h44; names 0..330; bars x340, max 380 -->
+<svg style="position:absolute; left:0; top:0" width="960" height="330" viewBox="0 0 960 330" aria-label="RAM para 1 leitura por busca: WaveDB cerca de 20 KB e InnoDB pela PK cerca de 60 KB quase não aparecem; PostgreSQL cerca de 4,5 MB e InnoDB por índice secundário cerca de 5 MB enchem a barra">
+<rect x="340" y="10" width="3" height="44" rx="1" fill="#FF8A65"/>
+<rect x="340" y="90" width="5" height="44" rx="2" fill="#5D7C96"/>
+<rect x="340" y="170" width="342" height="44" rx="6" fill="#5D7C96"><animate attributeName="width" values="0;0;342" dur="1.3s" begin="0s"/></rect>
+<rect x="340" y="250" width="380" height="44" rx="6" fill="#5D7C96"><animate attributeName="width" values="0;0;380" dur="1.5s" begin="0s"/></rect>
+</svg>
+<p class="vl" style="left:0; top:18px; width:330px; color:#E0663F">WaveDB, índice inteiro</p>
+<p class="vl" style="left:0; top:98px; width:330px; color:#0A1F33">InnoDB, pela PK</p>
+<p class="vl" style="left:0; top:178px; width:330px; color:#0A1F33">PostgreSQL, pela PK</p>
+<p class="vl" style="left:0; top:258px; width:330px; color:#0A1F33">InnoDB, secundário</p>
+<p class="vl" style="left:359px; top:18px; width:240px; color:#E0663F">~20 KB</p>
+<p class="vl" style="left:361px; top:98px; width:240px; color:#44566A">~60 KB</p>
+<p class="vl" style="left:698px; top:178px; width:240px; color:#44566A">~4,5 MB</p>
+<p class="vl" style="left:736px; top:258px; width:220px; color:#44566A">~5 MB</p>
+</div>
+<p class="caption">Estimativa, não medida. WaveDB: 5 B por página + o custo fixo dos 64 shards. PostgreSQL: o heap não tem ordem, então a folha da PK (1 entrada por linha) precisa estar quente. Eles não são obrigados a manter isso na RAM: sem cache, pagam uma leitura a mais por busca.</p>
+</div>
+</div>
+<aside>A comparação: quanta RAM cada um precisa para que achar um registro custe uma leitura de disco. O WaveDB guarda na RAM uma entrada de 5 bytes por página, e a página tem centenas de registros: cerca de 20 KB para o bench inteiro, quase tudo custo fixo dos 64 shards. O Postgres precisa das folhas da PK, uma entrada por linha, cerca de 4,5 MB. O InnoDB pela PK é o rival justo, porque o índice clusterizado já é esparso nos níveis de cima; mas um índice secundário volta a ser denso. Em escala a diferença cresce: com um bilhão de linhas, uns 10 MB contra uns 20 GB por índice. Ressalva: Postgres e MySQL não exigem isso na RAM; sem cache, pagam leituras a mais. E o WaveDB paga ao abrir, reconstruindo a árvore. É isso que o próximo slide resolve.</aside>
+</section>

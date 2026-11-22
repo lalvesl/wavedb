@@ -1,0 +1,46 @@
+<section id="middle">
+<div class="head">
+<p class="eyebrow rise">V5 · insert-in-the-middle</p>
+<h2 class="rise" style="--i:1">Inserir no meio, quase de graça</h2>
+</div>
+<div class="split">
+<div class="host" style="width:900px; height:560px">
+<!-- page1 0,40,240; deltas 300..500 at y 60/140/220/300 h~56; connector 516->604 y200; page2 620,40,240; caption y430 -->
+<div class="page" style="left:0; top:40px; width:240px">
+<p class="vtag">no disco</p>
+<p class="row-k">10</p>
+<p class="row-k">20</p>
+<p class="row-k">30</p>
+<p class="row-k">40</p>
+<p class="row-k">50</p>
+<p class="row-k">60</p>
+</div>
+<p class="delta dloop" style="left:300px; top:60px; width:200px; --d:0">+ 35</p>
+<p class="delta dloop" style="left:300px; top:140px; width:200px; --d:1">− 20</p>
+<p class="delta dloop" style="left:300px; top:220px; width:200px; --d:2">~ 40</p>
+<p class="delta dloop" style="left:300px; top:300px; width:200px; --d:3">+ 52</p>
+<x-connector x1="516" y1="200" x2="604" y2="200" style="color:#E0663F; border-width:4px"></x-connector>
+<div class="page mloop" style="left:620px; top:40px; width:280px">
+<p class="vtag">fundida</p>
+<p class="row-k">10</p>
+<p class="row-k">30</p>
+<p class="row-k row-new">35 · novo</p>
+<p class="row-k row-upd">40 · alterado</p>
+<p class="row-k">50</p>
+<p class="row-k row-new">52 · novo</p>
+<p class="row-k">60</p>
+</div>
+<p class="lbl soft" style="left:0; top:440px; width:880px">Os deltas ficam ao lado da página. A rodada que acha 4 deles funde tudo numa reescrita só; até lá, a página no disco nem é lida.</p>
+</div>
+<div class="stack">
+<p class="bt rise" style="--i:2">Escritas cegas</p>
+<p class="sm soft rise" style="--i:2">Insert, update e remove viram um set ou uma lápide por chave. Nenhuma página é lida do disco para escrever.</p>
+<p class="bt rise" style="--i:3">Fusão preguiçosa</p>
+<p class="sm soft rise" style="--i:3">Quatro deltas, uma reescrita. A ordem é mantida e a lista continua paginável pelas contagens.</p>
+<p class="bt rise" style="--i:4">Só o trecho que mudou</p>
+<p class="sm soft rise" style="--i:4">Página acima do alvo é cortada numa fronteira de quantum; um append escreve só o seu trecho.</p>
+<p class="warn rise" style="--i:5">Hoje os deltas valem para as faixas ordenadas. As âncoras ainda reescrevem a página inteira: é o próximo passo.</p>
+</div>
+</div>
+<aside>Este é o coração da V5. Um insert no meio de uma lista ordenada, um update ou um remove não leem nada do disco: viram um delta, um set ou uma lápide por chave, guardado ao lado da página. Leituras juntam página e deltas. Quando uma página acumula quatro deltas, a próxima rodada do settle a reescreve uma vez. Honestidade: as âncoras dos registros ainda não têm deltas, por isso o update custa mais que o insert nos números.</aside>
+</section>
