@@ -1,0 +1,153 @@
+
+{
+  "schema": "wavedb-bench/2",
+  "digest": "e7e42b97eea543d6",
+  "timestamp": "2026-12-04T08-39Z",
+  "key": {
+    "system": "valkey",
+    "system_version": "9.1.2",
+    "variant": "-",
+    "durability": "relaxed",
+    "workload": "shop",
+    "tier": "small",
+    "dataset_revision": 1,
+    "generator_seed": 42,
+    "consumers": 1,
+    "host_key": "intel-r-core-tm-i5-8300h-cpu-2-30ghz-4c-2300mhz-500m-kingston-sa400s3-crypt4096-xfs-c0b8",
+    "cage_revision": 1,
+    "wavedb_git_sha": "",
+    "seeded": false
+  },
+  "provenance": {
+    "dirty": false,
+    "caged": true,
+    "forced": true
+  },
+  "bracket": "server",
+  "compression": "none",
+  "retains_history": false,
+  "live_records": 200000,
+  "logical_bytes": 50800000,
+  "materialise_ms": 0,
+  "seed_path": "",
+  "settings": {
+    "appendonly": "yes",
+    "appendfsync": "everysec",
+    "save": "\"\" (no RDB snapshots)",
+    "auto-aof-rewrite-percentage": "0 (rewritten by the row only)",
+    "maxmemory": "unset (the whole dataset is resident)",
+    "transport": "unix socket",
+    "client": "hand-rolled RESP2, pipelined",
+    "tenancy": "user_id field + sorted-set index",
+    "transaction": "one MULTI/EXEC per checkout"
+  },
+  "phases": [
+    {
+      "name": "signup",
+      "count": 100,
+      "wall_ns": 3694527,
+      "total_ns": 3579509,
+      "p50_ns": 30910,
+      "p95_ns": 50419,
+      "p99_ns": 118171,
+      "max_ns": 123412,
+      "bytes_written": 16384,
+      "read_bytes": 0,
+      "rchar": 17663,
+      "ops_per_sec": 27067.064
+    },
+    {
+      "name": "checkout",
+      "count": 200,
+      "wall_ns": 15528475,
+      "total_ns": 15446224,
+      "p50_ns": 74159,
+      "p95_ns": 106785,
+      "p99_ns": 141540,
+      "max_ns": 188135,
+      "bytes_written": 172032,
+      "read_bytes": 0,
+      "rchar": 171644,
+      "ops_per_sec": 12879.565
+    },
+    {
+      "name": "profile",
+      "count": 10000,
+      "wall_ns": 271490606,
+      "total_ns": 253635212,
+      "p50_ns": 24984,
+      "p95_ns": 26293,
+      "p99_ns": 32288,
+      "max_ns": 197135,
+      "bytes_written": 0,
+      "read_bytes": 0,
+      "rchar": 330049,
+      "ops_per_sec": 36833.687
+    },
+    {
+      "name": "order_page",
+      "count": 1000,
+      "wall_ns": 75402266,
+      "total_ns": 73944817,
+      "p50_ns": 79195,
+      "p95_ns": 106958,
+      "p99_ns": 121387,
+      "max_ns": 226597,
+      "bytes_written": 0,
+      "read_bytes": 0,
+      "rchar": 262136,
+      "ops_per_sec": 13262.201
+    },
+    {
+      "name": "order_detail",
+      "count": 1000,
+      "wall_ns": 90792268,
+      "total_ns": 89279282,
+      "p50_ns": 88821,
+      "p95_ns": 100684,
+      "p99_ns": 107207,
+      "max_ns": 171164,
+      "bytes_written": 0,
+      "read_bytes": 0,
+      "rchar": 234024,
+      "ops_per_sec": 11014.154
+    }
+  ],
+  "footprints": [
+    {
+      "point": "baseline",
+      "apparent_bytes": 177,
+      "allocated_bytes": 8192,
+      "log_bytes": 0,
+      "files": 3
+    },
+    {
+      "point": "hot",
+      "apparent_bytes": 177637084,
+      "allocated_bytes": 177647616,
+      "log_bytes": 0,
+      "files": 3
+    },
+    {
+      "point": "settled",
+      "apparent_bytes": 177637084,
+      "allocated_bytes": 177647616,
+      "log_bytes": 0,
+      "files": 3
+    },
+    {
+      "point": "compacted",
+      "apparent_bytes": 97841855,
+      "allocated_bytes": 97849344,
+      "log_bytes": 0,
+      "files": 3
+    }
+  ],
+  "opens": [],
+  "census": [],
+  "notes": [
+    "The order page is ZRANGE over the user's bought_at index, then one pipelined HGETALL per order: two round trips. The detail is three (user + first order, its item index, the items).",
+    "Holds the whole dataset in memory; there is no cache budget to equalise. A restart replays the append-only file, so the phases after it, `read_cold` and `read_disk` included, read a resident dataset, not a cold one.",
+    "Measured on the RFC 0065 producer/consumer harness: `wall_ns` is the phase's wall clock, `total_ns` is the sum of the timed windows, and the percentiles are pooled across every consumer. Read counters are absent (phase 4)."
+  ]
+}
