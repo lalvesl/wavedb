@@ -1,0 +1,64 @@
+<section id="userparted" class="dark">
+<div class="head">
+<p class="eyebrow rise">Em implementação · user-parted</p>
+<h2 class="rise" style="--i:1">Índice por usuário: só o necessário na RAM</h2>
+</div>
+<p class="bytes-l">A chave reordenada: o tenant primeiro, com largura fixa</p>
+<div class="anat">
+<div class="cell c-b pop" style="width:420px; --i:2"><p class="cell-t">TENANT · 48 bits fixos</p></div>
+<div class="cell c-a pop" style="width:380px; --i:3"><p class="cell-t">STRUCT_HASH</p></div>
+<div class="cell c-d pop" style="width:300px; --i:4"><p class="cell-t">pivot</p></div>
+<div class="cell c-e pop" style="width:552px; --i:5"><p class="cell-t">resto: quantização recomeça</p></div>
+</div>
+<div class="split">
+<div class="host" style="width:900px; height:500px">
+<!-- RAM panel 0,0,900,300; disk panel 0,330,900,170; dir rows x30 w160 y=50+40i h32; trees apex (400, 40/130/220) h60 half-width 60; disk roots x=330+90i w60 y380 h50. Loop 6s, five 1.2s steps: t4 leaves, t5 loads. -->
+<svg style="position:absolute; left:0; top:0" width="900" height="500" viewBox="0 0 900 500" aria-label="Um diretório de tenants na RAM; t1, t3 e t4 têm o índice carregado, os outros só uma raiz no disco ou no S3; em loop, t4 sai da RAM e o índice de t5 sobe do disco para o lugar dele">
+<rect x="0" y="0" width="900" height="300" rx="16" fill="#12304D" stroke="#2A4A66" stroke-width="2"/>
+<rect x="0" y="330" width="900" height="170" rx="16" fill="#0F2740" stroke="#5D7C96" stroke-width="2" stroke-dasharray="10 8"/>
+<path d="M190 106 C 250 106, 260 360, 450 380 M190 226 C 250 226, 260 360, 720 380 M190 266 C 250 266, 260 360, 810 380" stroke="#5D7C96" stroke-width="3" stroke-dasharray="8 8" fill="none"/>
+<path d="M190 66 L340 70 M190 146 L340 160" stroke="#5EE0D0" stroke-width="3" fill="none"/>
+<rect x="30" y="50" width="160" height="32" rx="6" fill="#2E8C8A"/>
+<rect x="30" y="90" width="160" height="32" rx="6" fill="none" stroke="#5D7C96" stroke-width="2"/>
+<rect x="30" y="130" width="160" height="32" rx="6" fill="#2E8C8A"/>
+<rect x="30" y="170" width="160" height="32" rx="6" fill="#2E8C8A"><animate attributeName="opacity" values="1;1;0.2;0.2;0.2;1" dur="6s" begin="0s" repeatCount="indefinite"/></rect>
+<rect x="30" y="210" width="160" height="32" rx="6" fill="#FF8A65" fill-opacity="0.5" opacity="1"><animate attributeName="opacity" values="0;0;1;1;1;0" dur="6s" begin="0s" repeatCount="indefinite"/></rect>
+<rect x="30" y="210" width="160" height="32" rx="6" fill="none" stroke="#5D7C96" stroke-width="2"/>
+<rect x="30" y="250" width="160" height="32" rx="6" fill="none" stroke="#5D7C96" stroke-width="2"/>
+<path d="M400 40 L460 100 L340 100 Z" fill="#2E8C8A"/>
+<path d="M400 130 L460 190 L340 190 Z" fill="#2E8C8A"/>
+<path d="M190 186 L340 250" stroke="#5EE0D0" stroke-width="3" fill="none"><animate attributeName="opacity" values="1;1;0;0;0;1" dur="6s" begin="0s" repeatCount="indefinite"/></path>
+<path d="M400 220 L460 280 L340 280 Z" fill="#2E8C8A"><animate attributeName="opacity" values="1;1;0;0;0;1" dur="6s" begin="0s" repeatCount="indefinite"/></path>
+<path d="M190 226 L340 250" stroke="#FF8A65" stroke-width="4" fill="none" opacity="1"><animate attributeName="opacity" values="0;0;1;1;1;0" dur="6s" begin="0s" repeatCount="indefinite"/></path>
+<path d="M400 220 L460 280 L340 280 Z" fill="#FF8A65" opacity="1"><animate attributeName="opacity" values="0;0;1;1;1;0" dur="6s" begin="0s" repeatCount="indefinite"/></path>
+<rect x="330" y="380" width="60" height="50" rx="6" fill="#2E8C8A"/>
+<rect x="420" y="380" width="60" height="50" rx="6" fill="none" stroke="#B9D3DA" stroke-width="2"/>
+<rect x="510" y="380" width="60" height="50" rx="6" fill="#2E8C8A"/>
+<rect x="600" y="380" width="60" height="50" rx="6" fill="#2E8C8A"/>
+<rect x="690" y="380" width="60" height="50" rx="6" fill="#FF8A65"/>
+<rect x="780" y="380" width="60" height="50" rx="6" fill="none" stroke="#B9D3DA" stroke-width="2"/>
+<circle cx="720" cy="380" r="11" fill="#FF8A65"><animateMotion path="M0 0 L-250 -120" dur="1.2s" begin="0s" repeatCount="indefinite"/></circle>
+</svg>
+<p class="lbl soft" style="left:30px; top:10px; width:320px">diretório: 48 bits → raiz</p>
+<p class="lbl" style="left:700px; top:10px; width:180px; text-align:right; color:#5EE0D0">RAM</p>
+<p class="lbl-c mono" style="left:30px; top:50px; width:160px; color:#0A1F33">t1</p>
+<p class="lbl-c mono" style="left:30px; top:90px; width:160px">t2</p>
+<p class="lbl-c mono" style="left:30px; top:130px; width:160px; color:#0A1F33">t3</p>
+<p class="lbl-c mono" style="left:30px; top:170px; width:160px; color:#0A1F33">t4</p>
+<p class="lbl-c mono" style="left:30px; top:210px; width:160px">t5</p>
+<p class="lbl-c mono" style="left:30px; top:250px; width:160px">t6</p>
+<p class="lbl soft" style="left:490px; top:54px; width:380px">t1: índice na RAM</p>
+<p class="lbl soft" style="left:490px; top:144px; width:380px">t3: índice na RAM</p>
+<p class="lbl hi" style="left:490px; top:234px; width:380px">t4 sai (LRU), t5 sobe</p>
+<p class="lbl soft" style="left:330px; top:446px; width:560px">disco ou S3: a raiz de cada tenant</p>
+</div>
+<div class="stack">
+<p class="pill rise" style="--i:2">em implementação</p>
+<p class="sm soft rise" style="--i:3"><span class="hi">Diretório pequeno</span>: os 48 bits exatos do tenant apontam para a raiz do índice dele, no disco ou no S3.</p>
+<p class="sm soft rise" style="--i:4"><span class="hi">Só quem está ativo</span>: os outros tenants carregam sob demanda, em cadeia, dentro do orçamento de RAM.</p>
+<p class="sm soft rise" style="--i:5"><span class="hi">Reabrir barato</span>: lê só o diretório; o índice de cada usuário sobe quando ele aparece.</p>
+<p class="sm soft rise" style="--i:6"><span class="hi">Mover um tenant</span>: passar o ponteiro da raiz para outro shard ou nó, a base do WaveDB distribuído.</p>
+</div>
+</div>
+<aside>O próximo passo, em implementação: dividir o índice primeiro por tenant, depois por STRUCT_HASH, depois por pivot. O tenant vai para a frente da chave com largura fixa de 48 bits, e a quantização recomeça depois dele. Na RAM fica só um diretório pequeno, que aponta para a raiz do índice de cada tenant no disco ou no S3. Quem está ativo tem o índice carregado; quem não está fica só com a raiz. Isso deixa a RAM proporcional aos usuários ativos, resolve o reabrir caro do slide anterior e torna mover um tenant para outro nó uma questão de passar um ponteiro.</aside>
+</section>
