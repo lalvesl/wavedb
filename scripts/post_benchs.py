@@ -19,7 +19,7 @@ from pathlib import Path
 # workload -> (phases shown as rates, phases shown as KiB written per operation)
 WORKLOADS = {
     "micro": (
-        ["insert", "read_hot", "read_cold", "update"],
+        ["insert", "read_hot", "read_cold", "read_disk", "update"],
         ["insert", "update"],
     ),
     "shop": (
