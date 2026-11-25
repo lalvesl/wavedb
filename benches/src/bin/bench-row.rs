@@ -36,6 +36,8 @@ fn run() -> Result<(), String> {
 
     std::fs::create_dir_all(&opts.work_dir)
         .map_err(|e| format!("work dir: {e}"))?;
+    // Which disk's requests the phases count, and from where.
+    wavedb_bench::io_requests::init(&opts.work_dir);
     // The disk under the benchmark, not the one under `/`.
     let host = host::Host::probe(&opts.work_dir);
     if !opts.force {

@@ -51,6 +51,7 @@ pub fn from_json(text: &str) -> Result<RowRecord, String> {
         caged: bool_at(prov, "caged"),
         forced: bool_at(prov, "forced"),
         bracket: str_at(&v, "bracket"),
+        io_source: str_at(&v, "io_source"),
         compression: str_at(&v, "compression"),
         retains_history: bool_at(Some(&v), "retains_history"),
         settings: settings_from(v.get("settings")),
@@ -135,6 +136,8 @@ fn phase_from(v: &Value) -> PhaseRecord {
         bytes_written: num_at(v, "bytes_written"),
         read_bytes: num_at(v, "read_bytes"),
         rchar: num_at(v, "rchar"),
+        read_ios: num_at(v, "read_ios"),
+        write_ios: num_at(v, "write_ios"),
     }
 }
 
@@ -257,6 +260,7 @@ mod tests {
             caged: true,
             forced: false,
             bracket: "embedded".into(),
+            io_source: "cgroup".into(),
             compression: "zstd (per page)".into(),
             retains_history: true,
             settings: vec![("relax_window".into(), "0ms".into())],
@@ -272,6 +276,8 @@ mod tests {
                 bytes_written: 4096,
                 read_bytes: 8192,
                 rchar: 1_048_576,
+                read_ios: 12,
+                write_ios: 345,
             }],
             footprints: vec![(
                 "settled".into(),
@@ -408,6 +414,30 @@ mod tests {
             .to_json()
             .replace("\"bracket\":", "\"invented_later\": 7,\n  \"bracket\":");
         assert!(from_json(&text).is_ok());
+    }
+
+    /// Rows recorded before request counts existed carry neither field, and
+    /// stay readable at the same schema: the fields read as empty and zero,
+    /// and an empty `io_source` is what tells "not measured" from "zero".
+    #[test]
+    fn a_row_without_request_counts_still_loads() {
+        let text = record(wavedb_key())
+            .to_json()
+            .replace("\"io_source\":", "\"x_io_source\":")
+            .replace("\"read_ios\":", "\"x_read_ios\":")
+            .replace("\"write_ios\":", "\"x_write_ios\":");
+        let old = from_json(&text).expect("loads");
+        assert_eq!(old.io_source, "");
+        assert_eq!(old.phases[0].read_ios, 0);
+        assert_eq!(old.phases[0].write_ios, 0);
+    }
+
+    #[test]
+    fn request_counts_round_trip() {
+        let back = from_json(&record(wavedb_key()).to_json()).expect("loads");
+        assert_eq!(back.io_source, "cgroup");
+        assert_eq!(back.phases[0].read_ios, 12);
+        assert_eq!(back.phases[0].write_ios, 345);
     }
 
     #[test]

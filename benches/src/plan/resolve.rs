@@ -318,6 +318,7 @@ mod tests {
             caged: true,
             forced: false,
             bracket: "server".into(),
+            io_source: String::new(),
             compression: "none".into(),
             retains_history: false,
             settings: Vec::new(),

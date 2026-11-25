@@ -249,6 +249,7 @@ mod tests {
             caged: true,
             forced: false,
             bracket: "embedded".into(),
+            io_source: String::new(),
             compression: "none".into(),
             retains_history: false,
             settings: Vec::new(),

@@ -134,6 +134,8 @@ pub(super) fn record(
         caged: run.caged,
         forced: run.forced,
         bracket: meta.bracket.into(),
+        io_source: crate::io_requests::source()
+            .map_or_else(String::new, |s| s.as_str().to_string()),
         compression: meta.compression.into(),
         retains_history: meta.retains_history,
         settings: meta.settings,
@@ -165,6 +167,8 @@ fn phase_record(mut p: PhaseResult) -> PhaseRecord {
         bytes_written: p.io.write_bytes,
         read_bytes: p.io.read_bytes,
         rchar: p.io.rchar,
+        read_ios: p.io.read_ios,
+        write_ios: p.io.write_ios,
     }
 }
 

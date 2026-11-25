@@ -122,6 +122,11 @@ pub struct PhaseRecord {
     /// `read_bytes` far below `rchar` means a working cache costing no IOps.
     pub read_bytes: u64,
     pub rchar: u64,
+    /// Requests the disk completed during the phase, the row's cage's
+    /// (`RowRecord::io_source` says where from): what `bytes_written` and
+    /// `read_bytes` cannot — in how many pieces. Absent from older rows.
+    pub read_ios: u64,
+    pub write_ios: u64,
 }
 
 impl PhaseRecord {
@@ -228,6 +233,10 @@ pub struct RowRecord {
     /// comparable with nothing, and says so in its own file.
     pub forced: bool,
     pub bracket: String,
+    /// Where the phases' `read_ios` and `write_ios` came from: `cgroup`,
+    /// `diskstats`, or empty when the row measured none (every row recorded
+    /// before they existed).
+    pub io_source: String,
     pub compression: String,
     pub retains_history: bool,
     pub settings: Vec<(String, String)>,
@@ -273,6 +282,7 @@ impl RowRecord {
                 j.boolean("forced", self.forced);
             });
             j.str("bracket", &self.bracket);
+            j.str("io_source", &self.io_source);
             j.str("compression", &self.compression);
             j.boolean("retains_history", self.retains_history);
             j.num("live_records", self.live_records);
@@ -382,6 +392,8 @@ fn write_phase(j: &mut Json, p: &PhaseRecord) {
         j.num("bytes_written", p.bytes_written);
         j.num("read_bytes", p.read_bytes);
         j.num("rchar", p.rchar);
+        j.num("read_ios", p.read_ios);
+        j.num("write_ios", p.write_ios);
         j.ratio("ops_per_sec", p.throughput());
     });
 }
