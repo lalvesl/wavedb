@@ -86,6 +86,9 @@ def table_row(row, phases, written, read):
 def table(rows):
     """The header and the body of one workload's table."""
     phases, written, read = WORKLOADS[rows[0]["key"]["workload"]]
+    # A phase no row of the run recorded (one added after it) gets no column.
+    ran = {p["name"] for r in rows for p in r["phases"]}
+    phases, written, read = ([p for p in ps if p in ran] for ps in (phases, written, read))
     header = ["system", "durability", "code", "row"]
     header += [f"{p}/s" for p in phases] + [f"KiB/{p}" for p in written]
     header += [f"disk B/{p}" for p in read]
@@ -221,11 +224,16 @@ def section(lane, stamp, rows):
         tables.append((name, *table(group)))
     for name, header, body in tables:
         blocks += [f"### {name}", markdown_table(header, body)]
-    blocks.append(
+    note = (
         "`disk B/<phase>`: what the block layer served per operation (`read_bytes`\n"
-        "of `/proc/<pid>/io`, a server's processes included). A dash for\n"
-        "`wavedb/object`, whose reads go to the object store's own process."
+        "of `/proc/<pid>/io`, a server's processes included)."
     )
+    if any(r["key"]["variant"] in NO_DISK_READS for r in rows):
+        note += (
+            " A dash for\n`wavedb/object`, whose reads go to the object store's"
+            " own process."
+        )
+    blocks.append(note)
     blocks.append(
         "Bars are linear and scaled to the largest value of their durability group,\n"
         "so lengths compare within a group only."
