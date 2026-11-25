@@ -16,17 +16,23 @@ import sys
 import textwrap
 from pathlib import Path
 
-# workload -> (phases shown as rates, phases shown as KiB written per operation)
+# workload -> (phases shown as rates, phases shown as KiB written per
+# operation, phases shown as KiB the disk served per operation)
 WORKLOADS = {
     "micro": (
         ["insert", "read_hot", "read_cold", "read_disk", "update"],
         ["insert", "update"],
+        ["read_hot", "read_cold", "read_disk", "update"],
     ),
     "shop": (
         ["signup", "checkout", "profile", "order_page", "order_detail"],
         ["checkout"],
+        ["profile", "order_page", "order_detail"],
     ),
 }
+# Variants whose reads reach a separate object-store process: the row's IO
+# counters see the local disk alone, so a read column would understate them.
+NO_DISK_READS = {"object"}
 PEERS = {
     "sqlite": "SQLite",
     "postgres": "PostgreSQL",
@@ -46,7 +52,14 @@ def number(value):
     return f"{math.floor(value * 10 + 0.5) / 10:.1f}".removesuffix(".0")
 
 
-def table_row(row, phases, written):
+def per_op(phase, field, unit=1):
+    """`field` of a phase per operation, in `unit` bytes; `None` when not recorded."""
+    if not phase or not phase.get("count") or field not in phase:
+        return None
+    return phase[field] / phase["count"] / unit
+
+
+def table_row(row, phases, written, read):
     key = row["key"]
     by_phase = {p["name"]: p for p in row["phases"]}
     bytes_at = {f["point"]: f["allocated_bytes"] for f in row["footprints"]}
@@ -59,11 +72,11 @@ def table_row(row, phases, written):
         row["digest"][:8],
     ]
     cells += [number(by_phase.get(p, {}).get("ops_per_sec")) for p in phases]
-    for name in written:
-        phase = by_phase.get(name)
-        cells.append(
-            number(phase and phase["bytes_written"] / phase["count"] / 1024)
-        )
+    cells += [number(per_op(by_phase.get(p), "bytes_written", 1024)) for p in written]
+    no_reads = key["variant"] in NO_DISK_READS
+    for name in read:
+        served = None if no_reads else per_op(by_phase.get(name), "read_bytes")
+        cells.append("—" if served is None else str(round(served)))
     compacted = bytes_at.get("compacted")
     cells.append(str(math.floor(max(peaks) / 1e6 + 0.5)) if peaks else "—")
     cells.append(number(None if compacted is None else compacted / 1e6))
@@ -72,13 +85,14 @@ def table_row(row, phases, written):
 
 def table(rows):
     """The header and the body of one workload's table."""
-    phases, written = WORKLOADS[rows[0]["key"]["workload"]]
+    phases, written, read = WORKLOADS[rows[0]["key"]["workload"]]
     header = ["system", "durability", "code", "row"]
     header += [f"{p}/s" for p in phases] + [f"KiB/{p}" for p in written]
+    header += [f"disk B/{p}" for p in read]
     header += ["peak MB", "compacted MB"]
     order = ("system", "variant", "durability")
     rows = sorted(rows, key=lambda r: [r["key"][k] for k in order])
-    return header, [table_row(r, phases, written) for r in rows]
+    return header, [table_row(r, phases, written, read) for r in rows]
 
 
 def markdown_table(header, body):
@@ -207,6 +221,11 @@ def section(lane, stamp, rows):
         tables.append((name, *table(group)))
     for name, header, body in tables:
         blocks += [f"### {name}", markdown_table(header, body)]
+    blocks.append(
+        "`disk B/<phase>`: what the block layer served per operation (`read_bytes`\n"
+        "of `/proc/<pid>/io`, a server's processes included). A dash for\n"
+        "`wavedb/object`, whose reads go to the object store's own process."
+    )
     blocks.append(
         "Bars are linear and scaled to the largest value of their durability group,\n"
         "so lengths compare within a group only."
