@@ -224,7 +224,7 @@ fn mem_total() -> u64 {
 
 /// `(device, fstype)` of the mount owning `dir`: the mount whose path is the
 /// longest prefix of `dir`.
-fn mount_of(dir: &Path) -> Option<(String, String)> {
+pub(crate) fn mount_of(dir: &Path) -> Option<(String, String)> {
     let dir = dir.canonicalize().unwrap_or_else(|_| dir.to_path_buf());
     let mounts = read_trim("/proc/mounts");
     let mut best: Option<(usize, String, String)> = None;
