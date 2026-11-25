@@ -185,6 +185,17 @@ def section(lane, stamp, rows):
             " A dash for\n`wavedb/object`, whose reads go to the object store's"
             " own process."
         )
+    note += (
+        "\n`write IO/<phase>` and `disk IO/<phase>`: the write and read requests the\n"
+        "disk completed per operation (3 significant digits; often far below 1,\n"
+        "because one request carries many operations), from the row's cage:\n"
+        "`rios`/`wios` of the cgroup's `io.stat` for the device under the run\n"
+        "directory (counted once, not again for the disk beneath an encryption\n"
+        "layer), or, when the cage has no `io.stat`, the deltas of `/proc/diskstats`\n"
+        "for that device (noisier: it is machine-wide). The row's `io_source` names\n"
+        "which. The object store's process is in the cage, so `wavedb/object` is\n"
+        "counted too. A dash for a row recorded before these existed."
+    )
     blocks.append(note)
     blocks.append(
         "Charts: one per table column, relaxed on the left and durable on the right;\n"

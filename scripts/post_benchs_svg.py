@@ -47,8 +47,27 @@ def fmt(x):
     return "0.0" if text == "-0.0" else text
 
 
+def sig3(value):
+    """`value` rounded to three significant digits (whole units at the most),
+    so 0.0312 stays 0.0312 instead of becoming 0."""
+    if value == 0:
+        return 0
+    return round(value, max(0, 2 - math.floor(math.log10(abs(value)))))
+
+
+def sig3_text(value):
+    """`value` with three significant digits and no trailing zeros."""
+    if value == 0:
+        return "0"
+    text = f"{value:.{max(0, 2 - math.floor(math.log10(abs(value))))}f}"
+    return text.rstrip("0").rstrip(".") if "." in text else text
+
+
 def amount(value):
-    """A value as a label: thousands separated, no trailing `.0`."""
+    """A value as a label: thousands separated, no trailing `.0`; a value
+    under 10 keeps three significant digits, so a small rate is not a zero."""
+    if value != 0 and abs(value) < 10:
+        return sig3_text(value)
     return f"{value:,.1f}".removesuffix(".0")
 
 

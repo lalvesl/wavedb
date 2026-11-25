@@ -8,6 +8,8 @@ import math
 import re
 from collections import namedtuple
 
+import post_benchs_svg as svg
+
 # workload -> (phases shown as rates, phases shown as KiB written per
 # operation, phases shown as KiB the disk served per operation)
 WORKLOADS = {
@@ -29,8 +31,8 @@ DURABILITIES = ("relaxed", "durable")
 # system, durability, code, row: the columns before the first metric.
 TEXT_COLUMNS = 4
 
-# kind is one of rate, written, read, peak, compacted; phase is "" for the
-# last two.
+# kind is one of rate, written, write_io, read, read_io, peak, compacted;
+# phase is "" for the last two.
 Column = namedtuple("Column", "header kind phase")
 
 
@@ -39,6 +41,20 @@ def number(value):
     if value is None:
         return "—"
     return f"{math.floor(value * 10 + 0.5) / 10:.1f}".removesuffix(".0")
+
+
+def requests_per_op(row, phase, field):
+    """Disk requests per operation, to three significant digits.
+
+    `None` when the row did not measure them: a row recorded before request
+    counts existed, or one whose `io_source` is empty. The object store's
+    process sits in the cage with the row, so `wavedb/object` is counted like
+    any other row (its `disk B` is not: that is the process's own counter).
+    """
+    if not row.get("io_source"):
+        return None
+    found = per_op(phase, field)
+    return None if found is None else svg.sig3(found)
 
 
 def per_op(phase, field, unit=1):
@@ -58,8 +74,12 @@ def metric_columns(workload, rows):
         [p for p in names if p in ran] for names in WORKLOADS[workload]
     )
     columns = [Column(f"{p}/s", "rate", p) for p in phases]
-    columns += [Column(f"KiB/{p}", "written", p) for p in written]
-    columns += [Column(f"disk B/{p}", "read", p) for p in read]
+    for p in written:
+        columns.append(Column(f"KiB/{p}", "written", p))
+        columns.append(Column(f"write IO/{p}", "write_io", p))
+    for p in read:
+        columns.append(Column(f"disk B/{p}", "read", p))
+        columns.append(Column(f"disk IO/{p}", "read_io", p))
     columns.append(Column("peak MB", "peak", ""))
     columns.append(Column("compacted MB", "compacted", ""))
     return columns
@@ -76,6 +96,10 @@ def value(column, row):
     if column.kind == "written":
         found = per_op(phase, "bytes_written", 1024)
         return None if found is None else math.floor(found * 10 + 0.5) / 10
+    if column.kind == "write_io":
+        return requests_per_op(row, phase, "write_ios")
+    if column.kind == "read_io":
+        return requests_per_op(row, phase, "read_ios")
     if column.kind == "read":
         if row["key"]["variant"] in NO_DISK_READS:
             return None
@@ -94,6 +118,8 @@ def show(column, found):
         return "—"
     if column.kind in ("read", "peak"):
         return str(found)
+    if column.kind in ("write_io", "read_io"):
+        return svg.sig3_text(found)
     return number(found)
 
 
