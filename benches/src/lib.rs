@@ -68,6 +68,7 @@ pub mod host_disk;
 #[cfg(feature = "inspection")]
 pub mod inspect_registry;
 pub mod io_counters;
+pub mod io_requests;
 pub mod json;
 pub mod page_cache;
 pub mod plan;
