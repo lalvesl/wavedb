@@ -2849,3 +2849,222 @@ relaxed
 
 Rows: every digest in the tables above (`row`), under
 `benches/results/rows/intel-r-core-tm-i5-8300h-cpu-2-30ghz-4c-2300mhz-500m-kingston-sa400s3-crypt4096-xfs-e72c/`.
+
+## `2026-12-04T08-39Z` · intel-r-core-tm-i5-8300h-cpu-2-30ghz-4c-2300mhz-500m-kingston-sa400s3-crypt4096-xfs-c0b8 · `8ef455e`
+
+`micro` and `shop`, `small` tier (200 000 live records / 50.8 MB logical), caged
+(500 MB, 4 CPUs), clock pinned at 2.3 GHz, `forced`, `mongodb`, `mysql`,
+`postgres`, `sqlite`, `valkey` and `wavedb` (28 rows). No record for: `postgres
+durable` `shop`, `postgres relaxed` `shop`. Peer versions: MongoDB `8.2.12`,
+MySQL `8.4.11`, PostgreSQL `18.6`, SQLite `3.53.3`, Valkey `9.1.2`.
+
+### micro
+
+| system | durability | code | row | insert/s | read_hot/s | read_cold/s | read_disk/s | update/s | KiB/insert | KiB/update | disk B/read_hot | disk B/read_cold | disk B/read_disk | disk B/update | peak MB | compacted MB |
+|---|---|---|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|
+| mongodb/- | durable | — | 524f66c7 | 321.4 | 5423.1 | 5362.9 | 5002.8 | 264.6 | 4.5 | 852.1 | 0 | 0 | 451 | 1 | 288 | 242.1 |
+| mongodb/- | relaxed | — | ef9c4f0d | 5278.5 | 5404.9 | 5381.4 | 5193.3 | 2304.5 | 0.5 | 11.3 | 0 | 0 | 445 | 0 | 268 | 258.3 |
+| mysql/- | durable | — | ad33575a | 373 | 14240.8 | 9480.1 | 9205.1 | 301.6 | 10.4 | 44.5 | 0 | 1112 | 1094 | 25 | 290 | 280.8 |
+| mysql/- | relaxed | — | 486dcbdb | 7813.1 | 14101.4 | 10376.2 | 10112.2 | 5364.9 | 2 | 7.2 | 0 | 1037 | 1078 | 15 | 290 | 280.8 |
+| postgres/- | durable | — | 4ed5835d | 410.8 | 23029.7 | 21843 | 11477.5 | 383.1 | 895.8 | 9.9 | 0 | 0 | 1306 | 63 | 244 | 225 |
+| postgres/- | relaxed | — | 756351f2 | 13394.8 | 22504.7 | 21184.7 | 11685.5 | 15186 | 2 | 0.6 | 0 | 0 | 1306 | 41 | 248 | 243.8 |
+| sqlite/- | durable | — | a2a20103 | 426.3 | 109875 | 110225.7 | 22296.5 | 415.6 | 15.3 | 20.9 | 0 | 0 | 1124 | 4 | 68 | 56.8 |
+| sqlite/- | relaxed | — | b94e9448 | 4422.4 | 110510.4 | 110140 | 20384.1 | 6563.2 | 11.3 | 16.9 | 0 | 0 | 1124 | 4 | 68 | 56.8 |
+| valkey/- | durable | — | 3dfe6224 | 215.2 | 43131.8 | 42493.1 | 43026.7 | 213.2 | 4.4 | 4.5 | 0 | 0 | 0 | 0 | 225 | 45.4 |
+| valkey/- | relaxed | — | 09e8f923 | 22425.7 | 42721.7 | 43026.4 | 42912 | 14356.1 | 0.4 | 0.5 | 0 | 0 | 0 | 0 | 223 | 45.4 |
+| wavedb/multi | durable | `8ef455e` | cddea4c9 | 323.8 | 333845.6 | 122639.2 | 90388.9 | 284.4 | 8.1 | 19.4 | 127 | 185 | 276 | 931 | 2647 | 81.7 |
+| wavedb/multi | relaxed | `8ef455e` | 0fbffddc | 99283.2 | 1956197.1 | 748550.7 | 380069.6 | 16930.3 | 0.1 | 1.1 | 0 | 0 | 78 | 106 | 66 | 16.9 |
+| wavedb/object | durable | `8ef455e` | 1a0ce146 | 163.3 | 134889.6 | 36506.8 | 29958.4 | 92 | 7.2 | 19.2 | — | — | — | — | 2449 | 85 |
+| wavedb/object | relaxed | `8ef455e` | bc494ecd | 14769.8 | 457200.5 | 170451.3 | 118476.1 | 4598.2 | 0.1 | 1.9 | — | — | — | — | 115 | 24.9 |
+| wavedb/single | durable | `8ef455e` | f82c75e6 | 187.8 | 116441.6 | 39317.4 | 28580.9 | 172.5 | 6 | 17.3 | 153 | 445 | 751 | 413 | 2103 | 80.8 |
+| wavedb/single | relaxed | `8ef455e` | d452b4b9 | 23375.6 | 566276.3 | 230523.6 | 61771.6 | 8374.6 | 0.1 | 1.2 | 0 | 0 | 219 | 12 | 80 | 18.1 |
+
+### shop
+
+| system | durability | code | row | signup/s | checkout/s | profile/s | order_page/s | order_detail/s | KiB/checkout | disk B/profile | disk B/order_page | disk B/order_detail | peak MB | compacted MB |
+|---|---|---|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|
+| mongodb/- | durable | — | f7e36d97 | 292.7 | 213.9 | 4315.3 | 1299.6 | 580.8 | 26.1 | 18 | 4059 | 22888 | 337 | 337.3 |
+| mongodb/- | relaxed | — | 62aad568 | 2919.5 | 474.4 | 4273.9 | 1271.5 | 578.6 | 29.6 | 44 | 4829 | 27640 | 337 | 337.3 |
+| mysql/- | durable | — | 56df0022 | 415 | 300 | 13205.1 | 2629.4 | 1760.3 | 27.1 | 1825 | 5669 | 11043 | 359 | 345.8 |
+| mysql/- | relaxed | — | 86d975f0 | 9174.7 | 2431.6 | 13459.7 | 2847.8 | 1909.9 | 1.1 | 1445 | 5636 | 11010 | 359 | 345.8 |
+| sqlite/- | durable | — | 38aec71e | 187.3 | 223.5 | 148047.8 | 23926 | 21961.8 | 25.9 | 0 | 0 | 0 | 47 | 44.1 |
+| sqlite/- | relaxed | — | 6a4ba499 | 5028.8 | 15539.3 | 148326.8 | 23846.8 | 21961.8 | 21.9 | 0 | 0 | 0 | 47 | 44.1 |
+| valkey/- | durable | — | 83b3316e | 222.3 | 223.8 | 36806.5 | 13350.6 | 10977.2 | 4.8 | 0 | 0 | 0 | 178 | 97.8 |
+| valkey/- | relaxed | — | e7e42b97 | 27067.1 | 12879.6 | 36833.7 | 13262.2 | 11014.2 | 0.8 | 0 | 0 | 0 | 178 | 97.8 |
+| wavedb/multi | durable | `8ef455e` | 4b4e26ec | 325.1 | 258.5 | 1519007.3 | 45460.3 | 11961.7 | 13.7 | 0 | 0 | 0 | 82 | 94.7 |
+| wavedb/multi | relaxed | `8ef455e` | 7203afbb | 164397.4 | 15224.7 | 1264413 | 38497.7 | 12058 | 2.9 | 0 | 0 | 0 | 79 | 91.7 |
+| wavedb/single | durable | `8ef455e` | e94f447a | 212 | 179.4 | 448117.3 | 13505.8 | 4473.6 | 11.4 | 0 | 0 | 0 | 79 | 87.2 |
+| wavedb/single | relaxed | `8ef455e` | ca4bd112 | 164151.6 | 5501.7 | 447916.8 | 13523.7 | 4575.6 | 2.3 | 0 | 0 | 0 | 77 | 85.4 |
+
+`disk B/<phase>`: what the block layer served per operation (`read_bytes`
+of `/proc/<pid>/io`, a server's processes included). A dash for
+`wavedb/object`, whose reads go to the object store's own process.
+
+Charts: one per table column, relaxed on the left and durable on the right;
+each panel is scaled linearly from zero on its own, so heights compare
+within a panel only.
+
+#### micro charts
+
+![micro: insert/s](charts/intel-r-core-tm-i5-8300h-cpu-2-30ghz-4c-2300mhz-500m-kingston-sa400s3-crypt4096-xfs-c0b8/2026-12-04T08-39Z/micro-small-insert-per-s.svg)
+
+![micro: read_hot/s](charts/intel-r-core-tm-i5-8300h-cpu-2-30ghz-4c-2300mhz-500m-kingston-sa400s3-crypt4096-xfs-c0b8/2026-12-04T08-39Z/micro-small-read-hot-per-s.svg)
+
+![micro: read_cold/s](charts/intel-r-core-tm-i5-8300h-cpu-2-30ghz-4c-2300mhz-500m-kingston-sa400s3-crypt4096-xfs-c0b8/2026-12-04T08-39Z/micro-small-read-cold-per-s.svg)
+
+![micro: read_disk/s](charts/intel-r-core-tm-i5-8300h-cpu-2-30ghz-4c-2300mhz-500m-kingston-sa400s3-crypt4096-xfs-c0b8/2026-12-04T08-39Z/micro-small-read-disk-per-s.svg)
+
+![micro: update/s](charts/intel-r-core-tm-i5-8300h-cpu-2-30ghz-4c-2300mhz-500m-kingston-sa400s3-crypt4096-xfs-c0b8/2026-12-04T08-39Z/micro-small-update-per-s.svg)
+
+![micro: KiB/insert](charts/intel-r-core-tm-i5-8300h-cpu-2-30ghz-4c-2300mhz-500m-kingston-sa400s3-crypt4096-xfs-c0b8/2026-12-04T08-39Z/micro-small-kib-insert.svg)
+
+![micro: KiB/update](charts/intel-r-core-tm-i5-8300h-cpu-2-30ghz-4c-2300mhz-500m-kingston-sa400s3-crypt4096-xfs-c0b8/2026-12-04T08-39Z/micro-small-kib-update.svg)
+
+![micro: disk B/read_hot](charts/intel-r-core-tm-i5-8300h-cpu-2-30ghz-4c-2300mhz-500m-kingston-sa400s3-crypt4096-xfs-c0b8/2026-12-04T08-39Z/micro-small-disk-b-read-hot.svg)
+
+![micro: disk B/read_cold](charts/intel-r-core-tm-i5-8300h-cpu-2-30ghz-4c-2300mhz-500m-kingston-sa400s3-crypt4096-xfs-c0b8/2026-12-04T08-39Z/micro-small-disk-b-read-cold.svg)
+
+![micro: disk B/read_disk](charts/intel-r-core-tm-i5-8300h-cpu-2-30ghz-4c-2300mhz-500m-kingston-sa400s3-crypt4096-xfs-c0b8/2026-12-04T08-39Z/micro-small-disk-b-read-disk.svg)
+
+![micro: disk B/update](charts/intel-r-core-tm-i5-8300h-cpu-2-30ghz-4c-2300mhz-500m-kingston-sa400s3-crypt4096-xfs-c0b8/2026-12-04T08-39Z/micro-small-disk-b-update.svg)
+
+![micro: peak MB](charts/intel-r-core-tm-i5-8300h-cpu-2-30ghz-4c-2300mhz-500m-kingston-sa400s3-crypt4096-xfs-c0b8/2026-12-04T08-39Z/micro-small-peak-mb.svg)
+
+![micro: compacted MB](charts/intel-r-core-tm-i5-8300h-cpu-2-30ghz-4c-2300mhz-500m-kingston-sa400s3-crypt4096-xfs-c0b8/2026-12-04T08-39Z/micro-small-compacted-mb.svg)
+
+#### shop charts
+
+![shop: signup/s](charts/intel-r-core-tm-i5-8300h-cpu-2-30ghz-4c-2300mhz-500m-kingston-sa400s3-crypt4096-xfs-c0b8/2026-12-04T08-39Z/shop-small-signup-per-s.svg)
+
+![shop: checkout/s](charts/intel-r-core-tm-i5-8300h-cpu-2-30ghz-4c-2300mhz-500m-kingston-sa400s3-crypt4096-xfs-c0b8/2026-12-04T08-39Z/shop-small-checkout-per-s.svg)
+
+![shop: profile/s](charts/intel-r-core-tm-i5-8300h-cpu-2-30ghz-4c-2300mhz-500m-kingston-sa400s3-crypt4096-xfs-c0b8/2026-12-04T08-39Z/shop-small-profile-per-s.svg)
+
+![shop: order_page/s](charts/intel-r-core-tm-i5-8300h-cpu-2-30ghz-4c-2300mhz-500m-kingston-sa400s3-crypt4096-xfs-c0b8/2026-12-04T08-39Z/shop-small-order-page-per-s.svg)
+
+![shop: order_detail/s](charts/intel-r-core-tm-i5-8300h-cpu-2-30ghz-4c-2300mhz-500m-kingston-sa400s3-crypt4096-xfs-c0b8/2026-12-04T08-39Z/shop-small-order-detail-per-s.svg)
+
+![shop: KiB/checkout](charts/intel-r-core-tm-i5-8300h-cpu-2-30ghz-4c-2300mhz-500m-kingston-sa400s3-crypt4096-xfs-c0b8/2026-12-04T08-39Z/shop-small-kib-checkout.svg)
+
+![shop: disk B/profile](charts/intel-r-core-tm-i5-8300h-cpu-2-30ghz-4c-2300mhz-500m-kingston-sa400s3-crypt4096-xfs-c0b8/2026-12-04T08-39Z/shop-small-disk-b-profile.svg)
+
+![shop: disk B/order_page](charts/intel-r-core-tm-i5-8300h-cpu-2-30ghz-4c-2300mhz-500m-kingston-sa400s3-crypt4096-xfs-c0b8/2026-12-04T08-39Z/shop-small-disk-b-order-page.svg)
+
+![shop: disk B/order_detail](charts/intel-r-core-tm-i5-8300h-cpu-2-30ghz-4c-2300mhz-500m-kingston-sa400s3-crypt4096-xfs-c0b8/2026-12-04T08-39Z/shop-small-disk-b-order-detail.svg)
+
+![shop: peak MB](charts/intel-r-core-tm-i5-8300h-cpu-2-30ghz-4c-2300mhz-500m-kingston-sa400s3-crypt4096-xfs-c0b8/2026-12-04T08-39Z/shop-small-peak-mb.svg)
+
+![shop: compacted MB](charts/intel-r-core-tm-i5-8300h-cpu-2-30ghz-4c-2300mhz-500m-kingston-sa400s3-crypt4096-xfs-c0b8/2026-12-04T08-39Z/shop-small-compacted-mb.svg)
+
+Rows: every digest in the tables above (`row`), under
+`benches/results/rows/intel-r-core-tm-i5-8300h-cpu-2-30ghz-4c-2300mhz-500m-kingston-sa400s3-crypt4096-xfs-c0b8/`.
+
+<!-- wavedb-history:start -->
+
+## WaveDB history
+
+Every `wavedb` row of every lane, oldest run first, rebuilt on each run of
+`post-benchs`. Each chart has a panel for relaxed and one for durable; a
+dashed line marks a change of lane (another disk, filesystem or clock).
+
+### micro (small)
+
+![micro (small) · insert/s](charts/history/micro-small-insert-per-s.svg)
+
+![micro (small) · read_hot/s](charts/history/micro-small-read-hot-per-s.svg)
+
+![micro (small) · read_cold/s](charts/history/micro-small-read-cold-per-s.svg)
+
+![micro (small) · read_disk/s](charts/history/micro-small-read-disk-per-s.svg)
+
+![micro (small) · update/s](charts/history/micro-small-update-per-s.svg)
+
+![micro (small) · KiB/insert](charts/history/micro-small-kib-insert.svg)
+
+![micro (small) · KiB/update](charts/history/micro-small-kib-update.svg)
+
+![micro (small) · disk B/read_hot](charts/history/micro-small-disk-b-read-hot.svg)
+
+![micro (small) · disk B/read_cold](charts/history/micro-small-disk-b-read-cold.svg)
+
+![micro (small) · disk B/read_disk](charts/history/micro-small-disk-b-read-disk.svg)
+
+![micro (small) · disk B/update](charts/history/micro-small-disk-b-update.svg)
+
+![micro (small) · peak MB](charts/history/micro-small-peak-mb.svg)
+
+![micro (small) · compacted MB](charts/history/micro-small-compacted-mb.svg)
+
+### micro (smoke)
+
+![micro (smoke) · insert/s](charts/history/micro-smoke-insert-per-s.svg)
+
+![micro (smoke) · read_hot/s](charts/history/micro-smoke-read-hot-per-s.svg)
+
+![micro (smoke) · read_cold/s](charts/history/micro-smoke-read-cold-per-s.svg)
+
+![micro (smoke) · update/s](charts/history/micro-smoke-update-per-s.svg)
+
+![micro (smoke) · KiB/insert](charts/history/micro-smoke-kib-insert.svg)
+
+![micro (smoke) · KiB/update](charts/history/micro-smoke-kib-update.svg)
+
+![micro (smoke) · disk B/read_hot](charts/history/micro-smoke-disk-b-read-hot.svg)
+
+![micro (smoke) · disk B/read_cold](charts/history/micro-smoke-disk-b-read-cold.svg)
+
+![micro (smoke) · disk B/update](charts/history/micro-smoke-disk-b-update.svg)
+
+![micro (smoke) · peak MB](charts/history/micro-smoke-peak-mb.svg)
+
+![micro (smoke) · compacted MB](charts/history/micro-smoke-compacted-mb.svg)
+
+### shop (small)
+
+![shop (small) · signup/s](charts/history/shop-small-signup-per-s.svg)
+
+![shop (small) · checkout/s](charts/history/shop-small-checkout-per-s.svg)
+
+![shop (small) · profile/s](charts/history/shop-small-profile-per-s.svg)
+
+![shop (small) · order_page/s](charts/history/shop-small-order-page-per-s.svg)
+
+![shop (small) · order_detail/s](charts/history/shop-small-order-detail-per-s.svg)
+
+![shop (small) · KiB/checkout](charts/history/shop-small-kib-checkout.svg)
+
+![shop (small) · disk B/profile](charts/history/shop-small-disk-b-profile.svg)
+
+![shop (small) · disk B/order_page](charts/history/shop-small-disk-b-order-page.svg)
+
+![shop (small) · disk B/order_detail](charts/history/shop-small-disk-b-order-detail.svg)
+
+![shop (small) · peak MB](charts/history/shop-small-peak-mb.svg)
+
+![shop (small) · compacted MB](charts/history/shop-small-compacted-mb.svg)
+
+### shop (smoke)
+
+![shop (smoke) · signup/s](charts/history/shop-smoke-signup-per-s.svg)
+
+![shop (smoke) · checkout/s](charts/history/shop-smoke-checkout-per-s.svg)
+
+![shop (smoke) · profile/s](charts/history/shop-smoke-profile-per-s.svg)
+
+![shop (smoke) · order_page/s](charts/history/shop-smoke-order-page-per-s.svg)
+
+![shop (smoke) · order_detail/s](charts/history/shop-smoke-order-detail-per-s.svg)
+
+![shop (smoke) · KiB/checkout](charts/history/shop-smoke-kib-checkout.svg)
+
+![shop (smoke) · disk B/profile](charts/history/shop-smoke-disk-b-profile.svg)
+
+![shop (smoke) · disk B/order_page](charts/history/shop-smoke-disk-b-order-page.svg)
+
+![shop (smoke) · disk B/order_detail](charts/history/shop-smoke-disk-b-order-detail.svg)
+
+![shop (smoke) · peak MB](charts/history/shop-smoke-peak-mb.svg)
+
+![shop (smoke) · compacted MB](charts/history/shop-smoke-compacted-mb.svg)
+
+<!-- wavedb-history:end -->
