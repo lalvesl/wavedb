@@ -169,6 +169,7 @@ fn charge(results: &mut [PhaseResult], hook: crate::io_counters::Io) {
         .or_else(|| results.len().checked_sub(1));
     if let Some(phase) = writer.and_then(|i| results.get_mut(i)) {
         phase.io.write_bytes += hook.write_bytes;
+        phase.io.write_ios += hook.write_ios;
     }
 }
 

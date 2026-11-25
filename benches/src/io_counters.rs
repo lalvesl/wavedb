@@ -26,6 +26,15 @@
 //! is worse than no amplification at all. So: one read, one parse, four
 //! fields.
 //!
+//! ## Requests, beside bytes (2026-12-04)
+//!
+//! Bytes say how much moved, not in how many pieces, and the piece is what a
+//! disk is scarce in. `read_ios` and `write_ios` are the requests the disk
+//! completed, from [`crate::io_requests`] (the cage's cgroup `io.stat`, or
+//! `/proc/diskstats`): they are the *cage's*, not a process's, so
+//! [`Meter::io`] fills them whichever process it meters, and a bare
+//! [`Io::current`] leaves them zero.
+//!
 //! [RFC 0065]: ../../../rfcs/0065-benchmark-suite-ii-the-row-as-the-unit.md
 
 /// One snapshot of a process's IO counters.
@@ -44,6 +53,11 @@ pub struct Io {
     /// Read calls the process made (`syscr`), cache hit or not: what a
     /// store's open costs in reads, beside the bytes they brought.
     pub read_calls: u64,
+    /// Read requests the disk completed, from [`crate::io_requests`]: the
+    /// cage's, not the process's. Filled by [`Meter::io`] alone.
+    pub read_ios: u64,
+    /// Write requests the disk completed; see `read_ios`.
+    pub write_ios: u64,
 }
 
 impl Io {
@@ -96,6 +110,8 @@ impl Io {
             rchar: self.rchar.saturating_sub(before.rchar),
             write_bytes: self.write_bytes.saturating_sub(before.write_bytes),
             read_calls: self.read_calls.saturating_sub(before.read_calls),
+            read_ios: self.read_ios.saturating_sub(before.read_ios),
+            write_ios: self.write_ios.saturating_sub(before.write_ios),
         }
     }
 
@@ -119,6 +135,8 @@ impl Io {
             rchar: self.rchar.saturating_add(other.rchar),
             write_bytes: self.write_bytes.saturating_add(other.write_bytes),
             read_calls: self.read_calls.saturating_add(other.read_calls),
+            read_ios: self.read_ios.saturating_add(other.read_ios),
+            write_ios: self.write_ios.saturating_add(other.write_ios),
         }
     }
 
@@ -227,9 +245,16 @@ impl Meter {
     /// connection forked after the snapshot.
     #[must_use]
     pub fn io(self) -> Io {
-        match self {
+        let procs = match self {
             Self::Current => Io::current(),
             Self::Pid(pid) => Io::tree(pid, &ChildMap::read()),
+        };
+        // Requests are the cage's, whichever process the bytes came from.
+        let requests = crate::io_requests::sample();
+        Io {
+            read_ios: requests.reads,
+            write_ios: requests.writes,
+            ..procs
         }
     }
 }
@@ -326,6 +351,25 @@ cancelled_write_bytes: 4096
             delta.rchar
         );
         let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn request_counts_difference_and_add_like_the_byte_counters() {
+        let before = Io {
+            read_ios: 5,
+            write_ios: 50,
+            ..Io::default()
+        };
+        let after = Io {
+            read_ios: 9,
+            write_ios: 80,
+            ..Io::default()
+        };
+        let phase = after.since(before);
+        assert_eq!((phase.read_ios, phase.write_ios), (4, 30));
+        assert_eq!(before.since(after), Io::default(), "a restart saturates");
+        let sum = phase.plus(phase);
+        assert_eq!((sum.read_ios, sum.write_ios), (8, 60));
     }
 
     #[test]
