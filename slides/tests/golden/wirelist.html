@@ -1,0 +1,33 @@
+<section id="wirelist">
+<div class="head">
+<p class="eyebrow rise">Wire · listas</p>
+<h2 class="rise" style="--i:1">Qualquer elemento de uma lista em O(1)</h2>
+</div>
+<p class="mono sm soft rise" style="--i:2; margin-bottom:8px">Page { hash: 99, rows: vec![Row(10, "a"), Row(20, "bcd"), Row(30, "")] } · 64 bytes</p>
+<div class="host" style="width:1664px; height:330px">
+<!-- cells y40 h110: hash 0,180 · count 190,140 · r0 340,240 · r1 590,240 · r2 840,240 · ends 1090,280 · h0 1380,100 · h1 1490,140 -->
+<svg style="position:absolute; left:0; top:0" width="1664" height="330" viewBox="0 0 1664 330" aria-label="O elemento 1 é achado direto: sua stack nos bytes 24 a 35 e seu heap entre end0 e end1, nos bytes 61 a 63">
+<defs><marker id="wl-h" orient="auto" markerWidth="5" markerHeight="5" refX="2" refY="2" overflow="visible"><path d="M0 0 L4 2 L0 4 Z" fill="#E0663F" stroke="none"/></marker></defs>
+<rect x="586" y="36" width="248" height="118" rx="14" fill="none" stroke="#E0663F" stroke-width="5"><animate attributeName="opacity" values="0.15;1;1;0.15" dur="3s" begin="0s" repeatCount="indefinite"/></rect>
+<rect x="1486" y="36" width="148" height="118" rx="14" fill="none" stroke="#E0663F" stroke-width="5"><animate attributeName="opacity" values="0.15;0.15;1;0.15" dur="3s" begin="0s" repeatCount="indefinite"/></rect>
+<path d="M710 158 C 760 290, 1500 290, 1560 166" fill="none" stroke="#E0663F" stroke-width="4" stroke-dasharray="1100" stroke-dashoffset="0" marker-end="url(#wl-h)"><animate attributeName="stroke-dashoffset" values="1100;0;0;1100" dur="3s" begin="0s" repeatCount="indefinite"/></path>
+<path d="M1230 158 C 1260 220, 1500 220, 1540 166" fill="none" stroke="#0B7A6E" stroke-width="3" stroke-dasharray="8 8"/>
+</svg>
+<div class="cell c-e pop" style="position:absolute; left:0; top:40px; width:180px; height:110px; --i:2"><p class="cell-t">0–7</p><p class="cell-s">hash 99</p></div>
+<div class="cell c-e pop" style="position:absolute; left:190px; top:40px; width:140px; height:110px; --i:3"><p class="cell-t">8–11</p><p class="cell-s">rows: 3</p></div>
+<div class="cell c-a pop" style="position:absolute; left:340px; top:40px; width:240px; height:110px; --i:4"><p class="cell-t">12–23</p><p class="cell-s">row₀: 10, len 1</p></div>
+<div class="cell c-a pop" style="position:absolute; left:590px; top:40px; width:240px; height:110px; --i:5"><p class="cell-t">24–35</p><p class="cell-s">row₁: 20, len 3</p></div>
+<div class="cell c-a pop" style="position:absolute; left:840px; top:40px; width:240px; height:110px; --i:6"><p class="cell-t">36–47</p><p class="cell-s">row₂: 30, len 0</p></div>
+<div class="cell c-c pop" style="position:absolute; left:1090px; top:40px; width:280px; height:110px; --i:7"><p class="cell-t">48–59</p><p class="cell-s">ends: 1, 4, 4</p></div>
+<div class="cell c-b pop" style="position:absolute; left:1380px; top:40px; width:100px; height:110px; --i:8"><p class="cell-t">60</p><p class="cell-s">"a"</p></div>
+<div class="cell c-b pop" style="position:absolute; left:1490px; top:40px; width:140px; height:110px; --i:9"><p class="cell-t">61–63</p><p class="cell-s">"bcd"</p></div>
+<p class="lbl soft" style="left:0; top:0; width:1000px">stacks lado a lado · ends cumulativos · heaps colados</p>
+<p class="lbl" style="left:820px; top:288px; width:700px; color:#0A1F33">row₁: stack em 12 + 1 × 12, heap entre end₀ e end₁</p>
+</div>
+<div class="grid3">
+<div class="card rise" style="--i:10"><p class="bt">O(1), sem cópia</p><p class="sm soft">Elemento i: stack em i × STACK_SIZE, heap entre end(i−1) e end(i).</p></div>
+<div class="card rise" style="--i:11"><p class="bt">Sai como Wire&lt;T&gt;</p><p class="sm soft">stackᵢ ++ heapᵢ é exatamente o encode do elemento: duas cópias, nada reescrito.</p></div>
+<div class="card rise" style="--i:12"><p class="bt">Checado uma vez</p><p class="sm soft">A view valida ends e tamanhos ao abrir; ler depois não falha. Aninhar não muda nenhum byte.</p></div>
+</div>
+<aside>Uma lista guarda as stacks dos elementos lado a lado, depois os ends, que são cumulativos, depois os heaps colados. Para achar o elemento 1: a stack dele começa em 12 mais 1 vezes 12, e o heap está entre end0 e end1, os bytes 61 a 63. Isso é aritmética, não busca. E como os ends são relativos à própria região, uma lista dentro de outra não reescreve nada, e um elemento sai como Wire próprio sem recodificar.</aside>
+</section>
