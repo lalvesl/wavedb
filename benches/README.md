@@ -256,6 +256,26 @@ script rebuilds that block and `results/charts/history/` from the rows.
 > **Two rows are comparable only when their host keys match.** A different
 > machine is a different lane, never a trend line.
 
+**Requests, beside bytes.** Each table has two kinds of IO column per phase,
+in sequence: `KiB/<phase>` then `write IO/<phase>`, and `disk B/<phase>` then
+`disk IO/<phase>`. The bytes say how much the disk moved; the IO columns say in
+how many requests it moved it, which is what a disk is scarce in (an operation
+costing 0.03 requests is one request carrying thirty operations). They are
+requests completed per operation, to three significant digits. Each row records
+them per phase as `read_ios` and `write_ios`, and where they came from as
+`io_source`:
+
+- `cgroup` (preferred): `rios` and `wios` of the row's cage in cgroup v2
+  `io.stat`, for the device under the work directory. Under dm-crypt the kernel
+  charges the dm device and the disk beneath it alike, so only the dm line is
+  counted. The cage holds the harness, the server and the object-store
+  gateway, so `wavedb/object` is counted whole.
+- `diskstats`: the deltas of `/proc/diskstats` for that device, used only when
+  the cage has no `io.stat`; machine-wide, so noisier.
+
+A row recorded before these existed has neither field (the schema stays
+`wavedb-bench/2`: the decoder reads absent fields as empty) and shows a dash.
+
 Five things the numbers do not mean without their context:
 
 - **Embedded and server rows are different brackets.** A server row carries a
