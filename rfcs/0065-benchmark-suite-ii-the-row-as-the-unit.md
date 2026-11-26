@@ -634,6 +634,34 @@ any phase's. Valkey keeps the whole dataset resident, so its `read_disk`,
 like its `read_cold`, reads memory, and the row's notes say so. A row filed
 before this section has no `read_disk` phase and renders it as `—`.
 
+### 15. Requests, beside bytes (added 2026-12-04)
+
+§8's counters say how much the disk moved, not in how many pieces, and the
+piece is what the project optimises: disk IOPS are the scarce resource, and
+`syscr` counts calls asked for (cache hits included), not requests the disk
+completed. Every phase therefore also records `read_ios` and `write_ios`, and
+the row records `io_source`:
+
+- **`cgroup`** (preferred): `rios` and `wios` of the row's cage — cgroup v2
+  `io.stat`, which `systemd-run --user --scope` provides — for the device the
+  work directory's mount names. Measured on the bench disk (LUKS2 dm-crypt over
+  SATA): the cage's `io.stat` carries both the dm device (`254:1`) and the disk
+  beneath it (`8:0`) with **identical** counts, so the mount's device alone is
+  counted, once; a partition's requests are charged to its whole disk, which is
+  the fallback line. The cage holds the harness, the server and the object-store
+  gateway (all children of the row), so `wavedb/object`'s requests are counted
+  whole, where its `disk B` stays a dash. A check of 100 fsynced 8 KiB files:
+  cgroup `wios` 300, `/proc/diskstats` of the dm device 302.
+- **`diskstats`**: completed reads and writes of that device, machine-wide;
+  used only when the cage has no `io.stat`.
+
+Counted by `benches/src/io_requests.rs`, carried in `Io` like the byte counters
+(a hook's deferred writes are charged the same way, §8). **Schema: no bump.**
+The fields are additive, the decoder reads absent ones as empty and zero, and
+an empty `io_source` is how "not measured" differs from a measured zero; rows
+filed before this section show a dash in `post-benchs`' `write IO/<phase>` and
+`disk IO/<phase>` columns, each placed right after its byte column.
+
 ## Alternatives
 
 - **Keep the run as the unit and add a peer-result cache beside it.** Rejected:
