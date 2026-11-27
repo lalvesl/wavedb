@@ -1,12 +1,12 @@
 <section id="cluster" class="dark">
 <div class="head">
-<p class="eyebrow rise">Para onde vai · 3</p>
-<h2 class="rise" style="--i:1">Engatinhando: WaveDB distribuído</h2>
+<p class="eyebrow rise">{{cluster.eyebrow}}</p>
+<h2 class="rise" style="--i:1">{{cluster.title}}</h2>
 </div>
 <div class="split">
 <div class="host" style="width:900px; height:560px">
 <!-- user icon 20,20,64,64; A 160,40,260,170; B 600,40,260,170; C 380,280,260,120; S3 230,450,480,90 -->
-<svg style="position:absolute; left:0; top:0" width="900" height="560" viewBox="0 0 900 560" aria-label="O usuário chega ao nó A; o pedido segue para o nó B, dono do tenant 42; os nós trocam gossip e guardam a raiz de cada tenant no S3">
+<svg style="position:absolute; left:0; top:0" width="900" height="560" viewBox="0 0 900 560" aria-label="{{cluster.aria}}">
 <path d="M420 125 L600 125 M290 210 L380 340 M730 210 L640 340" stroke="#5EE0D0" stroke-width="3" stroke-dasharray="10 10" fill="none"><animate attributeName="stroke-dashoffset" from="0" to="-40" dur="1.5s" begin="0s" repeatCount="indefinite"/></path>
 <path d="M200 210 L300 450 M510 400 L510 450 M820 210 L700 450" stroke="#5D7C96" stroke-width="3" fill="none"/>
 <path d="M84 60 L160 125" stroke="#B9D3DA" stroke-width="3" fill="none"/>
@@ -14,21 +14,21 @@
 <circle cx="420" cy="125" r="10" fill="#FF8A65"><animateMotion path="M0 0 L180 0" dur="1.6s" begin="0.6s" repeatCount="indefinite"/></circle>
 </svg>
 <x-icon name="Users" style="position:absolute; left:20px; top:20px; width:64px; height:64px; color:#B9D3DA"></x-icon>
-<p class="lbl soft" style="left:0; top:92px; width:140px">usuário</p>
-<div class="box rise" style="left:160px; top:40px; width:260px; height:170px; --i:2"><p class="bt">nó A</p><p class="sm soft">recebe o pedido</p></div>
-<div class="box accent rise" style="left:600px; top:40px; width:260px; height:170px; --i:3"><p class="bt">nó B</p><p class="pill" style="animation:handoff 1400ms cubic-bezier(0.2, 0.7, 0.3, 1) 900ms both">tenant 42</p></div>
-<div class="box rise" style="left:380px; top:280px; width:260px; height:120px; --i:4"><p class="bt">nó C</p></div>
-<div class="box rise" style="left:230px; top:450px; width:480px; height:90px; --i:5"><p class="bt">S3: raiz por tenant</p></div>
+<p class="lbl soft" style="left:0; top:92px; width:140px">{{cluster.lbl}}</p>
+<div class="box rise" style="left:160px; top:40px; width:260px; height:170px; --i:2"><p class="bt">{{cluster.bt_1}}</p><p class="sm soft">{{cluster.p_1}}</p></div>
+<div class="box accent rise" style="left:600px; top:40px; width:260px; height:170px; --i:3"><p class="bt">{{cluster.bt_2}}</p><p class="pill" style="animation:handoff 1400ms cubic-bezier(0.2, 0.7, 0.3, 1) 900ms both">{{cluster.pill_1}}</p></div>
+<div class="box rise" style="left:380px; top:280px; width:260px; height:120px; --i:4"><p class="bt">{{cluster.bt_3}}</p></div>
+<div class="box rise" style="left:230px; top:450px; width:480px; height:90px; --i:5"><p class="bt">{{cluster.bt_4}}</p></div>
 </div>
 <div class="stack">
-<p class="pill rise" style="--i:2">em desenho</p>
-<p class="bt rise" style="--i:3">Sem Raft, sem Paxos</p>
-<p class="sm soft rise" style="--i:3">Lista de peers no startup, gossip para achar o resto e certificados rotativos entre os nós.</p>
-<p class="bt rise" style="--i:4">Posse por tenant</p>
-<p class="sm soft rise" style="--i:4">Hoje o shard vive dentro do nó; o próximo nível é o tenant. Proposta: uma escrita condicional na raiz do tenant no S3 decide o dono.</p>
-<p class="bt rise" style="--i:5">Qualquer porta serve</p>
-<p class="sm soft rise" style="--i:5">O usuário cai em qualquer nó e o pedido segue para o dono. Nós com schemas diferentes convivem: o STRUCT_HASH nunca é apagado.</p>
+<p class="pill rise" style="--i:2">{{cluster.pill_2}}</p>
+<p class="bt rise" style="--i:3">{{cluster.bt_5}}</p>
+<p class="sm soft rise" style="--i:3">{{cluster.p_2}}</p>
+<p class="bt rise" style="--i:4">{{cluster.bt_6}}</p>
+<p class="sm soft rise" style="--i:4">{{cluster.p_3}}</p>
+<p class="bt rise" style="--i:5">{{cluster.bt_7}}</p>
+<p class="sm soft rise" style="--i:5">{{cluster.p_4}}</p>
 </div>
 </div>
-<aside>O começo da computação distribuída. O WaveDB já é shardado dentro do nó; o próximo nível de shard é o tenant. A ideia é fugir dos protocolos de consenso pesados: uma lista de peers no startup, gossip para descobrir o resto e certificados rotativos. O usuário cai em qualquer nó, e o pedido segue para o nó dono do tenant. Para decidir o dono, a proposta é uma escrita condicional da raiz do tenant no object store. Ainda é desenho, não código.</aside>
+<aside>{{cluster.notes}}</aside>
 </section>

@@ -1,0 +1,19 @@
+<svg class="cover-waves" width="1920" height="360" viewBox="0 0 1920 360" aria-label="{{deck.sea_aria}}">
+<path fill="#12304D" d="M0 140 Q120 104 240 140 T480 140 T720 140 T960 140 T1200 140 T1440 140 T1680 140 T1920 140 T2160 140 T2400 140 T2640 140 T2880 140 V360 H0 Z"><animateTransform attributeName="transform" type="translate" values="0 0;-240 10;-480 0" dur="9s" begin="0s" repeatCount="indefinite"/></path>
+<path fill="#1A4A6E" d="M0 196 Q160 164 320 196 T640 196 T960 196 T1280 196 T1600 196 T1920 196 T2240 196 T2560 196 T2880 196 V360 H0 Z"><animateTransform attributeName="transform" type="translate" values="-640 0;-320 -8;0 0" dur="11s" begin="0s" repeatCount="indefinite"/></path>
+<g>
+<path d="M-160 236 L-196 232 M-166 244 L-210 246 M-160 250 L-190 258" stroke="#F3F6F2" stroke-width="4" stroke-linecap="round" opacity="0.7"><animate attributeName="opacity" values="0.2;0.9;0.2" dur="0.8s" begin="0s" repeatCount="indefinite"/></path>
+<ellipse cx="-120" cy="244" rx="56" ry="9" fill="#FF8A65"/>
+<path d="M-134 240 L-124 222 L-110 240" stroke="#F3F6F2" stroke-width="6" stroke-linecap="round" stroke-linejoin="round" fill="none"/>
+<path d="M-124 222 L-118 192" stroke="#F3F6F2" stroke-width="7" stroke-linecap="round"/>
+<path d="M-146 206 L-118 202 L-88 194" stroke="#F3F6F2" stroke-width="5" stroke-linecap="round" stroke-linejoin="round" fill="none"/>
+<circle cx="-116" cy="180" r="11" fill="#F3F6F2"/>
+<animateMotion path="M0 0 C 300 -34, 600 26, 900 0 C 1200 -34, 1500 26, 2200 0" dur="12s" begin="0s" repeatCount="indefinite"/>
+</g>
+<path fill="#2E8C8A" d="M0 262 Q100 238 200 262 T400 262 T600 262 T800 262 T1000 262 T1200 262 T1400 262 T1600 262 T1800 262 T2000 262 T2200 262 T2400 262 V360 H0 Z"><animateTransform attributeName="transform" type="translate" values="0 0;-200 6;-400 0" dur="7s" begin="0s" repeatCount="indefinite"/></path>
+<path fill="none" stroke="#7FD6CB" stroke-width="3" opacity="0.6" d="M0 262 Q100 238 200 262 T400 262 T600 262 T800 262 T1000 262 T1200 262 T1400 262 T1600 262 T1800 262 T2000 262 T2200 262 T2400 262"><animateTransform attributeName="transform" type="translate" values="0 0;-200 6;-400 0" dur="7s" begin="0s" repeatCount="indefinite"/></path>
+</svg>
+<svg class="cover-sun" width="280" height="280" viewBox="0 0 280 280" aria-label="{{deck.sun_aria}}">
+<circle cx="140" cy="140" r="104" fill="#FF8A65"><animate attributeName="r" values="100;110;100" dur="4s" begin="0s" repeatCount="indefinite"/></circle>
+<circle cx="140" cy="140" r="130" fill="none" stroke="#FF8A65" stroke-width="5" stroke-dasharray="8 16" opacity="0.7"><animateTransform attributeName="transform" type="rotate" from="0 140 140" to="360 140 140" dur="30s" begin="0s" repeatCount="indefinite"/></circle>
+</svg>

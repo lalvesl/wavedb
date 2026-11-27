@@ -1,11 +1,11 @@
 <section id="arch" class="dark">
 <div class="head">
-<p class="eyebrow rise">A forma</p>
-<h2 class="rise" style="--i:1">Do navegador ao S3, o mesmo motor</h2>
+<p class="eyebrow rise">{{arch.eyebrow}}</p>
+<h2 class="rise" style="--i:1">{{arch.title}}</h2>
 </div>
 <div class="host" style="width:1664px; height:560px">
 <!-- A 0,20,420,220  B 0,320,420,220  N 622,120,420,320  S 1244,170,420,220 -->
-<svg style="position:absolute; left:0; top:0" width="1664" height="560" viewBox="0 0 1664 560" aria-label="Navegador e app nativo falam com o nó; o nó fala com o object store">
+<svg style="position:absolute; left:0; top:0" width="1664" height="560" viewBox="0 0 1664 560" aria-label="{{arch.aria}}">
 <path d="M420 130 C520 130, 520 230, 622 230" fill="none" stroke="#5EE0D0" stroke-width="4" stroke-dasharray="10 10"/>
 <path d="M420 430 C520 430, 520 330, 622 330" fill="none" stroke="#5EE0D0" stroke-width="4" stroke-dasharray="10 10"/>
 <path d="M1042 280 L1244 280" fill="none" stroke="#5EE0D0" stroke-width="4" stroke-dasharray="10 10"/>
@@ -14,11 +14,11 @@
 <circle cx="1042" cy="280" r="10" fill="#FF8A65"><animateMotion path="M0 0 L202 0" dur="2s" begin="0s" repeatCount="indefinite"/></circle>
 <circle cx="1244" cy="280" r="8" fill="#5EE0D0"><animateMotion path="M0 0 L-202 0" dur="2s" begin="1s" repeatCount="indefinite"/></circle>
 </svg>
-<div class="box rise" style="left:0; top:20px; width:420px; height:220px; --i:2"><p class="bt">Navegador</p><p class="sm soft">wasm + IndexedDB: o mesmo motor, a mesma API.</p></div>
-<div class="box rise" style="left:0; top:320px; width:420px; height:220px; --i:3"><p class="bt">App nativo</p><p class="sm soft">cache local: um PageStore no ~/.cache do usuário.</p></div>
-<div class="box accent rise" style="left:622px; top:120px; width:420px; height:320px; --i:4"><p class="bt">Nó WaveDB</p><p class="sm soft">64 shards, cada um no seu núcleo.<br>Settle a cada 200 ms.<br>#[server] fns e watch ao vivo.</p></div>
-<div class="box rise" style="left:1244px; top:170px; width:420px; height:220px; --i:5"><p class="bt">Object store (S3)</p><p class="sm soft">backup de cada lote, ou o único lugar dos dados.</p></div>
+<div class="box rise" style="left:0; top:20px; width:420px; height:220px; --i:2"><p class="bt">{{arch.bt_1}}</p><p class="sm soft">{{arch.p_1}}</p></div>
+<div class="box rise" style="left:0; top:320px; width:420px; height:220px; --i:3"><p class="bt">{{arch.bt_2}}</p><p class="sm soft">{{arch.p_2}}</p></div>
+<div class="box accent rise" style="left:622px; top:120px; width:420px; height:320px; --i:4"><p class="bt">{{arch.bt_3}}</p><p class="sm soft">{{arch.p_3}}</p></div>
+<div class="box rise" style="left:1244px; top:170px; width:420px; height:220px; --i:5"><p class="bt">{{arch.bt_4}}</p><p class="sm soft">{{arch.p_4}}</p></div>
 </div>
-<p class="caption">Um POST carrega {tenant, STRUCT_HASH, comando}; o watch vem por WebSocket ou polling. A escrita vai primeiro ao nó e depois é espelhada no cache local.</p>
-<aside>O mesmo motor em três lugares: no navegador sobre IndexedDB, no app nativo como cache local, e no nó com 64 shards. O nó pode guardar as páginas num object store, como backup ou como único lugar. Não há DTO nem camada REST: o frame leva o hash da struct, e a função e o objeto compartilham o mesmo espaço de hashes.</aside>
+<p class="caption">{{arch.caption}}</p>
+<aside>{{arch.notes}}</aside>
 </section>
