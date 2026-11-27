@@ -1,19 +1,19 @@
 <section id="hats">
 <div class="head">
-<p class="eyebrow rise">Por que mais um banco?</p>
-<h2 class="rise" style="--i:1">Um banco, dez chapéus</h2>
+<p class="eyebrow rise">{{hats.eyebrow}}</p>
+<h2 class="rise" style="--i:1">{{hats.title}}</h2>
 </div>
 <div class="hats">
-<div class="card rise" style="--i:1"><x-icon name="Key" class="hat-ico"></x-icon><p class="ht">KV</p><p class="hd">get e save por Id: uma leitura.</p></div>
-<div class="card rise" style="--i:2"><x-icon name="Activity" class="hat-ico"></x-icon><p class="ht">Fila</p><p class="hd">faixas por instante: produz e consome em ordem.</p></div>
-<div class="card rise" style="--i:3"><x-icon name="Link" class="hat-ico"></x-icon><p class="ht">Relacional</p><p class="hd">semi: coleções por dono, listas ordenadas, índices.</p></div>
-<div class="card rise" style="--i:4"><x-icon name="Code" class="hat-ico"></x-icon><p class="ht">ORM</p><p class="hd">a struct em Rust é o schema e o protocolo.</p></div>
-<div class="card rise" style="--i:5"><x-icon name="Tool" class="hat-ico"></x-icon><p class="ht">Backend</p><p class="hd">#[server] fn roda no nó: sem DTO, sem API à mão.</p></div>
-<div class="card rise" style="--i:3"><x-icon name="Cloud" class="hat-ico"></x-icon><p class="ht">Backup</p><p class="hd">o object store guarda cada lote; o disco vira cache.</p></div>
-<div class="card rise" style="--i:4"><x-icon name="Clock" class="hat-ico"></x-icon><p class="ht">Time-travel</p><p class="hd">semi: cada save arquiva a versão anterior, com quem e quando.</p></div>
-<div class="card rise" style="--i:5"><x-icon name="Database" class="hat-ico"></x-icon><p class="ht">S3</p><p class="hd">modo objeto: nenhum disco, só o bucket.</p></div>
-<div class="card rise" style="--i:6"><x-icon name="Users" class="hat-ico"></x-icon><p class="ht">Por usuário</p><p class="hd">o tenant separa os dados: nada se mistura.</p></div>
-<div class="card accent rise" style="--i:7"><x-icon name="Home" class="hat-ico"></x-icon><p class="ht">Embutido</p><p class="hd">no app nativo e no navegador, no lugar do SQLite.</p></div>
+<div class="card rise" style="--i:1"><x-icon name="Key" class="hat-ico"></x-icon><p class="ht">{{hats.ht_1}}</p><p class="hd">{{hats.hd_1}}</p></div>
+<div class="card rise" style="--i:2"><x-icon name="Activity" class="hat-ico"></x-icon><p class="ht">{{hats.ht_2}}</p><p class="hd">{{hats.hd_2}}</p></div>
+<div class="card rise" style="--i:3"><x-icon name="Link" class="hat-ico"></x-icon><p class="ht">{{hats.ht_3}}</p><p class="hd">{{hats.hd_3}}</p></div>
+<div class="card rise" style="--i:4"><x-icon name="Code" class="hat-ico"></x-icon><p class="ht">{{hats.ht_4}}</p><p class="hd">{{hats.hd_4}}</p></div>
+<div class="card rise" style="--i:5"><x-icon name="Tool" class="hat-ico"></x-icon><p class="ht">{{hats.ht_5}}</p><p class="hd">{{hats.hd_5}}</p></div>
+<div class="card rise" style="--i:3"><x-icon name="Cloud" class="hat-ico"></x-icon><p class="ht">{{hats.ht_6}}</p><p class="hd">{{hats.hd_6}}</p></div>
+<div class="card rise" style="--i:4"><x-icon name="Clock" class="hat-ico"></x-icon><p class="ht">{{hats.ht_7}}</p><p class="hd">{{hats.hd_7}}</p></div>
+<div class="card rise" style="--i:5"><x-icon name="Database" class="hat-ico"></x-icon><p class="ht">{{hats.ht_8}}</p><p class="hd">{{hats.hd_8}}</p></div>
+<div class="card rise" style="--i:6"><x-icon name="Users" class="hat-ico"></x-icon><p class="ht">{{hats.ht_9}}</p><p class="hd">{{hats.hd_9}}</p></div>
+<div class="card accent rise" style="--i:7"><x-icon name="Home" class="hat-ico"></x-icon><p class="ht">{{hats.ht_10}}</p><p class="hd">{{hats.hd_10}}</p></div>
 </div>
-<aside>A defesa: hoje um app típico junta Redis, Postgres, um ORM, uma fila, um backend REST, backups e um SQLite no cliente. O WaveDB tenta ser tudo isso com um só modelo de dados. Cada chapéu é “semi” de propósito: não é um Postgres completo nem uma fila completa, mas cobre o caso comum sem cola entre sistemas. O último chapéu é o mais importante: o mesmo motor roda dentro do app.</aside>
+<aside>{{hats.notes}}</aside>
 </section>

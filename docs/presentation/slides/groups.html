@@ -1,11 +1,11 @@
 <section id="groups" class="dark">
 <div class="head">
-<p class="eyebrow rise">V5 · grupos</p>
-<h2 class="rise" style="--i:1">Grupos: endereços relativos dentro da folha</h2>
+<p class="eyebrow rise">{{groups.eyebrow}}</p>
+<h2 class="rise" style="--i:1">{{groups.title}}</h2>
 </div>
 <div class="host" style="width:1664px; height:280px">
 <!-- entries x=20+112i y50 w100 h50 (i 0..13): G0 0-7, G1 8-9 (span written far), G2 10-13; disk y190-230. Loop 6s. -->
-<svg style="position:absolute; left:0; top:0" width="1664" height="280" viewBox="0 0 1664 280" aria-label="Uma folha de 14 entradas em três grupos; um trecho reescrito no fim do arquivo abre o grupo G1, que aponta para longe, e as entradas seguintes voltam à base de antes">
+<svg style="position:absolute; left:0; top:0" width="1664" height="280" viewBox="0 0 1664 280" aria-label="{{groups.aria}}">
 <path d="M20 44 H904 M916 44 H1128 M1140 44 H1576" stroke="#B9D3DA" stroke-width="3"/>
 <rect x="20" y="50" width="100" height="50" rx="8" fill="#2E8C8A"/><rect x="132" y="50" width="100" height="50" rx="8" fill="#2E8C8A"/><rect x="244" y="50" width="100" height="50" rx="8" fill="#2E8C8A"/><rect x="356" y="50" width="100" height="50" rx="8" fill="#2E8C8A"/><rect x="468" y="50" width="100" height="50" rx="8" fill="#2E8C8A"/><rect x="580" y="50" width="100" height="50" rx="8" fill="#2E8C8A"/><rect x="692" y="50" width="100" height="50" rx="8" fill="#2E8C8A"/><rect x="804" y="50" width="100" height="50" rx="8" fill="#2E8C8A"/>
 <rect x="1140" y="50" width="100" height="50" rx="8" fill="#7FD6CB"/><rect x="1252" y="50" width="100" height="50" rx="8" fill="#7FD6CB"/><rect x="1364" y="50" width="100" height="50" rx="8" fill="#7FD6CB"/><rect x="1476" y="50" width="100" height="50" rx="8" fill="#7FD6CB"/>
@@ -20,27 +20,27 @@
 <circle cx="1022" cy="104" r="10" fill="#F3F6F2"><animateMotion path="M0 0 L514 82" dur="1.5s" begin="0s" repeatCount="indefinite"/></circle>
 </g>
 </svg>
-<p class="lbl soft" style="left:20px; top:2px; width:880px">G0 · base 0x1A400 · 8 entradas</p>
-<p class="lbl hi" style="left:916px; top:2px; width:224px">G1 · longe</p>
-<p class="lbl soft" style="left:1140px; top:2px; width:440px">G2 · a base de antes</p>
-<p class="lbl soft" style="left:120px; top:240px; width:580px">páginas perto da base</p>
-<p class="lbl hi" style="left:1240px; top:240px; width:400px; text-align:right">fim do arquivo ativo</p>
+<p class="lbl soft" style="left:20px; top:2px; width:880px">{{groups.lbl_1}}</p>
+<p class="lbl hi" style="left:916px; top:2px; width:224px">{{groups.lbl_2}}</p>
+<p class="lbl soft" style="left:1140px; top:2px; width:440px">{{groups.lbl_3}}</p>
+<p class="lbl soft" style="left:120px; top:240px; width:580px">{{groups.lbl_4}}</p>
+<p class="lbl hi" style="left:1240px; top:240px; width:400px; text-align:right">{{groups.lbl_5}}</p>
 </div>
 <div class="two" style="margin-top:24px">
 <div class="stack">
-<p class="sm soft rise" style="--i:2"><span class="hi">Grupo</span>: first (u16) + base_block (43 bits) + forma (21 bits: bits e fator de endereço, fator de tamanho). 10 B.</p>
-<p class="sm soft rise" style="--i:3"><span class="hi">Relativo</span>: a entrada guarda o endereço a partir da base; 16 bits alcançam 256 MiB de arquivo.</p>
-<p class="sm soft rise" style="--i:4"><span class="hi">Span longe</span>: um trecho reescrito no fim do arquivo abre um grupo, e as entradas seguintes voltam à base que tinham.</p>
-<p class="sm soft rise" style="--i:5"><span class="hi">Colisão</span>: chaves iguais até 64 bytes viram um RUN no mesmo quantum, nunca uma página sem limite.</p>
+<p class="sm soft rise" style="--i:2">{{groups.p_1}}</p>
+<p class="sm soft rise" style="--i:3">{{groups.p_2}}</p>
+<p class="sm soft rise" style="--i:4">{{groups.p_3}}</p>
+<p class="sm soft rise" style="--i:5">{{groups.p_4}}</p>
 </div>
 <table class="cost rise" style="--i:4">
-<tr><th style="width:30%">custo no índice</th><th style="width:35%">V4: faixas</th><th style="width:35%">V5: folhas</th></tr>
-<tr><td>faixa ou folha</td><td>~200 B, 3–4 allocs</td><td>~40 B, 1 alloc</td></tr>
-<tr><td>alcance da base</td><td>16 MiB</td><td>256 MiB</td></tr>
-<tr><td>span longe</td><td>corta em três</td><td>+1 grupo, ~20 B</td></tr>
-<tr><td>carry na chave</td><td>faixa nova</td><td>split da folha</td></tr>
-<tr><td>colisão</td><td>cresce sem limite</td><td>RUN</td></tr>
+<tr><th style="width:30%">{{groups.r1c1}}</th><th style="width:35%">{{groups.r1c2}}</th><th style="width:35%">{{groups.r1c3}}</th></tr>
+<tr><td>{{groups.r2c1}}</td><td>{{groups.r2c2}}</td><td>{{groups.r2c3}}</td></tr>
+<tr><td>{{groups.r3c1}}</td><td>{{groups.r3c2}}</td><td>{{groups.r3c3}}</td></tr>
+<tr><td>{{groups.r4c1}}</td><td>{{groups.r4c2}}</td><td>{{groups.r4c3}}</td></tr>
+<tr><td>{{groups.r5c1}}</td><td>{{groups.r5c2}}</td><td>{{groups.r5c3}}</td></tr>
+<tr><td>{{groups.r6c1}}</td><td>{{groups.r6c2}}</td><td>{{groups.r6c3}}</td></tr>
 </table>
 </div>
-<aside>Os grupos dividem as entradas de uma folha em trechos com base própria. Cada entrada guarda só o endereço relativo à base do seu grupo, então 16 bits alcançam 256 MiB de arquivo. Quando um trecho de uma página é reescrito como span no fim do arquivo ativo, longe da base, ele abre um grupo novo, G1, e as entradas seguintes começam outro grupo na base que já tinham: custa uns 20 bytes, em vez de cortar a faixa em três como na V4. Na tabela, o que isso fez com o custo do índice em RAM.</aside>
+<aside>{{groups.notes}}</aside>
 </section>
