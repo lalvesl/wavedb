@@ -376,6 +376,19 @@ took these choices (2026-11-20).
   key, its resolution 6 bits (`SPREAD`) below where the page's span — its
   last key less its first, `difference_bit` — begins: the page spans at
   most 64 of the 65 536 quanta, so ~1 000 pages like it fill the leaf.
+  *2026-12-04.* The leaf resolves from the coarser of that span and
+  `parted`, the first bit where the cut's two keys differ (`span.min(parted)
+  + SPREAD`): a carry parts the two keys high where the span, a
+  subtraction, begins low. Measured on ids shaped like `key_nanos`'
+  (bursts of 100 a millisecond, 1 KiB records, `tests/bursty_leaves.rs`)
+  it changes little: 558 pages in 206 leaves, 13 926 index bytes, against
+  556 in 208 and 14 295 — and 175 refines against 174, no run cut either
+  way; uniform and sequential keys are untouched (654 pages in 2 leaves,
+  638 in 9, same bytes, same refines). Of the 71 leaves cuts opened only
+  12 resolved at 63 bits or finer; the one-entry leaves come from the
+  **refine** below, whose middle leaf takes a resolution from the page's
+  span alone (a trial there, `span + 1` for `span + SPREAD`, took a
+  stream of bursts of 600 from 342 pages in 181 leaves to 393 in 36).
 - **A refine gives the leaf finer quanta, not the page a leaf.** A page in
   one quantum moves, with the entries around it, to a leaf `SPREAD` bits
   below where its span begins (16 finer at most): as many entries either
