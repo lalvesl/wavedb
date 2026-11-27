@@ -54,6 +54,9 @@ pub struct PhaseResult {
     /// wrote, when it is the newest phase that wrote (`charge`). Neither is
     /// in `wall_ns`.
     pub io: crate::io_counters::Io,
+    /// The start the boundary before this phase timed, when it restarted the
+    /// system ([RFC 0065] §16): outside `wall_ns` and `io`.
+    pub reopen: Option<super::reopen::Reopen>,
 }
 
 /// Run every phase of `workload` against `factory`.
@@ -125,17 +128,15 @@ where
         let phases = workload.phases();
         let mut results = Vec::with_capacity(phases.len());
         let meter = factory.meter();
+        let mut reopened = None;
         for (i, phase) in phases.iter().enumerate() {
-            results.push(one_phase(
-                factory,
-                &mut workload,
-                phase,
-                &inboxes,
-                &outboxes,
-            )?);
+            let mut result =
+                one_phase(factory, &mut workload, phase, &inboxes, &outboxes)?;
+            result.reopen = reopened.take();
+            results.push(result);
             if let Some(next) = phases.get(i + 1) {
                 let before = meter.io();
-                boundary(&inboxes, &outboxes, phase, next)?;
+                reopened = boundary(&inboxes, &outboxes, phase, next)?;
                 charge(&mut results, meter.io().since(before));
             }
         }
@@ -216,7 +217,7 @@ where
             }
             // A boundary reply here would mean the protocol slipped a
             // phase — worth failing on rather than absorbing.
-            Ok(Reply::BoundaryDone(_) | Reply::Closed(_)) | Err(_) => {
+            Ok(Reply::BoundaryDone(..) | Reply::Closed(_)) | Err(_) => {
                 return Err(format!("{phase}: consumer {shard} stopped"));
             }
         }
@@ -229,6 +230,7 @@ where
         samples,
         wall_ns,
         io: meter.io().since(io_before),
+        reopen: None,
     })
 }
 
@@ -242,7 +244,7 @@ fn boundary<O>(
     outboxes: &[Receiver<Reply>],
     done: &str,
     next: &str,
-) -> Result<(), String> {
+) -> Result<Option<super::reopen::Reopen>, String> {
     let (Some(tx), Some(rx)) = (inboxes.first(), outboxes.first()) else {
         return Err("no consumer to run the phase boundary on".into());
     };
@@ -252,9 +254,9 @@ fn boundary<O>(
     })
     .map_err(|_| "consumer 0 is gone".to_string())?;
     match rx.recv() {
-        Ok(Reply::BoundaryDone(outcome)) => {
-            outcome.map_err(|e| format!("{done} -> {next}: {e}"))
-        }
+        Ok(Reply::BoundaryDone(outcome, reopen)) => outcome
+            .map(|()| reopen)
+            .map_err(|e| format!("{done} -> {next}: {e}")),
         Ok(Reply::Failed(e)) => Err(format!("{done} -> {next}: {e}")),
         _ => Err(format!("{done} -> {next}: consumer 0 stopped")),
     }
@@ -409,6 +411,7 @@ mod tests {
                 write_bytes,
                 ..Io::default()
             },
+            reopen: None,
         }
     }
 

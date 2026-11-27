@@ -27,7 +27,7 @@ use wavedb_storage::PageStore;
 use super::RowRun;
 use super::micro::{Meta, materialise, path_of, record, workload};
 use super::points::{Points, sqlite_is_log, wavedb_is_log};
-use crate::corpus::{CensusRecord, RowRecord};
+use crate::corpus::{CensusRecord, ReopenRecord, RowRecord};
 use crate::footprint::Point;
 use crate::systems::drivers;
 use crate::systems::engine::{Engine, Engineish};
@@ -192,6 +192,7 @@ where
                 footprints: points.into_vec(),
             },
         );
+        row.reopen = ReopenRecord::from_opens("read_disk", "cold", &opens);
         row.opens = opens;
         row.census = census;
         return Ok(row);
@@ -227,6 +228,7 @@ where
             footprints: points.into_vec(),
         },
     );
+    row.reopen = ReopenRecord::from_opens("read_disk", "cold", &opens);
     row.opens = opens;
     row.census = census;
     Ok(row)

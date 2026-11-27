@@ -20,7 +20,7 @@
 use wavedb_storage::PageStore;
 
 use super::{RowRun, embedded};
-use crate::corpus::{FootprintRecord, PhaseRecord, RowRecord};
+use crate::corpus::{FootprintRecord, PhaseRecord, ReopenRecord, RowRecord};
 use crate::harness::micro::MicroWorkload;
 use crate::harness::{PhaseResult, percentiles};
 use crate::schema::logical_bytes;
@@ -126,6 +126,7 @@ pub(super) fn record(
 ) -> RowRecord {
     let mut notes = meta.notes;
     notes.push(HARNESS_NOTE.to_string());
+    let reopen = reopen_record(&phases);
 
     RowRecord {
         key: run.key.clone(),
@@ -142,6 +143,7 @@ pub(super) fn record(
         phases: phases.into_iter().map(phase_record).collect(),
         footprints: meta.footprints,
         opens: Vec::new(),
+        reopen,
         census: Vec::new(),
         live_records: run.cfg.rows,
         logical_bytes: logical_bytes(run.cfg.rows, run.cfg.seed),
@@ -149,6 +151,29 @@ pub(super) fn record(
         seed_path: meta.seed_path,
         materialise_ms: meta.materialise_ms,
     }
+}
+
+/// The start before `read_disk` as the row's `reopen`; failing that, the one
+/// restart a row has (the shop's, before its first read phase).
+fn reopen_record(phases: &[PhaseResult]) -> Option<ReopenRecord> {
+    let phase = phases
+        .iter()
+        .find(|p| p.name == "read_disk" && p.reopen.is_some())
+        .or_else(|| phases.iter().find(|p| p.reopen.is_some()))?;
+    let r = phase.reopen?;
+    Some(ReopenRecord {
+        at: phase.name.clone(),
+        cache: r.cache.into(),
+        kind: r.kind.into(),
+        wall_ns: r.wall_ns,
+        read_bytes: r.io.read_bytes,
+        rchar: r.io.rchar,
+        read_calls: r.io.read_calls,
+        read_ios: r.io.read_ios,
+        write_ios: r.io.write_ios,
+        device_read_bytes: r.io.device_read_bytes,
+        device_write_bytes: r.io.device_write_bytes,
+    })
 }
 
 fn phase_record(mut p: PhaseResult) -> PhaseRecord {
@@ -176,7 +201,8 @@ fn phase_record(mut p: PhaseResult) -> PhaseRecord {
 
 #[cfg(test)]
 mod tests {
-    use super::{HARNESS_NOTE, phase_record, workload};
+    use super::{HARNESS_NOTE, phase_record, reopen_record, workload};
+    use crate::harness::reopen::Reopen;
     use crate::harness::{PhaseResult, Workload};
     use crate::io_counters::Io;
     use crate::systems::Cfg;
@@ -211,6 +237,7 @@ mod tests {
                 write_bytes: 4096,
                 ..Io::default()
             },
+            reopen: None,
         });
         assert_eq!(rec.wall_ns, 1_000);
         assert_eq!(rec.total_ns, 100);
@@ -234,6 +261,7 @@ mod tests {
             samples: vec![90, 10, 50, 99, 1],
             wall_ns: 500,
             io: Io::default(),
+            reopen: None,
         });
         assert!(rec.p50_ns <= rec.p95_ns);
         assert!(rec.p95_ns <= rec.p99_ns);
@@ -248,9 +276,46 @@ mod tests {
             samples: Vec::new(),
             wall_ns: 0,
             io: Io::default(),
+            reopen: None,
         });
         assert_eq!((rec.count, rec.total_ns, rec.max_ns), (0, 0, 0));
         assert!((rec.throughput() - 0.0).abs() < f64::EPSILON);
+    }
+
+    fn restarted(name: &str, cache: &'static str, wall_ns: u64) -> PhaseResult {
+        PhaseResult {
+            name: name.into(),
+            samples: Vec::new(),
+            wall_ns: 1,
+            io: Io::default(),
+            reopen: Some(Reopen {
+                cache,
+                kind: "restart",
+                wall_ns,
+                io: Io {
+                    read_ios: 4,
+                    device_read_bytes: 8192,
+                    ..Io::default()
+                },
+            }),
+        }
+    }
+
+    /// The row's reopen is the one before `read_disk`, whatever restarted
+    /// earlier; a row with a single restart (the shop's) keeps that one.
+    #[test]
+    fn the_row_keeps_the_reopen_before_read_disk() {
+        let phases = [
+            restarted("read_cold", "warm", 5),
+            restarted("read_disk", "cold", 9),
+        ];
+        let r = reopen_record(&phases).expect("a reopen");
+        assert_eq!((r.at.as_str(), r.cache.as_str()), ("read_disk", "cold"));
+        assert_eq!((r.wall_ns, r.read_ios, r.device_read_bytes), (9, 4, 8192));
+
+        let shop = [restarted("profile", "warm", 7)];
+        assert_eq!(reopen_record(&shop).map(|r| r.wall_ns), Some(7));
+        assert_eq!(reopen_record(&[]), None);
     }
 
     #[test]
