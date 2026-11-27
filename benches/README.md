@@ -276,6 +276,17 @@ them per phase as `read_ios` and `write_ios`, and where they came from as
 A row recorded before these existed has neither field (the schema stays
 `wavedb-bench/2`: the decoder reads absent fields as empty) and shows a dash.
 
+**Bytes from the same source (2026-12-04).** The device's bytes come from the
+same sample as the requests, so bytes and requests describe the same reads and
+writes (partial-page reads and readahead included): `rbytes`/`wbytes` of
+`io.stat`, or the sectors of `/proc/diskstats` x 512. Each phase records them
+as `device_read_bytes` and `device_write_bytes`, beside the process counters
+(`read_bytes`, `bytes_written`, `rchar` from `/proc/<pid>/io`), which stay.
+`post-benchs` shows `KiB/<phase>` and `disk B/<phase>` from the device fields
+when the row has an `io_source`, and from the process counters otherwise (every
+row before 2026-12-04). `wavedb/object`'s gateway runs in the cage, so with a
+source its `disk B` is measured; without one it stays a dash.
+
 Five things the numbers do not mean without their context:
 
 - **Embedded and server rows are different brackets.** A server row carries a

@@ -662,6 +662,20 @@ an empty `io_source` is how "not measured" differs from a measured zero; rows
 filed before this section show a dash in `post-benchs`' `write IO/<phase>` and
 `disk IO/<phase>` columns, each placed right after its byte column.
 
+**Bytes from the same source (2026-12-04).** The byte columns used the process
+counters of `/proc/<pid>/io`, which are not the requests' bytes (partial-page
+reads and readahead fall between them). Every phase now also records
+`device_read_bytes` and `device_write_bytes`: `rbytes`/`wbytes` of the cgroup
+`io.stat`, or `/proc/diskstats` sectors x 512, taken in the same sample as
+`read_ios`/`write_ios`. The process fields are untouched and the schema still
+no bump (absent fields read as zero). `post-benchs` takes `KiB/<phase>` and
+`disk B/<phase>` from the device fields when the row has an `io_source`, else
+from the process counters (rows before 2026-12-04); `wavedb/object`'s `disk B`
+is no longer a dash when the row has a source, since its gateway is in the cage.
+A check of 100 fsynced 8 KiB files (800 KiB of data): cgroup `wbytes` 1 699 840
+(about 1.66 MiB: the filesystem's journal and metadata, around three requests
+per file), `rbytes` 24 576.
+
 ## Alternatives
 
 - **Keep the run as the unit and add a peer-result cache beside it.** Rejected:
