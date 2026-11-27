@@ -169,6 +169,8 @@ fn phase_record(mut p: PhaseResult) -> PhaseRecord {
         rchar: p.io.rchar,
         read_ios: p.io.read_ios,
         write_ios: p.io.write_ios,
+        device_read_bytes: p.io.device_read_bytes,
+        device_write_bytes: p.io.device_write_bytes,
     }
 }
 
