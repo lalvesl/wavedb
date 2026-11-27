@@ -35,6 +35,17 @@
 //! [`Meter::io`] fills them whichever process it meters, and a bare
 //! [`Io::current`] leaves them zero.
 //!
+//! ## Device bytes, from the same sample (2026-12-04)
+//!
+//! `read_bytes` and `write_bytes` are the *process's*: what it caused at the
+//! block layer, per `/proc/<pid>/io`. They are not the requests' bytes — a
+//! partial-page read, readahead and a server's helper processes fall between
+//! them. `device_read_bytes` and `device_write_bytes` are what the *device*
+//! moved, taken from the same source and the same sample as `read_ios` and
+//! `write_ios` (`rbytes`/`wbytes` of `io.stat`, or diskstats sectors × 512), so
+//! bytes and requests describe the same reads and writes. The `/proc/<pid>/io`
+//! fields stay as they were.
+//!
 //! [RFC 0065]: ../../../rfcs/0065-benchmark-suite-ii-the-row-as-the-unit.md
 
 /// One snapshot of a process's IO counters.
@@ -58,6 +69,12 @@ pub struct Io {
     pub read_ios: u64,
     /// Write requests the disk completed; see `read_ios`.
     pub write_ios: u64,
+    /// Bytes the device read, from the same source and sample as the
+    /// requests ([`crate::io_requests`]): partial pages and readahead
+    /// included, unlike `read_bytes`. Filled by [`Meter::io`] alone.
+    pub device_read_bytes: u64,
+    /// Bytes the device wrote; see `device_read_bytes`.
+    pub device_write_bytes: u64,
 }
 
 impl Io {
@@ -112,6 +129,12 @@ impl Io {
             read_calls: self.read_calls.saturating_sub(before.read_calls),
             read_ios: self.read_ios.saturating_sub(before.read_ios),
             write_ios: self.write_ios.saturating_sub(before.write_ios),
+            device_read_bytes: self
+                .device_read_bytes
+                .saturating_sub(before.device_read_bytes),
+            device_write_bytes: self
+                .device_write_bytes
+                .saturating_sub(before.device_write_bytes),
         }
     }
 
@@ -137,6 +160,12 @@ impl Io {
             read_calls: self.read_calls.saturating_add(other.read_calls),
             read_ios: self.read_ios.saturating_add(other.read_ios),
             write_ios: self.write_ios.saturating_add(other.write_ios),
+            device_read_bytes: self
+                .device_read_bytes
+                .saturating_add(other.device_read_bytes),
+            device_write_bytes: self
+                .device_write_bytes
+                .saturating_add(other.device_write_bytes),
         }
     }
 
@@ -254,6 +283,8 @@ impl Meter {
         Io {
             read_ios: requests.reads,
             write_ios: requests.writes,
+            device_read_bytes: requests.read_bytes,
+            device_write_bytes: requests.write_bytes,
             ..procs
         }
     }
@@ -358,18 +389,27 @@ cancelled_write_bytes: 4096
         let before = Io {
             read_ios: 5,
             write_ios: 50,
+            device_read_bytes: 4096,
+            device_write_bytes: 40_960,
             ..Io::default()
         };
         let after = Io {
             read_ios: 9,
             write_ios: 80,
+            device_read_bytes: 12_288,
+            device_write_bytes: 61_440,
             ..Io::default()
         };
         let phase = after.since(before);
         assert_eq!((phase.read_ios, phase.write_ios), (4, 30));
+        assert_eq!(
+            (phase.device_read_bytes, phase.device_write_bytes),
+            (8192, 20_480)
+        );
         assert_eq!(before.since(after), Io::default(), "a restart saturates");
         let sum = phase.plus(phase);
         assert_eq!((sum.read_ios, sum.write_ios), (8, 60));
+        assert_eq!(sum.device_write_bytes, 40_960);
     }
 
     #[test]

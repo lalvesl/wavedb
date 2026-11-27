@@ -127,6 +127,11 @@ pub struct PhaseRecord {
     /// `read_bytes` cannot — in how many pieces. Absent from older rows.
     pub read_ios: u64,
     pub write_ios: u64,
+    /// Bytes the device moved in the phase, from the same source as the
+    /// requests (`io_source`); `read_bytes` and `bytes_written` stay the
+    /// process's own. Absent from rows before 2026-12-04.
+    pub device_read_bytes: u64,
+    pub device_write_bytes: u64,
 }
 
 impl PhaseRecord {
@@ -394,6 +399,8 @@ fn write_phase(j: &mut Json, p: &PhaseRecord) {
         j.num("rchar", p.rchar);
         j.num("read_ios", p.read_ios);
         j.num("write_ios", p.write_ios);
+        j.num("device_read_bytes", p.device_read_bytes);
+        j.num("device_write_bytes", p.device_write_bytes);
         j.ratio("ops_per_sec", p.throughput());
     });
 }

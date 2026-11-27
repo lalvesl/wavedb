@@ -55,6 +55,9 @@ use crate::host_disk::{major, minor};
 pub struct Requests {
     pub reads: u64,
     pub writes: u64,
+    /// Bytes the device read and wrote: `rbytes`/`wbytes`, or sectors × 512.
+    pub read_bytes: u64,
+    pub write_bytes: u64,
 }
 
 impl Requests {
@@ -65,6 +68,8 @@ impl Requests {
         Self {
             reads: self.reads.saturating_sub(before.reads),
             writes: self.writes.saturating_sub(before.writes),
+            read_bytes: self.read_bytes.saturating_sub(before.read_bytes),
+            write_bytes: self.write_bytes.saturating_sub(before.write_bytes),
         }
     }
 }
@@ -85,6 +90,9 @@ impl Source {
         }
     }
 }
+
+/// Bytes in a `/proc/diskstats` sector, whatever the device's own sector.
+const SECTOR: u64 = 512;
 
 /// A device number, `(major, minor)`.
 type Dev = (u64, u64);
@@ -214,7 +222,11 @@ fn parse_io_stat(text: &str, devices: &[Dev]) -> Requests {
             }
             let mut found = Requests::default();
             for field in fields {
-                if let Some(v) = field.strip_prefix("rios=") {
+                if let Some(v) = field.strip_prefix("rbytes=") {
+                    found.read_bytes = v.parse().unwrap_or(0);
+                } else if let Some(v) = field.strip_prefix("wbytes=") {
+                    found.write_bytes = v.parse().unwrap_or(0);
+                } else if let Some(v) = field.strip_prefix("rios=") {
                     found.reads = v.parse().unwrap_or(0);
                 } else if let Some(v) = field.strip_prefix("wios=") {
                     found.writes = v.parse().unwrap_or(0);
@@ -238,6 +250,8 @@ fn parse_diskstats(text: &str, devices: &[Dev]) -> Requests {
                 return Requests {
                     reads: at(3).unwrap_or(0),
                     writes: at(7).unwrap_or(0),
+                    read_bytes: at(5).unwrap_or(0).saturating_mul(SECTOR),
+                    write_bytes: at(9).unwrap_or(0).saturating_mul(SECTOR),
                 };
             }
         }
@@ -266,7 +280,9 @@ mod tests {
             got,
             Requests {
                 reads: 1,
-                writes: 600
+                writes: 600,
+                read_bytes: 4096,
+                write_bytes: 2_416_640
             }
         );
     }
@@ -280,7 +296,9 @@ mod tests {
             got,
             Requests {
                 reads: 97,
-                writes: 810
+                writes: 810,
+                read_bytes: 1_589_248,
+                write_bytes: 13_217_792
             }
         );
     }
@@ -290,7 +308,7 @@ mod tests {
         // Requests on a partition are charged to 8:0, there is no 8:1 line.
         let text = "8:0 rbytes=0 wbytes=8192 rios=0 wios=2 dbytes=0 dios=0\n";
         let got = parse_io_stat(text, &[(8, 1), (8, 0)]);
-        assert_eq!(got.writes, 2);
+        assert_eq!((got.writes, got.write_bytes), (2, 8192));
     }
 
     #[test]
@@ -305,7 +323,9 @@ mod tests {
             parse_io_stat(text, &[(8, 0)]),
             Requests {
                 reads: 3,
-                writes: 5
+                writes: 5,
+                read_bytes: 1,
+                write_bytes: 2
             }
         );
     }
@@ -325,7 +345,9 @@ mod tests {
             got,
             Requests {
                 reads: 303_305,
-                writes: 5_682_726
+                writes: 5_682_726,
+                read_bytes: 7_611_232 * 512,
+                write_bytes: 72_980_728 * 512
             }
         );
         let got = parse_diskstats(DISKSTATS, &[(8, 1)]);
@@ -333,7 +355,9 @@ mod tests {
             got,
             Requests {
                 reads: 300_210,
-                writes: 5_524_678
+                writes: 5_524_678,
+                read_bytes: 7_612_080 * 512,
+                write_bytes: 72_980_764 * 512
             }
         );
     }
@@ -352,16 +376,22 @@ mod tests {
         let before = Requests {
             reads: 10,
             writes: 100,
+            read_bytes: 40_960,
+            write_bytes: 1_000_000,
         };
         let after = Requests {
             reads: 14,
             writes: 160,
+            read_bytes: 65_536,
+            write_bytes: 1_500_000,
         };
         assert_eq!(
             after.since(before),
             Requests {
                 reads: 4,
-                writes: 60
+                writes: 60,
+                read_bytes: 24_576,
+                write_bytes: 500_000
             }
         );
         assert_eq!(before.since(after), Requests::default());

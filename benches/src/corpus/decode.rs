@@ -138,6 +138,8 @@ fn phase_from(v: &Value) -> PhaseRecord {
         rchar: num_at(v, "rchar"),
         read_ios: num_at(v, "read_ios"),
         write_ios: num_at(v, "write_ios"),
+        device_read_bytes: num_at(v, "device_read_bytes"),
+        device_write_bytes: num_at(v, "device_write_bytes"),
     }
 }
 
@@ -278,6 +280,8 @@ mod tests {
                 rchar: 1_048_576,
                 read_ios: 12,
                 write_ios: 345,
+                device_read_bytes: 49_152,
+                device_write_bytes: 1_572_864,
             }],
             footprints: vec![(
                 "settled".into(),
@@ -425,11 +429,15 @@ mod tests {
             .to_json()
             .replace("\"io_source\":", "\"x_io_source\":")
             .replace("\"read_ios\":", "\"x_read_ios\":")
-            .replace("\"write_ios\":", "\"x_write_ios\":");
+            .replace("\"write_ios\":", "\"x_write_ios\":")
+            .replace("\"device_read_bytes\":", "\"x_device_read_bytes\":")
+            .replace("\"device_write_bytes\":", "\"x_device_write_bytes\":");
         let old = from_json(&text).expect("loads");
         assert_eq!(old.io_source, "");
         assert_eq!(old.phases[0].read_ios, 0);
         assert_eq!(old.phases[0].write_ios, 0);
+        assert_eq!(old.phases[0].device_read_bytes, 0);
+        assert_eq!(old.phases[0].device_write_bytes, 0);
     }
 
     #[test]
@@ -438,6 +446,8 @@ mod tests {
         assert_eq!(back.io_source, "cgroup");
         assert_eq!(back.phases[0].read_ios, 12);
         assert_eq!(back.phases[0].write_ios, 345);
+        assert_eq!(back.phases[0].device_read_bytes, 49_152);
+        assert_eq!(back.phases[0].device_write_bytes, 1_572_864);
     }
 
     #[test]
