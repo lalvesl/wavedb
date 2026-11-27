@@ -1014,21 +1014,24 @@ caged (500 MB, 4 CPUs), clock pinned at 2.3 GHz, `forced`, dirty tree, WaveDB
 
 ### micro
 
-| system | durability | code | row | insert/s | read_hot/s | read_cold/s | update/s | KiB/insert | KiB/update | peak MB | compacted MB |
-|---|---|---|---|---:|---:|---:|---:|---:|---:|---:|---:|
-| wavedb/multi | durable | `0b3d284` | 2f6c86c1 | 577.6 | 455280.7 | 165408.9 | 331.7 | 7.7 | 19.7 | 2588 | 83.7 |
-| wavedb/multi | relaxed | `0b3d284` | 5b2b1ad6 | 41293.8 | 2016909.2 | 754604.7 | 11100.2 | 0.1 | 1.3 | 83 | 16 |
-| wavedb/single | durable | `0b3d284` | 12fb3290 | 269.6 | 185408 | 50520.2 | 183.1 | 6.4 | 17.9 | 2233 | 83 |
-| wavedb/single | relaxed | `0b3d284` | e5aa4f50 | 11037.2 | 572379.9 | 238880 | 2686.8 | 0.1 | 3.2 | 184 | 31.2 |
+| system | durability | code | row | insert/s | read_hot/s | read_cold/s | update/s | KiB/insert | KiB/update | disk B/read_hot | disk B/read_cold | disk B/update | peak MB | compacted MB |
+|---|---|---|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|
+| wavedb/multi | durable | `0b3d284` | 2f6c86c1 | 577.6 | 455280.7 | 165408.9 | 331.7 | 7.7 | 19.7 | 123 | 168 | 706 | 2588 | 83.7 |
+| wavedb/multi | relaxed | `0b3d284` | 5b2b1ad6 | 41293.8 | 2016909.2 | 754604.7 | 11100.2 | 0.1 | 1.3 | 0 | 0 | 0 | 83 | 16 |
+| wavedb/single | durable | `0b3d284` | 12fb3290 | 269.6 | 185408 | 50520.2 | 183.1 | 6.4 | 17.9 | 127 | 475 | 332 | 2233 | 83 |
+| wavedb/single | relaxed | `0b3d284` | e5aa4f50 | 11037.2 | 572379.9 | 238880 | 2686.8 | 0.1 | 3.2 | 0 | 0 | 0 | 184 | 31.2 |
 
 ### shop
 
-| system | durability | code | row | signup/s | checkout/s | profile/s | order_page/s | order_detail/s | KiB/checkout | peak MB | compacted MB |
-|---|---|---|---|---:|---:|---:|---:|---:|---:|---:|---:|
-| wavedb/multi | durable | `0b3d284` | 75b59225 | 303.8 | 265 | 1535800.1 | 47813.9 | 10658.1 | 13.9 | 63 | 68.9 |
-| wavedb/multi | relaxed | `0b3d284` | b298e9bd | 143708.7 | 6063.3 | 1561756.5 | 29558.5 | 10567.6 | 9.3 | 61 | 67.9 |
-| wavedb/single | durable | `0b3d284` | 8f80ce3e | 214.5 | 133.4 | 463321.2 | 15875.8 | 3872.9 | 12 | 62 | 67.2 |
-| wavedb/single | relaxed | `0b3d284` | d521089c | 168812 | 3119.9 | 456282.6 | 17764.1 | 3851.2 | 9.1 | 61 | 67.4 |
+| system | durability | code | row | signup/s | checkout/s | profile/s | order_page/s | order_detail/s | KiB/checkout | disk B/profile | disk B/order_page | disk B/order_detail | peak MB | compacted MB |
+|---|---|---|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|
+| wavedb/multi | durable | `0b3d284` | 75b59225 | 303.8 | 265 | 1535800.1 | 47813.9 | 10658.1 | 13.9 | 0 | 0 | 0 | 63 | 68.9 |
+| wavedb/multi | relaxed | `0b3d284` | b298e9bd | 143708.7 | 6063.3 | 1561756.5 | 29558.5 | 10567.6 | 9.3 | 0 | 0 | 0 | 61 | 67.9 |
+| wavedb/single | durable | `0b3d284` | 8f80ce3e | 214.5 | 133.4 | 463321.2 | 15875.8 | 3872.9 | 12 | 0 | 0 | 0 | 62 | 67.2 |
+| wavedb/single | relaxed | `0b3d284` | d521089c | 168812 | 3119.9 | 456282.6 | 17764.1 | 3851.2 | 9.1 | 0 | 0 | 0 | 61 | 67.4 |
+
+`disk B/<phase>`: what the block layer served per operation (`read_bytes`
+of `/proc/<pid>/io`, a server's processes included).
 
 Bars are linear and scaled to the largest value of their durability group,
 so lengths compare within a group only.
@@ -1105,6 +1108,42 @@ durable
 relaxed
   wavedb/multi   ████████████████▎                                1.3
   wavedb/single  ████████████████████████████████████████         3.2
+```
+
+**disk B/read_hot** (lower is better)
+
+```text
+durable
+  wavedb/multi   ██████████████████████████████████████▊          123
+  wavedb/single  ████████████████████████████████████████         127
+
+relaxed
+  wavedb/multi                                                      0
+  wavedb/single                                                     0
+```
+
+**disk B/read_cold** (lower is better)
+
+```text
+durable
+  wavedb/multi   ██████████████▏                                  168
+  wavedb/single  ████████████████████████████████████████         475
+
+relaxed
+  wavedb/multi                                                      0
+  wavedb/single                                                     0
+```
+
+**disk B/update** (lower is better)
+
+```text
+durable
+  wavedb/single  ██████████████████▊                              332
+  wavedb/multi   ████████████████████████████████████████         706
+
+relaxed
+  wavedb/multi                                                      0
+  wavedb/single                                                     0
 ```
 
 **peak MB** (lower is better)
@@ -1203,6 +1242,42 @@ durable
 relaxed
   wavedb/single  ███████████████████████████████████████▏         9.1
   wavedb/multi   ████████████████████████████████████████         9.3
+```
+
+**disk B/profile** (lower is better)
+
+```text
+durable
+  wavedb/multi                                                      0
+  wavedb/single                                                     0
+
+relaxed
+  wavedb/multi                                                      0
+  wavedb/single                                                     0
+```
+
+**disk B/order_page** (lower is better)
+
+```text
+durable
+  wavedb/multi                                                      0
+  wavedb/single                                                     0
+
+relaxed
+  wavedb/multi                                                      0
+  wavedb/single                                                     0
+```
+
+**disk B/order_detail** (lower is better)
+
+```text
+durable
+  wavedb/multi                                                      0
+  wavedb/single                                                     0
+
+relaxed
+  wavedb/multi                                                      0
+  wavedb/single                                                     0
 ```
 
 **peak MB** (lower is better)
