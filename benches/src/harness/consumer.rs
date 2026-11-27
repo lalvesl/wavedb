@@ -40,7 +40,9 @@ pub enum Reply {
     /// The driver refused, and the row is over.
     Failed(String),
     /// The between-phases hook ran (or did not).
-    BoundaryDone(Result<(), String>),
+    ///
+    /// With the start the hook timed, if it restarted the system.
+    BoundaryDone(Result<(), String>, Option<super::reopen::Reopen>),
     /// This consumer has closed its driver and is exiting.
     Closed(Result<(), String>),
 }
@@ -84,7 +86,8 @@ pub fn serve<D: Driver>(
             }
             Message::Boundary { done, next } => {
                 let outcome = driver.between_phases(&done, &next);
-                let _ = outbox.send(Reply::BoundaryDone(outcome));
+                let reopen = driver.take_reopen();
+                let _ = outbox.send(Reply::BoundaryDone(outcome, reopen));
             }
             Message::Shutdown => {
                 let _ = outbox.send(Reply::Closed(driver.close()));

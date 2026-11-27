@@ -10,6 +10,7 @@
 pub mod consumer;
 pub mod driver;
 pub mod micro;
+pub mod reopen;
 pub mod run;
 pub mod shop;
 pub mod workload;

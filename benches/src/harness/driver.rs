@@ -97,6 +97,19 @@ pub trait Driver {
         Ok(())
     }
 
+    /// The reopen the last [`between_phases`](Self::between_phases) timed,
+    /// taken once: a hook that stopped and started the system reports the
+    /// start here (`harness::reopen::around`), from the moment the start
+    /// began to the moment the system answered reads with its data loaded.
+    /// The stop and the page-cache drop are not in it ([RFC 0065] §16). The
+    /// default is none, which is right for a system the hook does not
+    /// restart.
+    ///
+    /// [RFC 0065]: ../../../rfcs/0065-benchmark-suite-ii-the-row-as-the-unit.md
+    fn take_reopen(&mut self) -> Option<super::reopen::Reopen> {
+        None
+    }
+
     /// Release the connection. Called once per consumer, after the last
     /// phase, and **before** any footprint is measured — a data directory read
     /// while a server still holds it measures that server's deferral, not its

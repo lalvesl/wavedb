@@ -256,6 +256,7 @@ mod tests {
             phases: Vec::new(),
             footprints: Vec::new(),
             opens: Vec::new(),
+            reopen: None,
             census: Vec::new(),
             live_records: 200_000,
             logical_bytes: 27_500_000,
