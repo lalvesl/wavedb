@@ -1,5 +1,6 @@
 //! What a stored row holds, and the identity it is filed under.
 
+use super::reopen::ReopenRecord;
 use crate::json::{Json, fnv1a};
 
 /// The record format's name and version, written into every file.
@@ -200,6 +201,12 @@ pub struct OpenRecord {
     pub puts: u64,
     pub lists: u64,
     pub deletes: u64,
+    /// Requests the cage completed and bytes the device moved during the
+    /// open, from the row's `io_source`. Absent from rows before 2026-12-04.
+    pub read_ios: u64,
+    pub write_ios: u64,
+    pub device_read_bytes: u64,
+    pub device_write_bytes: u64,
 }
 
 /// One slot of a WaveDB store at its compacted point (RFC 0081 phase 0):
@@ -249,6 +256,9 @@ pub struct RowRecord {
     pub footprints: Vec<(String, FootprintRecord)>,
     /// The store's opens, timed — WaveDB's rows only, empty elsewhere.
     pub opens: Vec<OpenRecord>,
+    /// The start before `read_disk`, timed ([RFC 0065] §16). `None` for rows
+    /// filed before it was measured.
+    pub reopen: Option<ReopenRecord>,
     /// The census of its pages at the compacted point — WaveDB's rows
     /// only, empty elsewhere.
     pub census: Vec<CensusRecord>,
@@ -332,9 +342,16 @@ impl RowRecord {
                         j.num("puts", o.puts);
                         j.num("lists", o.lists);
                         j.num("deletes", o.deletes);
+                        j.num("read_ios", o.read_ios);
+                        j.num("write_ios", o.write_ios);
+                        j.num("device_read_bytes", o.device_read_bytes);
+                        j.num("device_write_bytes", o.device_write_bytes);
                     });
                 }
             });
+            if let Some(r) = &self.reopen {
+                r.write(j);
+            }
             j.arr(Some("census"), |j| {
                 for c in &self.census {
                     j.obj(None, |j| {

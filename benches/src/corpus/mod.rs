@@ -11,6 +11,7 @@
 
 mod decode;
 mod record;
+mod reopen;
 mod store;
 
 pub use decode::from_json;
@@ -18,4 +19,5 @@ pub use record::{
     CensusRecord, FootprintRecord, OpenRecord, PhaseRecord, RowKey, RowRecord,
     SCHEMA,
 };
+pub use reopen::ReopenRecord;
 pub use store::{Corpus, Unreadable};

@@ -14,6 +14,7 @@ use super::record::{
     CensusRecord, FootprintRecord, OpenRecord, PhaseRecord, RowKey, RowRecord,
     SCHEMA,
 };
+use super::reopen::ReopenRecord;
 use crate::json::{Value, parse};
 
 /// Decode a stored row.
@@ -76,6 +77,7 @@ pub fn from_json(text: &str) -> Result<RowRecord, String> {
             .iter()
             .map(open_from)
             .collect(),
+        reopen: v.get("reopen").map(ReopenRecord::read),
         census: v
             .get("census")
             .and_then(Value::as_arr)
@@ -168,6 +170,10 @@ fn open_from(v: &Value) -> OpenRecord {
         puts: num_at(v, "puts"),
         lists: num_at(v, "lists"),
         deletes: num_at(v, "deletes"),
+        read_ios: num_at(v, "read_ios"),
+        write_ios: num_at(v, "write_ios"),
+        device_read_bytes: num_at(v, "device_read_bytes"),
+        device_write_bytes: num_at(v, "device_write_bytes"),
     }
 }
 
@@ -221,8 +227,8 @@ fn bool_at(v: Option<&Value>, key: &str) -> bool {
 mod tests {
     use super::from_json;
     use crate::corpus::{
-        CensusRecord, FootprintRecord, OpenRecord, PhaseRecord, RowKey,
-        RowRecord,
+        CensusRecord, FootprintRecord, OpenRecord, PhaseRecord, ReopenRecord,
+        RowKey, RowRecord,
     };
 
     fn wavedb_key() -> RowKey {
@@ -304,7 +310,24 @@ mod tests {
                 puts: 0,
                 lists: 2,
                 deletes: 0,
+                read_ios: 9,
+                write_ios: 1,
+                device_read_bytes: 40_960,
+                device_write_bytes: 4096,
             }],
+            reopen: Some(ReopenRecord {
+                at: "read_disk".into(),
+                cache: "cold".into(),
+                kind: "restart".into(),
+                wall_ns: 1_234_567_891_011_121,
+                read_bytes: 4096,
+                rchar: 8192,
+                read_calls: 5,
+                read_ios: 31,
+                write_ios: 2,
+                device_read_bytes: 126_976,
+                device_write_bytes: 8192,
+            }),
             census: vec![CensusRecord {
                 slot: "00810005f4a60001".into(),
                 leaves: 3,
@@ -448,6 +471,39 @@ mod tests {
         assert_eq!(back.phases[0].write_ios, 345);
         assert_eq!(back.phases[0].device_read_bytes, 49_152);
         assert_eq!(back.phases[0].device_write_bytes, 1_572_864);
+    }
+
+    #[test]
+    fn the_reopen_round_trips_beyond_f64_precision() {
+        let back = from_json(&record(wavedb_key()).to_json()).expect("loads");
+        let r = back.reopen.expect("a reopen");
+        assert_eq!((r.at.as_str(), r.cache.as_str()), ("read_disk", "cold"));
+        assert_eq!(r.kind, "restart");
+        assert_eq!(r.wall_ns, 1_234_567_891_011_121);
+        assert_eq!((r.read_ios, r.write_ios), (31, 2));
+        assert_eq!(
+            (r.device_read_bytes, r.device_write_bytes),
+            (126_976, 8192)
+        );
+    }
+
+    /// A row filed before the reopen was measured has no record, and neither
+    /// does it invent one; its opens read the new request fields as zero.
+    #[test]
+    fn a_row_without_a_reopen_still_loads() {
+        let mut row = record(wavedb_key());
+        row.reopen = None;
+        let text = row.to_json();
+        assert!(!text.contains("\"reopen\""));
+        let old = from_json(&text).expect("loads");
+        assert_eq!(old.reopen, None);
+        let older = from_json(
+            &text
+                .replace("\"read_ios\": 9", "\"x_read_ios\": 9")
+                .replace("\"device_read_bytes\": 40960", "\"x\": 0"),
+        )
+        .expect("loads");
+        assert_eq!(older.opens[0].read_ios, 0);
     }
 
     #[test]
