@@ -24,8 +24,9 @@ WORKLOADS = {
         ["profile", "order_page", "order_detail"],
     ),
 }
-# Variants whose reads reach a separate object-store process: the row's IO
-# counters see the local disk alone, so a read column would understate them.
+# Variants whose reads reach a separate object-store process. With only the
+# process counters (a row without an `io_source`) a read column would
+# understate them; the cage's device bytes include that process.
 NO_DISK_READS = {"object"}
 DURABILITIES = ("relaxed", "durable")
 # system, durability, code, row: the columns before the first metric.
@@ -49,7 +50,7 @@ def requests_per_op(row, phase, field):
     `None` when the row did not measure them: a row recorded before request
     counts existed, or one whose `io_source` is empty. The object store's
     process sits in the cage with the row, so `wavedb/object` is counted like
-    any other row (its `disk B` is not: that is the process's own counter).
+    any other row.
     """
     if not row.get("io_source"):
         return None
@@ -62,6 +63,20 @@ def per_op(phase, field, unit=1):
     if not phase or not phase.get("count") or field not in phase:
         return None
     return phase[field] / phase["count"] / unit
+
+
+def byte_field(row, phase, side):
+    """The field the byte column of `row` reads, and whether it is the device's.
+
+    A row with an `io_source` took its device bytes from the same sample as its
+    requests: `device_<side>_bytes`. Any other row (recorded before 2026-12-04,
+    or without a source) has only the process counters, `/proc/<pid>/io`:
+    `bytes_written` and `read_bytes`.
+    """
+    device = f"device_{side}_bytes"
+    if row.get("io_source") and phase and device in phase:
+        return device, True
+    return ("bytes_written" if side == "write" else "read_bytes"), False
 
 
 def metric_columns(workload, rows):
@@ -94,16 +109,18 @@ def value(column, row):
         found = phase.get("ops_per_sec") if phase else None
         return None if found is None else math.floor(found * 10 + 0.5) / 10
     if column.kind == "written":
-        found = per_op(phase, "bytes_written", 1024)
+        field, _ = byte_field(row, phase, "write")
+        found = per_op(phase, field, 1024)
         return None if found is None else math.floor(found * 10 + 0.5) / 10
     if column.kind == "write_io":
         return requests_per_op(row, phase, "write_ios")
     if column.kind == "read_io":
         return requests_per_op(row, phase, "read_ios")
     if column.kind == "read":
-        if row["key"]["variant"] in NO_DISK_READS:
+        field, measured = byte_field(row, phase, "read")
+        if not measured and row["key"]["variant"] in NO_DISK_READS:
             return None
-        found = per_op(phase, "read_bytes")
+        found = per_op(phase, field)
         return None if found is None else round(found)
     if column.kind == "peak":
         peaks = [bytes_at[p] for p in ("hot", "settled") if p in bytes_at]

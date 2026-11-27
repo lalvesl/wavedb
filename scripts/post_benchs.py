@@ -177,13 +177,22 @@ def section(lane, stamp, rows):
     for _, _, name, _, _, header, body in tables:
         blocks += [f"### {name}", markdown_table(header, body)]
     note = (
-        "`disk B/<phase>`: what the block layer served per operation (`read_bytes`\n"
-        "of `/proc/<pid>/io`, a server's processes included)."
+        "`KiB/<phase>` and `disk B/<phase>`: the bytes the disk wrote and read per\n"
+        "operation, from the same source as the IO columns beside them (so bytes and\n"
+        "requests describe the same reads and writes, partial pages and readahead\n"
+        "included): `wbytes`/`rbytes` of the cgroup's `io.stat`, or the sectors of\n"
+        "`/proc/diskstats` x 512, as the row's `io_source` says. Rows recorded before\n"
+        "2026-12-04 have no `io_source` and use the process counters instead\n"
+        "(`write_bytes` and `read_bytes` of `/proc/<pid>/io`, a server's processes\n"
+        "included)."
     )
-    if any(r["key"]["variant"] in tbl.NO_DISK_READS for r in rows):
+    if any(
+        r["key"]["variant"] in tbl.NO_DISK_READS and not r.get("io_source")
+        for r in rows
+    ):
         note += (
-            " A dash for\n`wavedb/object`, whose reads go to the object store's"
-            " own process."
+            " For those, `wavedb/object` shows a dash in `disk B`: its reads go to\n"
+            "the object store's own process."
         )
     note += (
         "\n`write IO/<phase>` and `disk IO/<phase>`: the write and read requests the\n"
