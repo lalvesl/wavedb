@@ -5,3 +5,6 @@ result-wasm
 
 # Seed GC roots (scripts/bench_seeds.sh) — store paths, never content.
 .bench-seeds
+
+# Build artifacts in any crate (not only the root /target)
+target/
