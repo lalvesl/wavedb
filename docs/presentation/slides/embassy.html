@@ -1,29 +1,29 @@
 <section id="embassy" class="dark">
 <div class="head">
-<p class="eyebrow rise">Para onde vai · 1</p>
-<h2 class="rise" style="--i:1">Embassy: tokio fora, previsão dentro</h2>
+<p class="eyebrow rise">{{embassy.eyebrow}}</p>
+<h2 class="rise" style="--i:1">{{embassy.title}}</h2>
 </div>
 <div class="split">
 <div class="stack">
 <div class="cores">
-<div class="core rise" style="--i:2"><p class="vtag">núcleo 0</p><div class="slot" style="--d:0"></div><div class="slot" style="--d:1"></div><div class="slot" style="--d:2"></div><div class="slot" style="--d:3"></div><div class="slot" style="--d:4"></div><p class="sm soft">16 shards</p></div>
-<div class="core rise" style="--i:3"><p class="vtag">núcleo 1</p><div class="slot" style="--d:2"></div><div class="slot" style="--d:3"></div><div class="slot" style="--d:4"></div><div class="slot" style="--d:5"></div><div class="slot" style="--d:6"></div><p class="sm soft">16 shards</p></div>
-<div class="core rise" style="--i:4"><p class="vtag">núcleo 2</p><div class="slot" style="--d:4"></div><div class="slot" style="--d:5"></div><div class="slot" style="--d:6"></div><div class="slot" style="--d:7"></div><div class="slot" style="--d:8"></div><p class="sm soft">16 shards</p></div>
-<div class="core rise" style="--i:5"><p class="vtag">núcleo 3</p><div class="slot" style="--d:6"></div><div class="slot" style="--d:7"></div><div class="slot" style="--d:8"></div><div class="slot" style="--d:9"></div><div class="slot" style="--d:0"></div><p class="sm soft">16 shards</p></div>
+<div class="core rise" style="--i:2"><p class="vtag">{{embassy.vtag_1}}</p><div class="slot" style="--d:0"></div><div class="slot" style="--d:1"></div><div class="slot" style="--d:2"></div><div class="slot" style="--d:3"></div><div class="slot" style="--d:4"></div><p class="sm soft">{{embassy.p_1}}</p></div>
+<div class="core rise" style="--i:3"><p class="vtag">{{embassy.vtag_2}}</p><div class="slot" style="--d:2"></div><div class="slot" style="--d:3"></div><div class="slot" style="--d:4"></div><div class="slot" style="--d:5"></div><div class="slot" style="--d:6"></div><p class="sm soft">{{embassy.p_2}}</p></div>
+<div class="core rise" style="--i:4"><p class="vtag">{{embassy.vtag_3}}</p><div class="slot" style="--d:4"></div><div class="slot" style="--d:5"></div><div class="slot" style="--d:6"></div><div class="slot" style="--d:7"></div><div class="slot" style="--d:8"></div><p class="sm soft">{{embassy.p_3}}</p></div>
+<div class="core rise" style="--i:5"><p class="vtag">{{embassy.vtag_4}}</p><div class="slot" style="--d:6"></div><div class="slot" style="--d:7"></div><div class="slot" style="--d:8"></div><div class="slot" style="--d:9"></div><div class="slot" style="--d:0"></div><p class="sm soft">{{embassy.p_4}}</p></div>
 </div>
-<p class="caption">Um thread por núcleo, um executor em cada. Cada caixinha é uma tarefa de um pool estático; a laranja é a que roda agora.</p>
+<p class="caption">{{embassy.caption}}</p>
 </div>
 <div class="stack">
-<p class="pill rise" style="--i:2">em progresso</p>
-<p class="bt rise" style="--i:3">Tokio saiu</p>
-<p class="sm soft rise" style="--i:3">embassy-executor + async-io: um executor por thread, sem runtime genérico.</p>
-<p class="bt rise" style="--i:4">Tarefas conhecidas em compile-time</p>
-<p class="sm soft rise" style="--i:4">Pools estáticos e futures monomorfizadas: nenhum dyn, despacho por match.</p>
-<p class="bt rise" style="--i:5">Sem locks, sem atomics</p>
-<p class="sm soft rise" style="--i:5">Cada shard tem um dono só; os outros falam com ele por canais.</p>
-<p class="bt rise" style="--i:6">Rumo: a pilha toda conhecida</p>
-<p class="sm soft rise" style="--i:6">Memória de tamanho fixo por tarefa, e acerto de cache da CPU previsível.</p>
+<p class="pill rise" style="--i:2">{{embassy.pill}}</p>
+<p class="bt rise" style="--i:3">{{embassy.bt_1}}</p>
+<p class="sm soft rise" style="--i:3">{{embassy.p_5}}</p>
+<p class="bt rise" style="--i:4">{{embassy.bt_2}}</p>
+<p class="sm soft rise" style="--i:4">{{embassy.p_6}}</p>
+<p class="bt rise" style="--i:5">{{embassy.bt_3}}</p>
+<p class="sm soft rise" style="--i:5">{{embassy.p_7}}</p>
+<p class="bt rise" style="--i:6">{{embassy.bt_4}}</p>
+<p class="sm soft rise" style="--i:6">{{embassy.p_8}}</p>
 </div>
 </div>
-<aside>O tokio já saiu do nó: hoje cada núcleo roda um executor do Embassy, e as tarefas saem de pools estáticos, então o compilador conhece todas. O objetivo, ainda em progresso, é ir até o fim: tudo na pilha, com tamanho conhecido em compile-time, para que a memória de cada tarefa seja fixa e o acerto de cache seja previsível. É a ideia de sistemas embarcados levada para o servidor.</aside>
+<aside>{{embassy.notes}}</aside>
 </section>
