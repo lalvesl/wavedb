@@ -42,11 +42,12 @@ pub enum CutOutcome {
     Inseparable,
 }
 
-/// Bits a leaf opened past its neighbour's quanta, or refined, resolves
-/// below where the page's span begins: the page spans at most 2^`SPREAD`
-/// of the 65 536, so ~1 000 pages like it — a stream's next ones — fill the
-/// leaf before a key passes its quanta. A leaf a cut opens counts the gap
-/// to its left neighbour as a span too ([`resolution`]).
+/// Bits a leaf opened past its neighbour's quanta resolves below where the
+/// page's span begins: the page spans at most 2^`SPREAD` of the 65 536, so
+/// ~1 000 pages like it — a stream's next ones — fill the leaf before a key
+/// passes its quanta. A leaf a cut opens counts the gap to its left
+/// neighbour as a span too ([`resolution`]); a refined leaf has a spread of
+/// its own (`REFINE_SPREAD` in `refine`).
 const SPREAD: usize = 6;
 
 /// The resolution of a leaf a cut opens past its neighbour's quanta:
@@ -175,7 +176,10 @@ impl PageIndex {
                 || parted.is_none_or(|d| d >= DEPTH)
                 || place.bits >= DEPTH
             {
-                let q = right_q as u16;
+                // The entry's own quantum, not the keys': a refine moves a
+                // run to the base of its finer quantum, its keys lying in one
+                // of the quanta above it, and a run repeats one quantum.
+                let q = leaf.q(i);
                 return self.insert_after(at, q, right, Some(keys.right_first));
             }
             match self.refine(at, keys) {
