@@ -115,7 +115,7 @@ fn reads_back(dir: &Path, keys: &[u64]) {
 
 #[test]
 #[ignore = "the leaves come from refine (SPREAD there), not resolution; see docs/improvements.md"]
-fn bursty_ids_share_leaves_and_read_back_after_a_reopen() {
+fn bursty_ids_share_leaves() {
     let keys = bursty();
     let dir = tempfile::tempdir().unwrap();
     let (pages, leaves, _) = fill(dir.path(), &keys);
@@ -125,6 +125,13 @@ fn bursty_ids_share_leaves_and_read_back_after_a_reopen() {
         pages >= 6 * leaves,
         "{pages} pages in {leaves} leaves: bursts open leaves of their own"
     );
+}
+
+#[test]
+fn bursty_ids_read_back_after_a_reopen() {
+    let keys = bursty();
+    let dir = tempfile::tempdir().unwrap();
+    fill(dir.path(), &keys);
     reads_back(dir.path(), &keys);
 }
 
