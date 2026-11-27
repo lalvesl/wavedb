@@ -114,7 +114,7 @@ fn reads_back(dir: &Path, keys: &[u64]) {
 }
 
 #[test]
-#[ignore = "fails until a leaf resolves from the coarser of span and parted"]
+#[ignore = "the leaves come from refine (SPREAD there), not resolution; see docs/improvements.md"]
 fn bursty_ids_share_leaves_and_read_back_after_a_reopen() {
     let keys = bursty();
     let dir = tempfile::tempdir().unwrap();

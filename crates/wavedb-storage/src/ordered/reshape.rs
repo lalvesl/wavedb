@@ -45,17 +45,23 @@ pub enum CutOutcome {
 /// Bits a leaf opened past its neighbour's quanta, or refined, resolves
 /// below where the page's span begins: the page spans at most 2^`SPREAD`
 /// of the 65 536, so ~1 000 pages like it — a stream's next ones — fill the
-/// leaf before a key passes its quanta.
+/// leaf before a key passes its quanta. A leaf a cut opens counts the gap
+/// to its left neighbour as a span too ([`resolution`]).
 const SPREAD: usize = 6;
 
 /// The resolution of a leaf a cut opens past its neighbour's quanta:
-/// `SPREAD` bits below where the page's span — its last key less its first —
-/// begins. The leaf starts at the right page's first key itself, so the
+/// `SPREAD` bits below where the coarser of two begins: the page's span —
+/// its last key less its first — and `parted`, the gap to the left
+/// neighbour (the first bit where the cut's two keys differ). A carry can part
+/// the cut's keys high where the page's span, a subtraction, begins low: the
+/// leaf then reaches the stride of the gap that opened it, not the page's
+/// width. A smaller bit is coarser.
+/// The leaf starts at the right page's first key itself, so the
 /// cut's two keys need no quantum between them.
 fn resolution(keys: &Cut<'_>) -> Option<usize> {
     let parted = first_difference(keys.left_last, keys.right_first)?;
     let span = difference_bit(keys.first, keys.last).unwrap_or(parted);
-    Some((span + SPREAD).min(DEPTH))
+    Some((span.min(parted) + SPREAD).min(DEPTH))
 }
 
 /// A leaf's parts over `range` of its entries, their quanta less `less`
@@ -225,5 +231,50 @@ impl PageIndex {
         self.tree
             .locate(keys.right_first)
             .map_or(CutOutcome::Inseparable, CutOutcome::Cut)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn key(sixth: u8, seventh: u8) -> Vec<u8> {
+        let mut k = vec![0; 16];
+        k[6] = sixth;
+        k[7] = seventh;
+        k
+    }
+
+    /// A page of a few keys cut where a carry parts them: its span is small
+    /// (0x102 less 0xFE), the cut's two keys differ high (0x00FF, 0x0100).
+    /// The leaf resolves from the coarser, the cut's.
+    #[test]
+    fn a_leaf_resolves_from_the_coarser_of_span_and_cut() {
+        let (first, left_last) = (key(0, 0xFE), key(0, 0xFF));
+        let (right_first, last) = (key(1, 0), key(1, 2));
+        let keys = Cut {
+            first: &first,
+            left_last: &left_last,
+            right_first: &right_first,
+            last: &last,
+        };
+        assert_eq!(difference_bit(&first, &last), Some(61));
+        assert_eq!(first_difference(&left_last, &right_first), Some(55));
+        assert_eq!(resolution(&keys), Some(55 + SPREAD));
+    }
+
+    /// A page spanning wider than its cut's gap keeps its span's.
+    #[test]
+    fn a_leaf_keeps_the_span_when_the_cut_is_finer() {
+        let (first, left_last) = (key(0, 0), key(0, 0x80));
+        let (right_first, last) = (key(0, 0x81), key(2, 0));
+        let keys = Cut {
+            first: &first,
+            left_last: &left_last,
+            right_first: &right_first,
+            last: &last,
+        };
+        assert_eq!(difference_bit(&first, &last), Some(54));
+        assert_eq!(resolution(&keys), Some(54 + SPREAD));
     }
 }
