@@ -10,6 +10,7 @@ use std::path::PathBuf;
 
 use rusqlite::{Connection, params};
 
+use crate::harness::reopen::{Reopen, around};
 use crate::harness::{Driver, DriverFactory};
 use crate::plan::op::ShopOp;
 use crate::shop::PAGE;
@@ -42,6 +43,7 @@ pub struct ShopSqlite {
     conn: Connection,
     path: PathBuf,
     sync: &'static str,
+    reopen: Option<Reopen>,
 }
 
 impl DriverFactory for Factory {
@@ -58,6 +60,7 @@ impl DriverFactory for Factory {
             conn: connect(&self.path, self.sync)?,
             path: self.path.clone(),
             sync: self.sync,
+            reopen: None,
         })
     }
 
@@ -68,6 +71,10 @@ impl DriverFactory for Factory {
 
 impl Driver for ShopSqlite {
     type Op = ShopOp;
+
+    fn take_reopen(&mut self) -> Option<Reopen> {
+        self.reopen.take()
+    }
 
     fn execute(&mut self, op: ShopOp) -> Result<(), String> {
         match op {
@@ -146,7 +153,13 @@ impl Driver for ShopSqlite {
             return Ok(());
         }
         checkpoint(&self.conn)?;
-        self.conn = connect(&self.path, self.sync)?;
+        let (conn, reopen) = around(
+            "warm",
+            || connect(&self.path, self.sync),
+            |_| crate::io_counters::Meter::Current,
+        )?;
+        self.conn = conn;
+        self.reopen = Some(reopen);
         Ok(())
     }
 

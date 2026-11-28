@@ -20,6 +20,7 @@ use mongodb::IndexModel;
 use mongodb::bson::{Document, doc};
 use mongodb::sync::{Client, ClientSession, Collection, Database};
 
+use crate::harness::reopen::Reopen;
 use crate::harness::{Driver, DriverFactory};
 use crate::plan::op::ShopOp;
 use crate::shop::PAGE;
@@ -47,6 +48,7 @@ pub struct ShopMongo {
     port: u16,
     journal: bool,
     server: Shared,
+    reopen: Option<Reopen>,
 }
 
 impl DriverFactory for Factory {
@@ -67,6 +69,7 @@ impl DriverFactory for Factory {
             port: self.port,
             journal: self.journal,
             server: Arc::clone(&self.server),
+            reopen: None,
         })
     }
 
@@ -81,6 +84,10 @@ impl DriverFactory for Factory {
 
 impl Driver for ShopMongo {
     type Op = ShopOp;
+
+    fn take_reopen(&mut self) -> Option<Reopen> {
+        self.reopen.take()
+    }
 
     fn execute(&mut self, op: ShopOp) -> Result<(), String> {
         match op {
@@ -162,7 +169,7 @@ impl Driver for ShopMongo {
         if done != SETTLE_AFTER {
             return Ok(());
         }
-        restart_server(&self.server, &self.dir, self.port)?;
+        self.reopen = Some(restart_server(&self.server, &self.dir, self.port)?);
         let client = connect(self.port, self.journal)?;
         self.session = client.start_session().run().map_err(drv)?;
         self.db = client.database("shop");

@@ -10,6 +10,7 @@ use std::sync::Arc;
 
 use postgres::{Client, Statement};
 
+use crate::harness::reopen::Reopen;
 use crate::harness::{Driver, DriverFactory};
 use crate::plan::op::ShopOp;
 use crate::shop::PAGE;
@@ -73,6 +74,7 @@ pub struct ShopPostgres {
     socket_dir: Arc<SocketDir>,
     sync: &'static str,
     server: Shared,
+    reopen: Option<Reopen>,
 }
 
 struct Stmts {
@@ -115,6 +117,7 @@ impl DriverFactory for Factory {
             socket_dir: Arc::clone(&self.socket_dir),
             sync: self.sync,
             server: Arc::clone(&self.server),
+            reopen: None,
         })
     }
 
@@ -129,6 +132,10 @@ impl DriverFactory for Factory {
 
 impl Driver for ShopPostgres {
     type Op = ShopOp;
+
+    fn take_reopen(&mut self) -> Option<Reopen> {
+        self.reopen.take()
+    }
 
     fn execute(&mut self, op: ShopOp) -> Result<(), String> {
         match op {
@@ -222,12 +229,12 @@ impl Driver for ShopPostgres {
         if done != SETTLE_AFTER {
             return Ok(());
         }
-        restart_server(
+        self.reopen = Some(restart_server(
             &self.server,
             &self.dir,
             self.socket_dir.path(),
             self.sync,
-        )?;
+        )?);
         let mut client = connect_at(self.socket_dir.path())?;
         self.stmts = Stmts::prepare(&mut client)?;
         self.client = client;

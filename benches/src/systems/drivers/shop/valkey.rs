@@ -20,6 +20,7 @@
 use std::path::PathBuf;
 use std::sync::Arc;
 
+use crate::harness::reopen::Reopen;
 use crate::harness::{Driver, DriverFactory};
 use crate::plan::op::ShopOp;
 use crate::shop::{PAGE, ProductRow, ShoppingRow, UserRow};
@@ -42,6 +43,7 @@ pub struct ShopValkey {
     dir: PathBuf,
     durability: Durability,
     server: Shared,
+    reopen: Option<Reopen>,
 }
 
 impl DriverFactory for Factory {
@@ -57,6 +59,7 @@ impl DriverFactory for Factory {
             dir: self.dir.clone(),
             durability: self.durability,
             server: Arc::clone(&self.server),
+            reopen: None,
         })
     }
 
@@ -149,6 +152,10 @@ pub fn queue_item(
 impl Driver for ShopValkey {
     type Op = ShopOp;
 
+    fn take_reopen(&mut self) -> Option<Reopen> {
+        self.reopen.take()
+    }
+
     fn execute(&mut self, op: ShopOp) -> Result<(), String> {
         match op {
             ShopOp::Signup { u, row } => {
@@ -200,7 +207,8 @@ impl Driver for ShopValkey {
         if done != SETTLE_AFTER {
             return Ok(());
         }
-        restart_server(&self.server, &self.dir, self.durability)?;
+        self.reopen =
+            Some(restart_server(&self.server, &self.dir, self.durability)?);
         self.conn = Resp::connect(&sock(&self.dir))?;
         Ok(())
     }

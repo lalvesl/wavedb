@@ -17,7 +17,8 @@ use mongodb::bson::doc;
 use mongodb::options::{Acknowledgment, ClientOptions, WriteConcern};
 use mongodb::sync::Client;
 
-use crate::systems::server::{self, CACHE_GB, Server};
+use crate::harness::reopen::Reopen;
+use crate::systems::server::{self, CACHE_GB, Server, restart_timed};
 
 use super::mongodb::Shared;
 
@@ -160,16 +161,10 @@ pub fn restart_server(
     held: &Shared,
     dir: &Path,
     port: u16,
-) -> Result<(), String> {
-    let mut slot = held
-        .lock()
-        .map_err(|_| "the server mutex was poisoned".to_string())?;
-    let old = slot
-        .take()
-        .ok_or_else(|| "the server is already gone".to_string())?;
-    stop(old, dir)?;
-    *slot = Some(start(dir, port)?);
-    Ok(())
+) -> Result<Reopen, String> {
+    // Warm: the shop's restart does not drop the page cache. The start runs
+    // until the node is a writable primary.
+    restart_timed(held, None, |old| stop(old, dir), || start(dir, port))
 }
 
 fn s(p: &Path) -> String {

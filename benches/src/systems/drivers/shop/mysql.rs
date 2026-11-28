@@ -9,6 +9,7 @@ use std::sync::Arc;
 use mysql::prelude::Queryable as _;
 use mysql::{Conn, Statement, params};
 
+use crate::harness::reopen::Reopen;
 use crate::harness::{Driver, DriverFactory};
 use crate::plan::op::ShopOp;
 use crate::shop::PAGE;
@@ -71,6 +72,7 @@ pub struct ShopMysql {
     database: String,
     flush: &'static str,
     server: Shared,
+    reopen: Option<Reopen>,
 }
 
 struct Stmts {
@@ -113,6 +115,7 @@ impl DriverFactory for Factory {
             database: self.database.clone(),
             flush: self.flush,
             server: Arc::clone(&self.server),
+            reopen: None,
         })
     }
 
@@ -127,6 +130,10 @@ impl DriverFactory for Factory {
 
 impl Driver for ShopMysql {
     type Op = ShopOp;
+
+    fn take_reopen(&mut self) -> Option<Reopen> {
+        self.reopen.take()
+    }
 
     fn execute(&mut self, op: ShopOp) -> Result<(), String> {
         match op {
@@ -223,7 +230,8 @@ impl Driver for ShopMysql {
         if done != SETTLE_AFTER {
             return Ok(());
         }
-        restart_server(&self.server, &self.dir, self.flush)?;
+        self.reopen =
+            Some(restart_server(&self.server, &self.dir, self.flush)?);
         let mut conn = connect_at(&self.dir, Some(&self.database))?;
         self.stmts = Stmts::prepare(&mut conn)?;
         self.conn = conn;
