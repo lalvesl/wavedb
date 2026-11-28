@@ -15,9 +15,10 @@ use std::sync::{Arc, Mutex};
 
 use postgres::{Client, NoTls, Statement};
 
+use crate::harness::reopen::Reopen;
 use crate::harness::{Driver, DriverFactory};
 use crate::plan::op::MicroOp;
-use crate::systems::server::{self, Server};
+use crate::systems::server::{self, Server, restart_timed};
 use crate::systems::socket::SocketDir;
 
 pub const DDL: &str = "
@@ -68,6 +69,7 @@ pub struct PostgresDriver {
     socket_dir: Arc<SocketDir>,
     sync: &'static str,
     server: Shared,
+    reopen: Option<Reopen>,
 }
 
 impl DriverFactory for Factory {
@@ -93,6 +95,7 @@ impl DriverFactory for Factory {
             socket_dir: Arc::clone(&self.socket_dir),
             sync: self.sync,
             server: Arc::clone(&self.server),
+            reopen: None,
         })
     }
 
@@ -198,6 +201,10 @@ impl Driver for PostgresDriver {
     /// stopped by whoever started it: it outlives every driver, because a
     /// clean shutdown *is* PostgreSQL's quiescence and the footprint is
     /// measured after it.
+    fn take_reopen(&mut self) -> Option<Reopen> {
+        self.reopen.take()
+    }
+
     fn close(self) -> Result<(), String> {
         drop(self.client);
         Ok(())
@@ -213,21 +220,17 @@ impl PostgresDriver {
     ///
     /// Takes the `Server` out of the shared slot because `Server::stop`
     /// consumes it, and puts the replacement back — so whoever started it can
-    /// still stop it at the end of the row.
+    /// still stop it at the end of the row. The start, from the spawn until a
+    /// connection is accepted, is timed and kept for the harness
+    /// ([`Driver::take_reopen`]); the stop and the page-cache drop are not.
     fn restart(&mut self, drop_files: bool) -> Result<(), String> {
-        let mut slot = self
-            .server
-            .lock()
-            .map_err(|_| "the server mutex was poisoned".to_string())?;
-        let old = slot
-            .take()
-            .ok_or_else(|| "the server is already gone".to_string())?;
-        stop(old, &self.dir)?;
-        if drop_files {
-            crate::page_cache::drop_dir(&self.dir)?;
-        }
-        *slot = Some(start(&self.dir, self.socket_dir.path(), self.sync)?);
-        drop(slot);
+        self.reopen = Some(restart_files(
+            &self.server,
+            &self.dir,
+            self.socket_dir.path(),
+            self.sync,
+            drop_files,
+        )?);
 
         self.client = connect(self.socket_dir.path())?;
         self.insert = self.client.prepare(INSERT).map_err(sql)?;
@@ -345,14 +348,28 @@ pub fn restart_server(
     dir: &Path,
     sock: &Path,
     sync: &'static str,
-) -> Result<(), String> {
-    let mut slot = held
-        .lock()
-        .map_err(|_| "the server mutex was poisoned".to_string())?;
-    let old = slot
-        .take()
-        .ok_or_else(|| "the server is already gone".to_string())?;
-    stop(old, dir)?;
-    *slot = Some(start(dir, sock, sync)?);
-    Ok(())
+) -> Result<Reopen, String> {
+    restart_files(held, dir, sock, sync, false)
+}
+
+/// [`restart_server`], and with `drop_files` the data directory dropped from
+/// the OS page cache between the stop and the start (`read_disk`). The
+/// answer is the start alone, timed until a connection is accepted
+/// ([`restart_timed`]).
+///
+/// # Errors
+/// The slot was empty or poisoned, or the server would not come back.
+pub fn restart_files(
+    held: &Shared,
+    dir: &Path,
+    sock: &Path,
+    sync: &'static str,
+    drop_files: bool,
+) -> Result<Reopen, String> {
+    restart_timed(
+        held,
+        drop_files.then_some(dir),
+        |old| stop(old, dir),
+        || start(dir, sock, sync),
+    )
 }

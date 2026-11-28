@@ -12,7 +12,8 @@ use std::path::{Path, PathBuf};
 use mysql::prelude::Queryable as _;
 use mysql::{Conn, OptsBuilder};
 
-use crate::systems::server::{self, Server};
+use crate::harness::reopen::Reopen;
+use crate::systems::server::{self, Server, restart_timed};
 use crate::systems::socket;
 
 use super::mysql::{Shared, sql};
@@ -161,14 +162,27 @@ pub fn restart_server(
     held: &Shared,
     dir: &Path,
     flush: &'static str,
-) -> Result<(), String> {
-    let mut slot = held
-        .lock()
-        .map_err(|_| "the server mutex was poisoned".to_string())?;
-    let old = slot
-        .take()
-        .ok_or_else(|| "the server is already gone".to_string())?;
-    stop(old, dir)?;
-    *slot = Some(start(dir, flush)?);
-    Ok(())
+) -> Result<Reopen, String> {
+    restart_files(held, dir, flush, false)
+}
+
+/// [`restart_server`], and with `drop_files` the data directory dropped from
+/// the OS page cache between the stop and the start (`read_disk`). The
+/// answer is the start alone, timed until a connection is accepted
+/// ([`restart_timed`]).
+///
+/// # Errors
+/// The slot was empty or poisoned, or the server would not come back.
+pub fn restart_files(
+    held: &Shared,
+    dir: &Path,
+    flush: &'static str,
+    drop_files: bool,
+) -> Result<Reopen, String> {
+    restart_timed(
+        held,
+        drop_files.then_some(dir),
+        |old| stop(old, dir),
+        || start(dir, flush),
+    )
 }

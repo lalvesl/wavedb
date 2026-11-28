@@ -16,7 +16,8 @@ use mysql::{Conn, OptsBuilder, Statement, params};
 
 use crate::harness::{Driver, DriverFactory};
 
-use super::mysql_server::{sock, start, stop};
+use super::mysql_server::{restart_files, sock};
+use crate::harness::reopen::Reopen;
 
 use crate::plan::op::MicroOp;
 use crate::systems::server::Server;
@@ -61,6 +62,7 @@ pub struct MysqlDriver {
     database: String,
     flush: &'static str,
     server: Shared,
+    reopen: Option<Reopen>,
 }
 
 impl DriverFactory for Factory {
@@ -100,6 +102,7 @@ impl DriverFactory for Factory {
             database: self.database.clone(),
             flush: self.flush,
             server: Arc::clone(&self.server),
+            reopen: None,
         })
     }
 
@@ -196,6 +199,10 @@ impl Driver for MysqlDriver {
         }
     }
 
+    fn take_reopen(&mut self) -> Option<Reopen> {
+        self.reopen.take()
+    }
+
     fn close(self) -> Result<(), String> {
         drop(self.conn);
         Ok(())
@@ -211,21 +218,16 @@ impl MysqlDriver {
     ///
     /// Takes the `Server` out of the shared slot because `Server::stop`
     /// consumes it, and puts the replacement back — so whoever started it can
-    /// still stop it at the end of the row.
+    /// still stop it at the end of the row. The start, from the spawn until a
+    /// connection is accepted, is timed and kept for the harness
+    /// ([`Driver::take_reopen`]); the stop and the page-cache drop are not.
     fn restart(&mut self, drop_files: bool) -> Result<(), String> {
-        let mut slot = self
-            .server
-            .lock()
-            .map_err(|_| "the server mutex was poisoned".to_string())?;
-        let old = slot
-            .take()
-            .ok_or_else(|| "the server is already gone".to_string())?;
-        stop(old, &self.dir)?;
-        if drop_files {
-            crate::page_cache::drop_dir(&self.dir)?;
-        }
-        *slot = Some(start(&self.dir, self.flush)?);
-        drop(slot);
+        self.reopen = Some(restart_files(
+            &self.server,
+            &self.dir,
+            self.flush,
+            drop_files,
+        )?);
 
         self.conn = Conn::new(
             OptsBuilder::new()
