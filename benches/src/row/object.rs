@@ -41,7 +41,7 @@ use super::embedded::{quiesce, settings};
 use super::micro::{Meta, record, workload};
 use super::opens::cold;
 use super::points::{Points, wavedb_is_log};
-use crate::corpus::{OpenRecord, RowRecord};
+use crate::corpus::{OpenRecord, ReopenRecord, RowRecord};
 use crate::footprint::Point;
 use crate::schema::Thing;
 use crate::systems::engine::{Engine, Engineish};
@@ -129,6 +129,7 @@ pub fn wavedb(run: &RowRun, d: Durability) -> Result<RowRecord, String> {
             footprints: points.into_vec(),
         },
     );
+    row.reopen = ReopenRecord::from_opens("read_disk", "cold", &opens);
     row.opens = opens;
     Ok(row)
 }

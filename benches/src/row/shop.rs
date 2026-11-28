@@ -29,7 +29,7 @@ use wavedb_storage::PageStore;
 use super::RowRun;
 use super::micro::{Meta, record};
 use super::points::{Points, sqlite_is_log, wavedb_is_log};
-use crate::corpus::RowRecord;
+use crate::corpus::{ReopenRecord, RowRecord};
 use crate::footprint::Point;
 use crate::harness::shop::ShopWorkload;
 use crate::shop::PAGE;
@@ -269,6 +269,7 @@ where
             footprints: points.into_vec(),
         },
     );
+    row.reopen = ReopenRecord::from_opens("profile", "warm", &opens);
     row.opens = opens;
     row.census = census;
     Ok(row)

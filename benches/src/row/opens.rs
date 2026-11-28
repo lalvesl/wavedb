@@ -29,7 +29,7 @@ use std::path::Path;
 use std::time::Instant;
 
 use crate::corpus::OpenRecord;
-use crate::io_counters::Io;
+use crate::io_counters::Meter;
 use crate::systems::object_store::ObjectStore;
 
 /// Open the store at `dir` cold and then warm, recording both under
@@ -78,11 +78,11 @@ fn once<T>(
     open: impl Fn() -> Result<T, String>,
 ) -> Result<(T, OpenRecord), String> {
     let asked = server.map(ObjectStore::requests).unwrap_or_default();
-    let before = Io::current();
+    let before = Meter::Current.io();
     let start = Instant::now();
     let store = open()?;
     let wall_ns = start.elapsed().as_nanos() as u64;
-    let io = Io::current().since(before);
+    let io = Meter::Current.io().since(before);
     let r = server
         .map(ObjectStore::requests)
         .unwrap_or_default()
@@ -101,6 +101,10 @@ fn once<T>(
             puts: r.puts,
             lists: r.lists,
             deletes: r.deletes,
+            read_ios: io.read_ios,
+            write_ios: io.write_ios,
+            device_read_bytes: io.device_read_bytes,
+            device_write_bytes: io.device_write_bytes,
         },
     ))
 }

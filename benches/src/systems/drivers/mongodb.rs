@@ -18,10 +18,11 @@ use mongodb::bson::{Document, doc};
 use mongodb::options::{Acknowledgment, ClientOptions, WriteConcern};
 use mongodb::sync::{Client, Collection};
 
+use crate::harness::reopen::Reopen;
 use crate::harness::{Driver, DriverFactory};
 use crate::plan::op::MicroOp;
 use crate::schema::Thing;
-use crate::systems::server::{self, Server};
+use crate::systems::server::{self, Server, restart_timed};
 
 /// A running server, shared so a phase boundary can restart it.
 pub type Shared = Arc<Mutex<Option<Server>>>;
@@ -45,6 +46,7 @@ pub struct MongoDriver {
     port: u16,
     journal: bool,
     server: Shared,
+    reopen: Option<Reopen>,
 }
 
 /// The document form of a record. `_id` is the dataset id on every system, so
@@ -102,6 +104,7 @@ impl DriverFactory for Factory {
             port: self.port,
             journal: self.journal,
             server: Arc::clone(&self.server),
+            reopen: None,
         })
     }
 
@@ -178,6 +181,10 @@ impl Driver for MongoDriver {
             "read_cold" => self.restart(true),
             _ => Ok(()),
         }
+    }
+
+    fn take_reopen(&mut self) -> Option<Reopen> {
+        self.reopen.take()
     }
 }
 
@@ -257,19 +264,10 @@ pub fn stop(mongo: Server, dir: &Path) -> Result<(), String> {
 impl MongoDriver {
     /// Stop the server, start it again, and reconnect.
     fn restart(&mut self, drop_files: bool) -> Result<(), String> {
-        let mut slot = self
-            .server
-            .lock()
-            .map_err(|_| "the server mutex was poisoned".to_string())?;
-        let old = slot
-            .take()
-            .ok_or_else(|| "the server is already gone".to_string())?;
-        stop(old, &self.dir)?;
-        if drop_files {
-            crate::page_cache::drop_dir(&self.dir)?;
-        }
-        *slot = Some(start(&self.dir, self.port)?);
-        drop(slot);
+        // The start, from the spawn until `mongod` answers a ping, is timed
+        // and kept for the harness; the stop and the page-cache drop are not.
+        let reopen =
+            restart_files(&self.server, &self.dir, self.port, drop_files)?;
 
         let rebuilt = Factory {
             dir: self.dir.clone(),
@@ -282,6 +280,7 @@ impl MongoDriver {
         }
         .build(0)?;
         *self = rebuilt;
+        self.reopen = Some(reopen);
         Ok(())
     }
 }
@@ -334,14 +333,27 @@ pub fn restart_server(
     held: &Shared,
     dir: &Path,
     port: u16,
-) -> Result<(), String> {
-    let mut slot = held
-        .lock()
-        .map_err(|_| "the server mutex was poisoned".to_string())?;
-    let old = slot
-        .take()
-        .ok_or_else(|| "the server is already gone".to_string())?;
-    stop(old, dir)?;
-    *slot = Some(start(dir, port)?);
-    Ok(())
+) -> Result<Reopen, String> {
+    restart_files(held, dir, port, false)
+}
+
+/// [`restart_server`], and with `drop_files` the data directory dropped from
+/// the OS page cache between the stop and the start (`read_disk`). The
+/// answer is the start alone, timed until `mongod` answers a ping
+/// ([`restart_timed`]).
+///
+/// # Errors
+/// The slot was empty or poisoned, or the server would not come back.
+pub fn restart_files(
+    held: &Shared,
+    dir: &Path,
+    port: u16,
+    drop_files: bool,
+) -> Result<Reopen, String> {
+    restart_timed(
+        held,
+        drop_files.then_some(dir),
+        |old| stop(old, dir),
+        || start(dir, port),
+    )
 }
