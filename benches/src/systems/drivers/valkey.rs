@@ -19,6 +19,7 @@ use std::sync::Arc;
 
 use super::resp::{Reply, Resp};
 use super::valkey_server::{Shared, meter, restart_with, sock};
+use crate::harness::reopen::Reopen;
 use crate::harness::{Driver, DriverFactory};
 use crate::plan::op::MicroOp;
 use crate::schema::Thing;
@@ -38,6 +39,7 @@ pub struct ValkeyDriver {
     dir: PathBuf,
     durability: Durability,
     server: Shared,
+    reopen: Option<Reopen>,
 }
 
 impl DriverFactory for Factory {
@@ -53,6 +55,7 @@ impl DriverFactory for Factory {
             dir: self.dir.clone(),
             durability: self.durability,
             server: Arc::clone(&self.server),
+            reopen: None,
         })
     }
 
@@ -161,8 +164,17 @@ impl Driver for ValkeyDriver {
             "read_cold" => true,
             _ => return Ok(()),
         };
-        restart_with(&self.server, &self.dir, self.durability, drop_files)?;
+        self.reopen = Some(restart_with(
+            &self.server,
+            &self.dir,
+            self.durability,
+            drop_files,
+        )?);
         self.conn = Resp::connect(&sock(&self.dir))?;
         Ok(())
+    }
+
+    fn take_reopen(&mut self) -> Option<Reopen> {
+        self.reopen.take()
     }
 }

@@ -24,6 +24,7 @@ use std::path::PathBuf;
 
 use rusqlite::{Connection, params};
 
+use crate::harness::reopen::{Reopen, around};
 use crate::harness::{Driver, DriverFactory};
 use crate::plan::op::MicroOp;
 
@@ -63,6 +64,7 @@ pub struct SqliteDriver {
     conn: Connection,
     path: PathBuf,
     sync: &'static str,
+    reopen: Option<Reopen>,
 }
 
 impl DriverFactory for Factory {
@@ -83,6 +85,7 @@ impl DriverFactory for Factory {
             conn,
             path: self.path.clone(),
             sync: self.sync,
+            reopen: None,
         })
     }
 
@@ -148,7 +151,7 @@ impl Driver for SqliteDriver {
             // stays warm on both sides, which is why this is `read_cold` and
             // not `read_from_disk`.
             ("read_hot", _) => {
-                self.conn = connect(&self.path, self.sync)?;
+                self.reopen("warm")?;
                 Ok(())
             }
             // Checkpoint so the WAL is in the main file and every page is clean,
@@ -169,17 +172,38 @@ impl Driver for SqliteDriver {
                         crate::page_cache::drop_file(&file)?;
                     }
                 }
-                self.conn = connect(&self.path, self.sync)?;
+                self.reopen("cold")?;
                 Ok(())
             }
             _ => Ok(()),
         }
     }
 
+    fn take_reopen(&mut self) -> Option<Reopen> {
+        self.reopen.take()
+    }
+
     /// Checkpoint on the way out so the footprint that follows measures a
     /// settled database rather than an undrained WAL.
     fn close(self) -> Result<(), String> {
         checkpoint(&self.conn)
+    }
+}
+
+impl SqliteDriver {
+    /// Open the connection again, timed: SQLite has no server and loads
+    /// nothing, so the start is the open and the `journal_mode` query that
+    /// reads the header (RFC 0065 §16). The stop and the page-cache drop
+    /// came before it.
+    fn reopen(&mut self, cache: &'static str) -> Result<(), String> {
+        let (conn, reopen) = around(
+            cache,
+            || connect(&self.path, self.sync),
+            |_| crate::io_counters::Meter::Current,
+        )?;
+        self.conn = conn;
+        self.reopen = Some(reopen);
+        Ok(())
     }
 }
 
@@ -265,6 +289,11 @@ mod tests {
         assert_eq!(phases[3].samples.len(), 100);
         assert_eq!(phases[4].samples.len(), 100);
         assert!(phases.iter().all(|p| p.wall_ns > 0));
+        let cold = phases[3].reopen.expect("a reopen before read_disk");
+        assert_eq!(cold.cache, "cold");
+        assert!(cold.wall_ns > 0);
+        assert_eq!(phases[2].reopen.map(|r| r.cache), Some("warm"));
+        assert!(phases[1].reopen.is_none() && phases[4].reopen.is_none());
     }
 
     /// Every phase produces a rate and a distribution, and they are the two

@@ -22,8 +22,9 @@ use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
 
 use super::resp::{Reply, Resp};
+use crate::harness::reopen::Reopen;
 use crate::systems::Durability;
-use crate::systems::server::{self, Server};
+use crate::systems::server::{self, Server, restart_timed};
 use crate::systems::socket;
 
 /// A running server, shared so a phase boundary can restart it.
@@ -142,7 +143,7 @@ pub fn restart_server(
     held: &Shared,
     dir: &Path,
     d: Durability,
-) -> Result<(), String> {
+) -> Result<Reopen, String> {
     restart_with(held, dir, d, false)
 }
 
@@ -151,6 +152,9 @@ pub fn restart_server(
 /// replay then reads it from the disk, but the dataset it loads is resident
 /// again before the first read, so the phase still reads memory.
 ///
+/// Answers the start, timed ([`restart_timed`]): from the spawn until `PING`
+/// is `+PONG`, so the AOF replay Valkey does at startup is in it.
+///
 /// # Errors
 /// The slot was empty or poisoned, or the server would not come back.
 pub fn restart_with(
@@ -158,19 +162,13 @@ pub fn restart_with(
     dir: &Path,
     d: Durability,
     drop_files: bool,
-) -> Result<(), String> {
-    let mut slot = held
-        .lock()
-        .map_err(|_| "the server mutex was poisoned".to_string())?;
-    let old = slot
-        .take()
-        .ok_or_else(|| "the server is already gone".to_string())?;
-    stop(old, dir)?;
-    if drop_files {
-        crate::page_cache::drop_dir(dir)?;
-    }
-    *slot = Some(start(dir, d)?);
-    Ok(())
+) -> Result<Reopen, String> {
+    restart_timed(
+        held,
+        drop_files.then_some(dir),
+        |old| stop(old, dir),
+        || start(dir, d),
+    )
 }
 
 /// `BGREWRITEAOF`, waited out: the AOF becomes one base file holding the
