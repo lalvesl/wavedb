@@ -1,28 +1,28 @@
 <section id="nodes" class="dark">
 <div class="head">
-<p class="eyebrow rise">V5 · os nós</p>
-<h2 class="rise" style="--i:1">Nós de 16 bytes, ponteiros que se movem</h2>
+<p class="eyebrow rise">{{nodes.eyebrow}}</p>
+<h2 class="rise" style="--i:1">{{nodes.title}}</h2>
 </div>
-<p class="bytes-l">Nó interno · 16 B = palavra-ponteiro (8) + palavra de dados (8)</p>
+<p class="bytes-l">{{nodes.bytes-l_1}}</p>
 <div class="anat">
-<div class="cell c-b pop" style="width:150px; --i:2"><p class="cell-t">tag u8</p></div>
-<div class="cell c-a pop" style="width:520px; --i:3"><p class="cell-t">ponteiro p/ filhos</p></div>
-<div class="cell c-c pop" style="width:140px; --i:4"><p class="cell-t">lado</p></div>
-<div class="cell c-d pop" style="width:520px; --i:5"><p class="cell-t">prefix · 58 bits</p></div>
-<div class="cell c-c pop" style="width:300px; --i:6"><p class="cell-t">cons · 6 bits</p></div>
+<div class="cell c-b pop" style="width:150px; --i:2"><p class="cell-t">{{nodes.cell-t_1}}</p></div>
+<div class="cell c-a pop" style="width:520px; --i:3"><p class="cell-t">{{nodes.cell-t_2}}</p></div>
+<div class="cell c-c pop" style="width:140px; --i:4"><p class="cell-t">{{nodes.cell-t_3}}</p></div>
+<div class="cell c-d pop" style="width:520px; --i:5"><p class="cell-t">{{nodes.cell-t_4}}</p></div>
+<div class="cell c-c pop" style="width:300px; --i:6"><p class="cell-t">{{nodes.cell-t_5}}</p></div>
 </div>
-<p class="bytes-l">Nó folha · 16 B</p>
+<p class="bytes-l">{{nodes.bytes-l_2}}</p>
 <div class="anat">
-<div class="cell c-b pop" style="width:150px; --i:4"><p class="cell-t">tag u8</p></div>
-<div class="cell c-a pop" style="width:664px; --i:5"><p class="cell-t">ThinSlice → bloco da folha</p></div>
-<div class="cell c-d pop" style="width:300px; --i:6"><p class="cell-t">prefix · 16</p></div>
-<div class="cell c-c pop" style="width:220px; --i:7"><p class="cell-t">width · 7</p></div>
-<div class="cell c-d pop" style="width:296px; --i:8"><p class="cell-t">residue · 41</p></div>
+<div class="cell c-b pop" style="width:150px; --i:4"><p class="cell-t">{{nodes.cell-t_6}}</p></div>
+<div class="cell c-a pop" style="width:664px; --i:5"><p class="cell-t">{{nodes.cell-t_7}}</p></div>
+<div class="cell c-d pop" style="width:300px; --i:6"><p class="cell-t">{{nodes.cell-t_8}}</p></div>
+<div class="cell c-c pop" style="width:220px; --i:7"><p class="cell-t">{{nodes.cell-t_9}}</p></div>
+<div class="cell c-d pop" style="width:296px; --i:8"><p class="cell-t">{{nodes.cell-t_10}}</p></div>
 </div>
 <div class="split" style="grid-template-columns: 800px 1fr">
 <div class="host" style="width:800px; height:330px">
 <!-- node 20,120,160,70 · block A 300,40 (5 cells) · block B 300,200 (7 cells) · loop 6s, five 1.2s steps -->
-<svg style="position:absolute; left:0; top:0" width="800" height="330" viewBox="0 0 800 330" aria-label="Um nó aponta para o bloco de uma folha; uma entrada é inserida, o bloco cresce e muda de endereço, e o ponteiro do nó passa a apontar para o novo lugar">
+<svg style="position:absolute; left:0; top:0" width="800" height="330" viewBox="0 0 800 330" aria-label="{{nodes.aria}}">
 <defs><marker id="nd-h" orient="auto" markerWidth="5" markerHeight="5" refX="2" refY="2" overflow="visible"><path d="M0 0 L4 2 L0 4 Z" fill="#5EE0D0" stroke="none"/></marker><marker id="nd-c" orient="auto" markerWidth="5" markerHeight="5" refX="2" refY="2" overflow="visible"><path d="M0 0 L4 2 L0 4 Z" fill="#FF8A65" stroke="none"/></marker></defs>
 <rect x="20" y="120" width="160" height="70" rx="12" fill="#12304D" stroke="#5EE0D0" stroke-width="3"/>
 <g opacity="1"><animate attributeName="opacity" values="1;1;1;0.12;0.12;1" dur="6s" begin="0s" repeatCount="indefinite"/>
@@ -35,16 +35,16 @@
 <rect x="300" y="200" width="66" height="70" rx="8" fill="#2E8C8A"/><rect x="370" y="200" width="66" height="70" rx="8" fill="#2E8C8A"/><rect x="440" y="200" width="66" height="70" rx="8" fill="#FF8A65"/><rect x="510" y="200" width="66" height="70" rx="8" fill="#2E8C8A"/><rect x="580" y="200" width="66" height="70" rx="8" fill="#2E8C8A"/><rect x="650" y="200" width="66" height="70" rx="8" fill="#2E8C8A"/><rect x="720" y="200" width="66" height="70" rx="8" fill="#2E8C8A"/>
 </g>
 </svg>
-<p class="lbl-c mono" style="left:20px; top:138px; width:160px">nó</p>
-<p class="lbl soft" style="left:300px; top:0; width:480px">bloco em 0x7f…a0 · 5 entradas</p>
-<p class="lbl soft" style="left:300px; top:284px; width:500px">resize: cresce, muda para 0x7f…e8</p>
+<p class="lbl-c mono" style="left:20px; top:138px; width:160px">{{nodes.lbl-c}}</p>
+<p class="lbl soft" style="left:300px; top:0; width:480px">{{nodes.lbl_1}}</p>
+<p class="lbl soft" style="left:300px; top:284px; width:500px">{{nodes.lbl_2}}</p>
 </div>
 <div class="stack">
-<p class="sm soft rise" style="--i:6"><span class="hi">ThinSlice&lt;T, H&gt;</span>: 8 B para [len, H][T; len] no próprio bloco; Box&lt;[T]&gt; gasta 16 e o Option continua 8.</p>
-<p class="sm soft rise" style="--i:7"><span class="hi">ThinEither&lt;A, B&gt;</span>: o lado no bit baixo, a tag no byte alto. Um enum gastaria 24 B por nó.</p>
-<p class="sm soft rise" style="--i:8"><span class="hi">Ponteiros móveis</span>: bloco de tamanho exato; crescer pode movê-lo, e a guarda grava o novo endereço.</p>
-<p class="sm soft rise" style="--i:9"><span class="hi">Forma</span>: mais de 128 filhos divide o nó; menos de 32 funde. Todo unsafe mora no crate tools.</p>
+<p class="sm soft rise" style="--i:6">{{nodes.p_1}}</p>
+<p class="sm soft rise" style="--i:7">{{nodes.p_2}}</p>
+<p class="sm soft rise" style="--i:8">{{nodes.p_3}}</p>
+<p class="sm soft rise" style="--i:9">{{nodes.p_4}}</p>
 </div>
 </div>
-<aside>Os dois tipos de nó têm 16 bytes no x86-64: uma palavra-ponteiro e uma palavra de dados. O ponteiro usa os bits que sobram: o byte alto leva uma tag e o bit baixo diz se os filhos são nós internos ou folhas, porque tudo é alinhado a 8. O bloco de uma folha é um ThinSlice, um ponteiro só, com o tamanho dentro do próprio bloco. Esse bloco é dimensionado exato: inserir no meio é um resize e um copy_within, e o resize pode mover o bloco. Por isso o acesso mutável é uma guarda que, ao sair, grava o novo endereço de volta no nó. O unsafe fica todo no crate tools, testado à parte; o storage continua com forbid(unsafe_code).</aside>
+<aside>{{nodes.notes}}</aside>
 </section>
