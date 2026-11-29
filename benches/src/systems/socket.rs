@@ -75,12 +75,27 @@ pub fn path_for(dir: &Path, name: &str) -> PathBuf {
         .join(name)
 }
 
+/// Whether `dir` is one [`path_for`] made: `/tmp/wdb-<16 hex digits>`, and
+/// nothing else under `/tmp`. A run directory may itself live under `/tmp`
+/// (any test with `TMPDIR` there), and a near socket sits in it: removing
+/// *that* on release would delete the server's data.
+fn is_relocated(dir: &Path) -> bool {
+    dir.parent() == Some(Path::new(ROOT))
+        && dir
+            .file_name()
+            .and_then(|n| n.to_str())
+            .and_then(|n| n.strip_prefix("wdb-"))
+            .is_some_and(|h| {
+                h.len() == 16 && h.bytes().all(|b| b.is_ascii_hexdigit())
+            })
+}
+
 /// Create the directory of a socket [`path_for`] placed away from its run.
 ///
 /// # Errors
 /// The directory could not be created.
 pub fn prepare(sock: &Path) -> Result<(), String> {
-    let Some(parent) = sock.parent().filter(|p| p.starts_with(ROOT)) else {
+    let Some(parent) = sock.parent().filter(|p| is_relocated(p)) else {
         return Ok(());
     };
     DirBuilder::new()
@@ -92,7 +107,7 @@ pub fn prepare(sock: &Path) -> Result<(), String> {
 
 /// Remove what [`prepare`] made. A socket next to its run is left alone.
 pub fn release(sock: &Path) {
-    if let Some(parent) = sock.parent().filter(|p| p.starts_with(ROOT)) {
+    if let Some(parent) = sock.parent().filter(|p| is_relocated(p)) {
         let _ = std::fs::remove_dir_all(parent);
     }
 }
@@ -141,5 +156,21 @@ mod tests {
         assert!(far.parent().unwrap().is_dir());
         release(&far);
         assert!(!far.parent().unwrap().exists());
+    }
+
+    /// A run directory under `/tmp` keeps its near socket's directory: the
+    /// release removed it, data and all, before it named what it made.
+    #[test]
+    fn releasing_a_near_socket_leaves_a_run_under_tmp_alone() {
+        let run =
+            Path::new(ROOT).join(format!("wdb-near-{}", std::process::id()));
+        std::fs::create_dir_all(&run).unwrap();
+        std::fs::write(run.join("data"), b"kept").unwrap();
+        let sock = path_for(&run, "s");
+        assert_eq!(sock, run.join("s"));
+        prepare(&sock).unwrap();
+        release(&sock);
+        assert_eq!(std::fs::read(run.join("data")).unwrap(), b"kept");
+        std::fs::remove_dir_all(&run).unwrap();
     }
 }
