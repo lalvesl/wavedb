@@ -8,6 +8,13 @@
 //! `read_cold` is resident too — said in the row's notes, not hidden), and
 //! the row stops it with the server's own `SHUTDOWN`.
 //!
+//! The restart's start is **timed** ([RFC 0065] §16): [`restart_with`] answers
+//! a `Reopen`, from the spawn until `PING` is `+PONG`. Valkey answers
+//! `-LOADING` (an error reply, never a `PONG`) while it replays the AOF, so
+//! the replay is inside the window; the stop and the page-cache drop are not.
+//!
+//! [RFC 0065]: ../../../../rfcs/0065-benchmark-suite-ii-the-row-as-the-unit.md
+//!
 //! ## The persistence it runs with
 //!
 //! - `appendonly yes`, `appendfsync always` (durable) or `everysec` (relaxed

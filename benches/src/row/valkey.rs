@@ -11,10 +11,15 @@
 //! - **a restart does not make a read cold.** It replays the AOF into memory,
 //!   so `read_cold` and `read_disk` (and the shop's read phases after the
 //!   settle) read a resident dataset. The restart still happens, so the
-//!   phase boundary is the same one every other row crosses.
+//!   phase boundary is the same one every other row crosses. What that
+//!   start costs (the AOF replay, until `PING` stops answering `-LOADING`)
+//!   is timed into the row's `reopen` record ([RFC 0065] §16), since no
+//!   read window holds it.
 //!
 //! The AOF is Valkey's only copy on disk, so all of it is data: no part of
 //! the directory is set aside as log.
+//!
+//! [RFC 0065]: ../../../rfcs/0065-benchmark-suite-ii-the-row-as-the-unit.md
 
 use std::sync::Arc;
 

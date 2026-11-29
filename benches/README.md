@@ -197,6 +197,19 @@ two cold ones differ in **which caches are empty**:
   pages only), and it is brought back. Valkey, resident by design, reads
   memory in both.
 
+The start that brings a system back at that boundary is outside every read
+window, so it is timed apart: the row's `reopen` record (RFC 0065 §16) holds
+its wall time, the cage's read and write requests, the device's bytes and the
+process counters, from the moment the start begins until the system answers
+reads with its data loaded — Valkey's `PING` answers `-LOADING` until the AOF
+is replayed, a SQL server or MongoDB accepts a query, SQLite has read its
+header. The stop and the page-cache drop are not in it. `post-benchs` shows
+`reopen ms`, `reopen disk MB` and `reopen disk IO` in the micro table, so
+Valkey's replay is seen beside what the others pay per read. WaveDB's
+`read_disk` does not restart the store, so its record is its timed cold open
+(`opens`). The shop's restart after its write phases, which does not drop the
+page cache, is recorded the same way, flagged `warm` (not tabled).
+
 Rows recorded before `read_disk` existed lack the phase and show `—`.
 WaveDB rows before 2026-12-03 emptied only its record cache at both
 boundaries: its decoded pages (up to `page_cache_bytes`, 64 MiB) stayed warm,

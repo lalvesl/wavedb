@@ -23,7 +23,17 @@
 //! its own ([`cold`]): the gateway's files are dropped from the page cache
 //! too, and its requests are counted with the open's.
 //!
+//! ## The row's reopen (2026-12-04)
+//!
+//! WaveDB's `read_disk` boundary empties its caches and does not restart the
+//! store, so there is no start there to time. The row's `reopen` record
+//! ([RFC 0065] §16) is this module's cold `written` open from the disk — the
+//! store as the workload left it, its files dropped from the page cache first
+//! — (the shop's, which drops nothing, is the warm one). An open also records
+//! the cage's requests and the device's bytes ([`Meter`]), like a phase.
+//!
 //! [RFC 0079]: ../../../rfcs/0079-headers-sized-to-their-change-WIP.md
+//! [RFC 0065]: ../../../rfcs/0065-benchmark-suite-ii-the-row-as-the-unit.md
 
 use std::path::Path;
 use std::time::Instant;

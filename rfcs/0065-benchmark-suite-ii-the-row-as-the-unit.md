@@ -676,6 +676,72 @@ A check of 100 fsynced 8 KiB files (800 KiB of data): cgroup `wbytes` 1 699 840
 (about 1.66 MiB: the filesystem's journal and metadata, around three requests
 per file), `rbytes` 24 576.
 
+### 16. The reopen before `read_disk`, timed (added 2026-12-04)
+
+§14's boundary stops each system, drops its files from the OS page cache and
+starts it again, **outside every measured window**, so what the start costs
+was invisible. It is not the same everywhere: Valkey replays its whole AOF
+into RAM there (its `read_disk` then reads memory and shows ~0 disk bytes, and
+`read_cold`'s too), PostgreSQL, MySQL and MongoDB run their recovery and open
+their files, SQLite reads a header. A system that loads at startup what
+another pays per read looked cheaper than it is.
+
+Each driver now times the start and hands it to the harness
+(`Driver::take_reopen`, `harness/reopen.rs`; the reply of the boundary carries
+it, and the next phase's `PhaseResult` holds it). The **window** opens after the
+stop (the shutdown checkpoint is a different cost) and after the page-cache
+drop, at the moment the start begins, and closes when the system is **ready
+to answer reads with its dataset loaded**:
+
+| system | ready when |
+|---|---|
+| Valkey | `PING` returns `+PONG`. While the AOF replays it answers `-LOADING`, an error reply, which the readiness probe does not accept (checked by hand against a live Valkey 9.1.3 with `--key-load-delay`: `LOADING` until the replay ends, then `PONG`; 60 000 keys of a 16 MB AOF, `DBSIZE` right after the window: 60 000) |
+| PostgreSQL | a client connects (a server does not accept connections before its startup recovery ends) |
+| MySQL | a client connects on the socket (the InnoDB buffer pool's background reload, if any, is not waited) |
+| MongoDB | `ping` answers (the shop's restart waits for a writable primary) |
+| SQLite | the connection is open and its `journal_mode` query has read the header |
+| WaveDB | see below: the timed cold open |
+
+The reconnect and statement preparation of the client are outside the window.
+The readiness poll backs off from 5 ms to 100 ms (it was a flat 100 ms, which
+would round every reopen to a multiple of it).
+
+**Schema (no bump: additive, `wavedb-bench/2`).** A row-level `reopen` object,
+absent from older rows: `at` (the phase it precedes), `cache` (`cold`: files
+dropped first; `warm`), `kind` (`restart`, or `open` for a store opened in
+process), `wall_ns`, the process counters (`read_bytes`, `rchar`,
+`read_calls`) and the cage's `read_ios`, `write_ios`, `device_read_bytes`,
+`device_write_bytes`, sampled like a phase's (§8, §15; a restarted server's
+`/proc/<pid>/io` tree starts at zero, so the new tree is the start's). Each
+entry of `opens` gained the same four request/device fields. The server's
+resident memory after the reopen is **not** recorded: footprints are bytes on
+disk and nothing in the suite samples a process's RSS.
+
+**WaveDB.** Its `read_disk` boundary does not restart the store (it drains,
+evicts and drops the page cache), so there is no start to time there. Its
+`reopen` is the row's timed open of the store's files as the workload left
+them, the page cache dropped first, from the disk (`opens`, §12 `written`,
+cold): the single, multi and object rows alike (the object row's gateway is
+started before the window and its reads are in the cage's counters). That
+store state is the end of the run, not the instant of the boundary.
+
+**Shop.** Its restart after the write phases does not drop the page cache and
+is left as it is; it is timed the same way and recorded flagged `warm`
+(`at: profile`). WaveDB's shop row, which evicts instead of restarting, takes
+the warm second open of its `opens`. The shop's `reopen` is stored but not in
+the tables.
+
+`post-benchs` adds `reopen ms`, `reopen disk MB` and `reopen disk IO` at the
+end of the micro table (before `peak MB`), with a chart per run and in the
+WaveDB history, lower is better; a row without the record shows a dash. Bytes
+and requests are the reads, from the same source as `disk B` and `disk IO`.
+
+**A bug found on the way.** `socket::release` removed the socket's parent
+whenever it lay under `/tmp`, which for a near socket is the run directory: a
+row run with `TMPDIR=/tmp` lost the server's data at its first restart (the
+bench disk's `TMPDIR` is elsewhere, so recorded rows were unaffected). It now
+removes only `/tmp/wdb-<16 hex>`.
+
 ## Alternatives
 
 - **Keep the run as the unit and add a peer-result cache beside it.** Rejected:

@@ -151,7 +151,9 @@ impl Driver for ValkeyDriver {
 
     /// The same boundary as every server row: a restart after `read_hot`. On
     /// Valkey it replays the AOF into memory rather than emptying a cache, so
-    /// `read_cold` and `read_disk` read a resident dataset — the row's notes say so.
+    /// `read_cold` and `read_disk` read a resident dataset — the row's notes say
+    /// so. The replay is not in those phases: it is the timed start, reported
+    /// through [`Driver::take_reopen`] (RFC 0065 §16).
     fn between_phases(
         &mut self,
         done: &str,
