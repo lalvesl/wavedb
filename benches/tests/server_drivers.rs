@@ -60,6 +60,23 @@ fn workload() -> MicroWorkload {
     }
 }
 
+/// The two restarts of a server row (before `read_cold`, warm; before
+/// `read_disk`, files dropped) each produced a timed reopen, and nothing else
+/// did. A start takes time, and reading the new server's process tree gives
+/// it counters of its own.
+fn assert_restarted(phases: &[wavedb_bench::harness::PhaseResult]) {
+    let warm = phases[2].reopen.expect("a reopen before read_cold");
+    let cold = phases[3].reopen.expect("a reopen before read_disk");
+    assert_eq!((warm.cache, cold.cache), ("warm", "cold"));
+    assert!(warm.wall_ns > 0 && cold.wall_ns > 0, "{warm:?} {cold:?}");
+    assert!(
+        cold.io.rchar > 0 || cold.io.read_calls > 0,
+        "a server that starts reads its files: {cold:?}"
+    );
+    assert!(phases[0].reopen.is_none() && phases[1].reopen.is_none());
+    assert!(phases[4].reopen.is_none());
+}
+
 /// A full micro row against a real PostgreSQL: initdb, start, four phases
 /// (including the **server restart** that makes `read_cold` cold), stop.
 #[test]
@@ -89,6 +106,7 @@ fn a_postgres_micro_row_runs_against_a_live_server() {
     assert_eq!(factory.consumers(), 1);
 
     let phases = run(&factory, workload()).expect("run");
+    assert_restarted(&phases);
 
     assert_eq!(phases.len(), 5);
     assert_eq!(phases[0].name, "insert");
@@ -128,6 +146,7 @@ fn a_mysql_micro_row_runs_against_a_live_server() {
         server: Arc::clone(&shared),
     };
     let phases = run(&factory, workload()).expect("run");
+    assert_restarted(&phases);
 
     assert_eq!(phases.len(), 5);
     assert_eq!(phases[0].samples.len(), 300, "insert");
@@ -161,10 +180,43 @@ fn a_mongodb_micro_row_runs_against_a_live_server() {
         server: Arc::clone(&shared),
     };
     let phases = run(&factory, workload()).expect("run");
+    assert_restarted(&phases);
 
     assert_eq!(phases.len(), 5);
     assert_eq!(phases[0].samples.len(), 300, "insert");
     assert_eq!(phases[2].samples.len(), 150, "read_cold");
+
+    let left = shared.lock().expect("lock").take().expect("a server");
+    stop(left, &scratch.0).expect("stop");
+}
+
+/// A full micro row against a real Valkey: the restart replays the AOF, and
+/// the reopen's window ends only once `PING` is `+PONG` — so it holds the
+/// replay, and the read that follows finds the data (a `-LOADING` server
+/// would have failed it).
+#[test]
+fn a_valkey_micro_row_runs_against_a_live_server() {
+    if !available("valkey-server") {
+        eprintln!(
+            "SKIP: valkey-server is not on PATH (peers come from flake.lock)"
+        );
+        return;
+    }
+    use wavedb_bench::systems::Durability;
+    use wavedb_bench::systems::drivers::valkey::Factory;
+    use wavedb_bench::systems::drivers::valkey_server::{start, stop};
+
+    let scratch = Scratch::new("vk");
+    let server = start(&scratch.0, Durability::Relaxed).expect("start");
+    let shared = Arc::new(Mutex::new(Some(server)));
+
+    let factory = Factory {
+        dir: scratch.0.clone(),
+        durability: Durability::Relaxed,
+        server: Arc::clone(&shared),
+    };
+    let phases = run(&factory, workload()).expect("run");
+    assert_restarted(&phases);
 
     let left = shared.lock().expect("lock").take().expect("a server");
     stop(left, &scratch.0).expect("stop");

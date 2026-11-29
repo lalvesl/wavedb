@@ -13,6 +13,9 @@ use std::path::Path;
 use std::process::{Child, Command, Stdio};
 use std::time::{Duration, Instant};
 
+use crate::harness::reopen::{Reopen, around};
+use crate::io_counters::Meter;
+
 /// A server this process started, and is responsible for stopping cleanly.
 ///
 /// Clean shutdown is not politeness: a data directory left in crash state makes
@@ -78,6 +81,10 @@ impl Server {
 /// and returns the moment it connects.
 pub const STARTUP_SECS: u64 = 300;
 
+/// The readiness poll: first pause and the cap it doubles to.
+const POLL_FIRST: Duration = Duration::from_millis(5);
+const POLL_MAX: Duration = Duration::from_millis(100);
+
 impl Server {
     /// Poll `ready` until it answers true, the server exits, or `secs` elapse.
     ///
@@ -101,6 +108,10 @@ impl Server {
         mut ready: impl FnMut() -> bool,
     ) -> Result<(), String> {
         let deadline = Instant::now() + Duration::from_secs(secs);
+        // Starts fine and backs off to 100 ms: a reopen is timed from the
+        // start to the first answer, and a flat 100 ms poll would round every
+        // one of them up to a multiple of it.
+        let mut pause = POLL_FIRST;
         while Instant::now() < deadline {
             if ready() {
                 return Ok(());
@@ -114,10 +125,47 @@ impl Server {
                 Ok(None) => {}
                 Err(e) => return Err(format!("{what}: wait: {e}")),
             }
-            std::thread::sleep(Duration::from_millis(100));
+            std::thread::sleep(pause);
+            pause = (pause * 2).min(POLL_MAX);
         }
         Err(format!("{what}: not ready after {secs}s"))
     }
+}
+
+/// Stop the server in `held` with `stop`, drop `files` from the OS page cache
+/// if given, start a replacement with `start` and leave it in the slot.
+///
+/// The returned [`Reopen`] is the start alone (RFC 0065 §16): its window
+/// opens after the stop and the page-cache drop, and closes when `start`
+/// returns, which every server's `start` does once it answers (a probe that
+/// fails while it is still loading, such as Valkey's `PING`, which is
+/// `-LOADING` until the AOF is replayed). The IO is the new server's process
+/// tree and the cage's requests.
+///
+/// # Errors
+/// The slot was empty or poisoned, the stop or the drop failed, or the
+/// server would not come back.
+pub fn restart_timed(
+    held: &std::sync::Mutex<Option<Server>>,
+    files: Option<&Path>,
+    stop: impl FnOnce(Server) -> Result<(), String>,
+    start: impl FnOnce() -> Result<Server, String>,
+) -> Result<Reopen, String> {
+    let mut slot = held
+        .lock()
+        .map_err(|_| "the server mutex was poisoned".to_string())?;
+    let old = slot
+        .take()
+        .ok_or_else(|| "the server is already gone".to_string())?;
+    stop(old)?;
+    if let Some(dir) = files {
+        crate::page_cache::drop_dir(dir)?;
+    }
+    let cache = if files.is_some() { "cold" } else { "warm" };
+    let (server, reopen) =
+        around(cache, start, |s: &Server| Meter::Pid(s.pid))?;
+    *slot = Some(server);
+    Ok(reopen)
 }
 
 /// Run a setup command to completion, failing loudly. Nothing here is timed:
