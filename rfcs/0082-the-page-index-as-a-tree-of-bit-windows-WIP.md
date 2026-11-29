@@ -383,22 +383,39 @@ took these choices (2026-11-20).
   (bursts of 100 a millisecond, 1 KiB records, `tests/bursty_leaves.rs`)
   it changes little: 558 pages in 206 leaves, 13 926 index bytes, against
   556 in 208 and 14 295 — and 175 refines against 174, no run cut either
-  way; uniform and sequential keys are untouched (654 pages in 2 leaves,
-  638 in 9, same bytes, same refines). Of the 71 leaves cuts opened only
-  12 resolved at 63 bits or finer; the one-entry leaves come from the
-  **refine** below, whose middle leaf takes a resolution from the page's
-  span alone (a trial there, `span + 1` for `span + SPREAD`, took a
-  stream of bursts of 600 from 342 pages in 181 leaves to 393 in 36).
+  way; uniform and sequential keys are untouched. It covers only the
+  carry case: of the 71 leaves cuts opened, 12 resolved at 63 bits or
+  finer. The one-entry leaves come from the **refine** below.
 - **A refine gives the leaf finer quanta, not the page a leaf.** A page in
-  one quantum moves, with the entries around it, to a leaf `SPREAD` bits
-  below where its span begins (16 finer at most): as many entries either
+  one quantum moves, with the entries around it, to a leaf
+  `REFINE_SPREAD` (1) bits below where its span begins (16 finer at most;
+  *2026-12-04*, it was `SPREAD`, 6): as many entries either
   way, runs whole, as the finer quanta still reach — the whole leaf, when
   they reach it — their `q` re-based and shifted, the entries before and
   after keeping their leaves. A page cut down from a long one (a first
   settle's) so refines its leaf once, not each piece; a cut of the two keys
   still in one quantum then falls on the boundary nearest it. Keys a burst
   wrote in one instant's sub-ms digits are the case it serves worst: a cut
-  among them takes a leaf as fine as they are.
+  among them takes a leaf as fine as they are: at 6 the page was 64
+  quanta, and the leaf reached little beyond its burst, so each burst took
+  leaves of its own. Swept 2026-12-04 over four streams (pages / leaves /
+  index bytes a page / refines; no run cut in any):
+
+  | spread | bursty 100×120, 1 KiB | bursts of 600, small | uniform | sequential |
+  |---|---|---|---|---|
+  | 6 (was) | 558 / 206 / 25 / 175 | 342 / 181 / 37 / 133 | 654 / 2 / 5 / 0 | 638 / 9 / 6 / 10 |
+  | 4 | 564 / 199 / 24 / 173 | 383 / 97 / 20 / 81 | 654 / 2 / 5 / 0 | 699 / 2 / 5 / 5 |
+  | 3 | 667 / 178 / 19 / 172 | 399 / 68 / 15 / 54 | 654 / 2 / 5 / 0 | 733 / 8 / 6 / 10 |
+  | 2 | 692 / 206 / 21 / 250 | 396 / 41 / 11 / 35 | 654 / 2 / 5 / 0 | 750 / 1 / 5 / 5 |
+  | **1** | 715 / 155 / 17 / 290 | 393 / 36 / 10 / 43 | 654 / 2 / 5 / 0 | 750 / 1 / 5 / 6 |
+  | 0 | 714 / 162 / 17 / 343 | 396 / 36 / 10 / 66 | 654 / 2 / 5 / 0 | 750 / 1 / 5 / 8 |
+
+  1 gives the fewest leaves, no more refines than 6 on uniform or
+  sequential keys, and 0 gains nothing over it. The write path's time
+  (filling and settling each stream) did not move with it, within a
+  second of 9 to 16. Bursts of 100 of 1 KiB records still take ~5 pages a
+  leaf: a burst's pages crowd one quantum whichever the resolution, and a
+  leaf of 65 536 quanta reaches only a few bursts.
 - **A lookup reads 64 bits at a time.** Whether a leaf starts by a key,
   and in which of its quanta the key lies, compares the key's bits with
   the residue's, or subtracts them, 64 at a time, copying neither

@@ -329,11 +329,16 @@ order of cost:
   database).
 - **Decided** 2026-12-04, reading the `index` view; cause found with
   `index --tree` the same day, rated then, fix ordered.
-- **Tried** 2026-12-04: `min(span, parted) + SPREAD` is in, and moves
-  little (bursty stream: 208 leaves → 206; RFC 0082 §10). Most one-entry
-  leaves come from `refine`, whose middle leaf resolves from the page's
-  span alone; `tests/bursty_leaves.rs` holds the ignored test that fails
-  on it.
+- **Done** 2026-12-04, in part. The cause is `refine`'s middle-leaf
+  resolution (`span + 6`), not `resolution()`, which `min(span, parted)`
+  fixes only for the carry case (208 leaves → 206). `REFINE_SPREAD` is now
+  1: the bursty stream goes from 558 pages in 206 leaves to 715 in 155,
+  the small-record one from 342 in 181 to 393 in 36, uniform and
+  sequential keys unchanged or better (RFC 0082 §10, with the sweep).
+  Bursts of 100 big records stay at ~5 pages a leaf; a leaf's 65 536
+  quanta cannot reach more of them. The pages grew (558 → 715) as cuts
+  fell differently — to be seen in a bench. `tests/bursty_leaves.rs`
+  guards it.
 
 ### A whole entry's read copies every delta of it
 
