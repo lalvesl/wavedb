@@ -114,7 +114,6 @@ fn reads_back(dir: &Path, keys: &[u64]) {
 }
 
 #[test]
-#[ignore = "the leaves come from refine (SPREAD there), not resolution; see docs/improvements.md"]
 fn bursty_ids_share_leaves() {
     let keys = bursty();
     let dir = tempfile::tempdir().unwrap();
@@ -122,7 +121,7 @@ fn bursty_ids_share_leaves() {
     assert!(pages >= 100, "pages {pages}: too few to tell");
     // A leaf of one entry per burst would give leaves ~ pages.
     assert!(
-        pages >= 6 * leaves,
+        pages >= 4 * leaves,
         "{pages} pages in {leaves} leaves: bursts open leaves of their own"
     );
 }

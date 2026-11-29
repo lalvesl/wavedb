@@ -3,16 +3,27 @@
 //!
 //! [RFC 0082]: ../../../../../rfcs/0082-the-page-index-as-a-tree-of-bit-windows-WIP.md
 
-use super::{Cut, SPREAD, parts};
+use super::{Cut, parts};
 use crate::ordered::bits::{DEPTH, difference_bit};
 use crate::ordered::index::{PageIndex, QUANTA};
 use crate::ordered::leaf::{LeafNode, RUN};
 use crate::ordered::tree::{Built, Slot};
 
+/// Bits a refined leaf resolves below where the page's span begins: the
+/// page spans 2^`REFINE_SPREAD` quanta, so the 65 536 of a leaf reach as
+/// far as they can (at 1, 32 768 pages' width). A stream of bursts needs
+/// that: its pages crowd one quantum of the leaf they were cut from, and
+/// the next burst lies a millisecond on, past a leaf resolved finer (at 6 a
+/// page was 64 quanta and a leaf reached little beyond its burst, so each
+/// burst took leaves of its own). Over bursty, uniform and sequential ids
+/// (RFC 0082 §10) 1 gave the fewest leaves with no more refines on uniform
+/// or sequential keys, and 0 no fewer leaves than 1 with more refines.
+const REFINE_SPREAD: usize = 1;
+
 impl PageIndex {
     /// Give the entries around `at`'s page, all of whose keys lie in its
-    /// quantum, finer quanta: [`SPREAD`] bits below where the page's span
-    /// begins, up to 16 bits finer. The entries whose quanta the finer leaf
+    /// quantum, finer quanta: [`REFINE_SPREAD`] bits below where the page's
+    /// span begins, up to 16 bits finer. The entries whose quanta the finer leaf
     /// still reaches — the whole leaf, when it can — go to a leaf of their
     /// own, starting where the first of them does; those before and after
     /// keep theirs. A stream's pages, each in a quantum once the first page
@@ -21,7 +32,7 @@ impl PageIndex {
     pub(super) fn refine(&mut self, at: Slot, keys: &Cut<'_>) -> Option<Slot> {
         let (leaf, place) = self.tree.place(at)?;
         let span = difference_bit(keys.first, keys.last).unwrap_or(DEPTH);
-        let bits = (span + SPREAD)
+        let bits = (span + REFINE_SPREAD)
             .clamp(place.bits + 1, place.bits + 16)
             .min(DEPTH);
         let finer = bits.checked_sub(place.bits).filter(|&f| f <= 16)?;
