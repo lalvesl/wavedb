@@ -43,6 +43,28 @@ PEERS = {
 }
 
 
+REOPEN_NOTE = (
+    "`reopen ms`, `reopen disk MB` and `reopen disk IO` (micro): what it cost to\n"
+    "bring the system back before `read_disk`, in total and not per operation.\n"
+    "At that boundary each system is stopped, its files are dropped from the OS\n"
+    "page cache and it is started again, outside every measured window; these\n"
+    "columns are that start, from the moment it begins until the system answers\n"
+    "reads with its data loaded (Valkey answers `-LOADING` while it replays its\n"
+    "AOF, and the window ends at the first `+PONG`; the SQL servers and MongoDB\n"
+    "when they accept a query; SQLite when the connection has read its header).\n"
+    "The stop (its shutdown checkpoint) and the page-cache drop are not in it, nor\n"
+    "the client's reconnect. Disk MB and IO are the reads the device served in\n"
+    "the window (the same source as `disk B` and `disk IO`: the cgroup's `io.stat`\n"
+    "or `/proc/diskstats`, as `io_source` says; a row without one shows the\n"
+    "process counters' bytes and no IO). Valkey pays here what the others pay per\n"
+    "read: its `read_disk` reads memory. WaveDB's `read_disk` does not restart the\n"
+    "store (it empties its caches), so its columns are the timed open of the\n"
+    "store's files as the workload left them, with the page cache dropped first,\n"
+    "from its disk (`opens`, `written`, cold); `wavedb/object` includes its\n"
+    "gateway's reads. A dash for a row recorded before this was measured."
+)
+
+
 def table_row(row, columns):
     key = row["key"]
     sha = key["wavedb_git_sha"]
@@ -206,6 +228,8 @@ def section(lane, stamp, rows):
         "counted too. A dash for a row recorded before these existed."
     )
     blocks.append(note)
+    if any(workload == "micro" for workload, *_ in tables):
+        blocks.append(REOPEN_NOTE)
     blocks.append(
         "Charts: one per table column, relaxed on the left and durable on the right;\n"
         "each panel is scaled linearly from zero on its own, so heights compare\n"

@@ -32,8 +32,9 @@ DURABILITIES = ("relaxed", "durable")
 # system, durability, code, row: the columns before the first metric.
 TEXT_COLUMNS = 4
 
-# kind is one of rate, written, write_io, read, read_io, peak, compacted;
-# phase is "" for the last two.
+# kind is one of rate, written, write_io, read, read_io, reopen_time,
+# reopen_bytes, reopen_io, peak, compacted;
+# phase is "" for the reopen, peak and compacted kinds.
 Column = namedtuple("Column", "header kind phase")
 
 
@@ -95,6 +96,10 @@ def metric_columns(workload, rows):
     for p in read:
         columns.append(Column(f"disk B/{p}", "read", p))
         columns.append(Column(f"disk IO/{p}", "read_io", p))
+    if workload == "micro":
+        columns.append(Column("reopen ms", "reopen_time", ""))
+        columns.append(Column("reopen disk MB", "reopen_bytes", ""))
+        columns.append(Column("reopen disk IO", "reopen_io", ""))
     columns.append(Column("peak MB", "peak", ""))
     columns.append(Column("compacted MB", "compacted", ""))
     return columns
@@ -122,11 +127,35 @@ def value(column, row):
             return None
         found = per_op(phase, field)
         return None if found is None else round(found)
+    if column.kind.startswith("reopen"):
+        return reopen_value(column, row)
     if column.kind == "peak":
         peaks = [bytes_at[p] for p in ("hot", "settled") if p in bytes_at]
         return math.floor(max(peaks) / 1e6 + 0.5) if peaks else None
     compacted = bytes_at.get("compacted")
     return None if compacted is None else math.floor(compacted / 1e6 * 10 + 0.5) / 10
+
+
+def reopen_value(column, row):
+    """A `reopen` column of `row`: the whole window, not per operation.
+
+    `None` for a row recorded before the reopen was measured. Bytes and
+    requests are the reads (like the `disk B` and `disk IO` columns), from the
+    cage's device sample when the row has an `io_source`; without one the bytes
+    are the process counters', and the requests are not recorded.
+    """
+    reopen = row.get("reopen")
+    if not reopen:
+        return None
+    if column.kind == "reopen_time":
+        return svg.sig3(reopen["wall_ns"] / 1e6)
+    measured = bool(row.get("io_source"))
+    if column.kind == "reopen_io":
+        return svg.sig3(reopen["read_ios"]) if measured else None
+    if not measured and row["key"]["variant"] in NO_DISK_READS:
+        return None
+    field = "device_read_bytes" if measured else "read_bytes"
+    return svg.sig3(reopen[field] / 1e6)
 
 
 def show(column, found):
@@ -135,7 +164,7 @@ def show(column, found):
         return "—"
     if column.kind in ("read", "peak"):
         return str(found)
-    if column.kind in ("write_io", "read_io"):
+    if column.kind in ("write_io", "read_io") or column.kind.startswith("reopen"):
         return svg.sig3_text(found)
     return number(found)
 
