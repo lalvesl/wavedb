@@ -1,27 +1,27 @@
 <section id="key" class="dark">
 <div class="head">
-<p class="eyebrow rise">V5 · a chave</p>
-<h2 class="rise" style="--i:1">Tudo é uma chave ordenada de bytes</h2>
+<p class="eyebrow rise">{{key.eyebrow}}</p>
+<h2 class="rise" style="--i:1">{{key.title}}</h2>
 </div>
-<p class="tag">Registro (âncora) · 16 bytes, big-endian</p>
+<p class="tag">{{key.tag_1}}</p>
 <div class="keybar">
-<div class="seg seg-a slide" style="width:680px; --i:2"><p class="seg-t">KEY · 8 B</p><p class="seg-s">instante de criação, ou hash do conteúdo</p></div>
-<div class="seg seg-b slide" style="width:500px; --i:3"><p class="seg-t">TENANT · 6 B</p><p class="seg-s">de quem são os dados</p></div>
-<div class="seg seg-c slide" style="width:240px; --i:4"><p class="seg-t">FLAG+SALT</p><p class="seg-s">2 B</p></div>
+<div class="seg seg-a slide" style="width:680px; --i:2"><p class="seg-t">{{key.seg-t_1}}</p><p class="seg-s">{{key.seg-s_1}}</p></div>
+<div class="seg seg-b slide" style="width:500px; --i:3"><p class="seg-t">{{key.seg-t_2}}</p><p class="seg-s">{{key.seg-s_2}}</p></div>
+<div class="seg seg-c slide" style="width:240px; --i:4"><p class="seg-t">{{key.seg-t_3}}</p><p class="seg-s">{{key.seg-s_3}}</p></div>
 </div>
-<p class="tag">Entrada de uma faixa · lista, índice, recency</p>
+<p class="tag">{{key.tag_2}}</p>
 <div class="keybar">
-<div class="seg seg-a slide" style="width:680px; --i:5"><p class="seg-t">Pivot Id · 16 B</p><p class="seg-s">a coleção dona da faixa</p></div>
-<div class="seg seg-c slide" style="width:240px; --i:6"><p class="seg-t">decl · 1 B</p><p class="seg-s">qual faixa</p></div>
-<div class="seg seg-b slide" style="width:500px; --i:7"><p class="seg-t">campo ‖ âncora</p><p class="seg-s">ordena e aponta</p></div>
+<div class="seg seg-a slide" style="width:680px; --i:5"><p class="seg-t">{{key.seg-t_4}}</p><p class="seg-s">{{key.seg-s_4}}</p></div>
+<div class="seg seg-c slide" style="width:240px; --i:6"><p class="seg-t">{{key.seg-t_5}}</p><p class="seg-s">{{key.seg-s_5}}</p></div>
+<div class="seg seg-b slide" style="width:500px; --i:7"><p class="seg-t">{{key.seg-t_6}}</p><p class="seg-s">{{key.seg-s_6}}</p></div>
 </div>
 <div class="chips rise" style="--i:8">
-<p class="chip">registros</p>
-<p class="chip">recency</p>
-<p class="chip">dead log</p>
-<p class="chip">listas: cópias inteiras</p>
-<p class="chip">índices: pivots</p>
+<p class="chip">{{key.chip_1}}</p>
+<p class="chip">{{key.chip_2}}</p>
+<p class="chip">{{key.chip_3}}</p>
+<p class="chip">{{key.chip_4}}</p>
+<p class="chip">{{key.chip_5}}</p>
 </div>
-<p class="soft rise" style="--i:9; margin-top:28px">Uma estrutura ordenada só. Um scan da faixa dá pertencimento e ordem, e uma página com contagem responde “quantos?” e “página 40” sem ler as do meio.</p>
-<aside>A V5 parte de uma ideia: tudo é chave ordenada de bytes. O registro vive na âncora, o Id em big-endian. Listas, índices, o log de recência e o de mortos são faixas de chaves com o Pivot da coleção como prefixo. Uma lista declarada é uma cópia inteira do registro, ordenada pelo campo: essa duplicação é opcional e é o próprio desenho. Nota: hoje o tenant vem depois da KEY; o plano para o cluster é trazê-lo para a frente.</aside>
+<p class="soft rise" style="--i:9; margin-top:28px">{{key.p}}</p>
+<aside>{{key.notes}}</aside>
 </section>

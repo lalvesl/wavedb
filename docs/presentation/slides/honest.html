@@ -1,19 +1,19 @@
 <section id="honest">
 <div class="head">
-<p class="eyebrow rise">Benchmarks · com honestidade</p>
-<h2 class="rise" style="--i:1">Onde a onda ainda quebra</h2>
+<p class="eyebrow rise">{{honest.eyebrow}}</p>
+<h2 class="rise" style="--i:1">{{honest.title}}</h2>
 </div>
-<p class="warn rise" style="--i:2; background:#CDEFEA; margin-bottom:28px">Onde já ganha no durável: reabrir em 36 IO e 94 ms. O Valkey precisa de 683 IO e 1,9 s.</p>
+<p class="warn rise" style="--i:2; background:#CDEFEA; margin-bottom:28px">{{honest.warn}}</p>
 <table class="tbl-sm rise" style="--i:3">
-<tr class="tbl-head"><th style="width:24%">Medida</th><th style="width:22%">WaveDB</th><th style="width:26%">Referência</th><th style="width:28%">Por quê / próximo passo</th></tr>
-<tr><td>Escrita durável</td><td>2 a 3 IO/escrita</td><td>Postgres 2,0 · Valkey 3,1</td><td>pré-alocar + fdatasync</td></tr>
-<tr><td>Insert durável</td><td>190/s (single)</td><td>SQLite 428/s</td><td>menos IO por barreira</td></tr>
-<tr><td>Reabrir relaxed</td><td>1094 IO · 455 ms</td><td>Postgres 60 IO · 208 ms</td><td>índice menos espalhado</td></tr>
-<tr><td>Update × insert</td><td>1,1 contra 0,1 KiB/op</td><td>—</td><td>deltas nas âncoras</td></tr>
-<tr><td>Shop: checkout</td><td>5.502/s (single)</td><td>SQLite 15.539/s</td><td>sem transação multi-registro</td></tr>
-<tr><td>Shop: order_detail</td><td>4.576/s (single)</td><td>SQLite 21.962/s</td><td>investigar</td></tr>
-<tr><td>Pico em disco, durável</td><td>40 a 50× os dados</td><td>—</td><td>investigar</td></tr>
+<tr class="tbl-head"><th style="width:24%">{{honest.r1c1}}</th><th style="width:22%">{{honest.r1c2}}</th><th style="width:26%">{{honest.r1c3}}</th><th style="width:28%">{{honest.r1c4}}</th></tr>
+<tr><td>{{honest.r2c1}}</td><td>{{honest.r2c2}}</td><td>{{honest.r2c3}}</td><td>{{honest.r2c4}}</td></tr>
+<tr><td>{{honest.r3c1}}</td><td>{{honest.r3c2}}</td><td>{{honest.r3c3}}</td><td>{{honest.r3c4}}</td></tr>
+<tr><td>{{honest.r4c1}}</td><td>{{honest.r4c2}}</td><td>{{honest.r4c3}}</td><td>{{honest.r4c4}}</td></tr>
+<tr><td>{{honest.r5c1}}</td><td>{{honest.r5c2}}</td><td>{{honest.r5c3}}</td><td>{{honest.r5c4}}</td></tr>
+<tr><td>{{honest.r6c1}}</td><td>{{honest.r6c2}}</td><td>{{honest.r6c3}}</td><td>{{honest.r6c4}}</td></tr>
+<tr><td>{{honest.r7c1}}</td><td>{{honest.r7c2}}</td><td>{{honest.r7c3}}</td><td>{{honest.r7c4}}</td></tr>
+<tr><td>{{honest.r8c1}}</td><td>{{honest.r8c2}}</td><td>{{honest.r8c3}}</td><td>{{honest.r8c4}}</td></tr>
 </table>
-<p class="caption rise" style="--i:4">Micro: run 2026-12-04T21-14Z (640546e). Shop: run 2026-12-04T08-39Z (8ef455e). Cada linha já está no backlog, com dificuldade e ganho estimados.</p>
-<aside>Para ser levado a sério por quem é técnico, mostro onde perdemos. No durável, todos ficam presos ao fsync: o WaveDB faz 2 a 3 requisições por escrita e o insert embarcado fica abaixo do SQLite. O reabrir no modo relaxed lê demais porque o índice fica espalhado. O update reescreve a página da âncora. No shop, o checkout perde porque não há transação multi-registro: é um lote por registro, por desenho. O order_detail e o pico de disco ainda não têm causa conhecida.</aside>
+<p class="caption rise" style="--i:4">{{honest.caption}}</p>
+<aside>{{honest.notes}}</aside>
 </section>
