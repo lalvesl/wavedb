@@ -8,3 +8,4 @@ result-wasm
 
 # Build artifacts in any crate (not only the root /target)
 target/
+__pycache__/
