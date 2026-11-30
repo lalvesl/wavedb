@@ -1,41 +1,41 @@
 <section id="servers">
 <div class="head">
-<p class="eyebrow rise">Benchmarks · e contra os servidores?</p>
-<h2 class="rise" style="--i:1">Quase 2 milhões de leituras por segundo</h2>
+<p class="eyebrow rise">{{servers.eyebrow}}</p>
+<h2 class="rise" style="--i:1">{{servers.title}}</h2>
 </div>
 <div class="split" style="grid-template-columns: 700px 1fr">
 <div class="stack">
-<p class="hero-l n">45×</p>
-<p class="sm soft rise" style="--i:2">mais leituras quentes por segundo que o Valkey: 1.955.239 contra 43.081.</p>
-<p class="hero-l n">89×</p>
-<p class="sm soft rise" style="--i:3">mais leituras quentes que o PostgreSQL, que faz 21.867 por segundo.</p>
-<p class="hero-l n">8×</p>
-<p class="sm soft rise" style="--i:4">mais inserts por segundo que o PostgreSQL: 93.480 contra 11.562.</p>
+<p class="hero-l n">{{servers.hero-l_1}}</p>
+<p class="sm soft rise" style="--i:2">{{servers.p_1}}</p>
+<p class="hero-l n">{{servers.hero-l_2}}</p>
+<p class="sm soft rise" style="--i:3">{{servers.p_2}}</p>
+<p class="hero-l n">{{servers.hero-l_3}}</p>
+<p class="sm soft rise" style="--i:4">{{servers.p_3}}</p>
 </div>
 <div class="stack">
-<p class="lightbytes">read_hot por segundo, modo relaxed · escala linear</p>
+<p class="lightbytes">{{servers.lightbytes}}</p>
 <div class="host" style="width:900px; height:420px">
 <!-- rows y=10+84i h44, bars x230 max 420 -->
-<svg style="position:absolute; left:0; top:0" width="900" height="420" viewBox="0 0 900 420" aria-label="Leituras quentes por segundo: wavedb/multi com 1.955.239 enche a barra; Valkey, PostgreSQL, MySQL e MongoDB mal aparecem">
+<svg style="position:absolute; left:0; top:0" width="900" height="420" viewBox="0 0 900 420" aria-label="{{servers.aria}}">
 <rect x="230" y="10" width="420" height="44" rx="6" fill="#FF8A65"><animate attributeName="width" values="0;0;420" dur="1.4s" begin="0s"/></rect>
 <rect x="230" y="94" width="9" height="44" rx="3" fill="#5D7C96"/>
 <rect x="230" y="178" width="5" height="44" rx="2" fill="#5D7C96"/>
 <rect x="230" y="262" width="4" height="44" rx="2" fill="#5D7C96"/>
 <rect x="230" y="346" width="3" height="44" rx="1" fill="#5D7C96"/>
 </svg>
-<p class="vl" style="left:0; top:18px; width:210px; color:#0A1F33">wavedb/multi</p>
-<p class="vl" style="left:0; top:102px; width:210px; color:#0A1F33">Valkey</p>
-<p class="vl" style="left:0; top:186px; width:210px; color:#0A1F33">PostgreSQL</p>
-<p class="vl" style="left:0; top:270px; width:210px; color:#0A1F33">MySQL</p>
-<p class="vl" style="left:0; top:354px; width:210px; color:#0A1F33">MongoDB</p>
-<p class="vl" style="left:666px; top:18px; width:220px; color:#0A1F33">1.955.239</p>
-<p class="vl" style="left:255px; top:102px; width:220px; color:#44566A">43.081</p>
-<p class="vl" style="left:255px; top:186px; width:220px; color:#44566A">21.867</p>
-<p class="vl" style="left:255px; top:270px; width:220px; color:#44566A">14.219</p>
-<p class="vl" style="left:255px; top:354px; width:220px; color:#44566A">5.412</p>
+<p class="vl" style="left:0; top:18px; width:210px; color:#0A1F33">{{servers.vl_1}}</p>
+<p class="vl" style="left:0; top:102px; width:210px; color:#0A1F33">{{servers.vl_2}}</p>
+<p class="vl" style="left:0; top:186px; width:210px; color:#0A1F33">{{servers.vl_3}}</p>
+<p class="vl" style="left:0; top:270px; width:210px; color:#0A1F33">{{servers.vl_4}}</p>
+<p class="vl" style="left:0; top:354px; width:210px; color:#0A1F33">{{servers.vl_5}}</p>
+<p class="vl" style="left:666px; top:18px; width:220px; color:#0A1F33">{{servers.vl_6}}</p>
+<p class="vl" style="left:255px; top:102px; width:220px; color:#44566A">{{servers.vl_7}}</p>
+<p class="vl" style="left:255px; top:186px; width:220px; color:#44566A">{{servers.vl_8}}</p>
+<p class="vl" style="left:255px; top:270px; width:220px; color:#44566A">{{servers.vl_9}}</p>
+<p class="vl" style="left:255px; top:354px; width:220px; color:#44566A">{{servers.vl_10}}</p>
 </div>
-<p class="warn rise" style="--i:5">Colchetes diferentes: o servidor paga uma ida e volta de socket por operação, o WaveDB embarcado não. Mas é justamente essa ida e volta que ele tira do caminho do app.</p>
+<p class="warn rise" style="--i:5">{{servers.warn}}</p>
 </div>
 </div>
-<aside>Aqui a comparação cruza colchetes, e é preciso dizer isso: os servidores atendem por um socket unix, com uma ida e volta por operação, e o WaveDB roda dentro do processo. Mesmo assim o argumento vale: a proposta do WaveDB é exatamente tirar essa ida e volta do caminho, com o banco dentro do app e sincronizado com o nó. Os números: quase 2 milhões de leituras quentes por segundo contra 43 mil do Valkey, que guarda tudo em RAM, e 22 mil do Postgres.</aside>
+<aside>{{servers.notes}}</aside>
 </section>
