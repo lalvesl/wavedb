@@ -333,11 +333,13 @@ order of cost:
   resolution (`span + 6`), not `resolution()`, which `min(span, parted)`
   fixes only for the carry case (208 leaves → 206). `REFINE_SPREAD` is now
   1: the bursty stream goes from 558 pages in 206 leaves to 715 in 155,
-  the small-record one from 342 in 181 to 393 in 36, uniform and
-  sequential keys unchanged or better (RFC 0082 §10, with the sweep).
+  the small-record one from 342 in 181 to 393 in 36, sequential keys
+  from 638 pages in 9 leaves to 750 in 1, uniform keys unchanged
+  (RFC 0082 §10, with the sweep).
   Bursts of 100 big records stay at ~5 pages a leaf; a leaf's 65 536
-  quanta cannot reach more of them. The pages grew (558 → 715) as cuts
-  fell differently — to be seen in a bench. `tests/bursty_leaves.rs`
+  quanta cannot reach more of them. The pages grew (bursty 558 → 715,
+  sequential 638 → 750) as cuts fall on coarser quantum boundaries — to
+  be seen in a bench. `tests/bursty_leaves.rs`
   guards it.
 
 ### A whole entry's read copies every delta of it

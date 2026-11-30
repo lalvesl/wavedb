@@ -415,7 +415,10 @@ took these choices (2026-11-20).
   (filling and settling each stream) did not move with it, within a
   second of 9 to 16. Bursts of 100 of 1 KiB records still take ~5 pages a
   leaf: a burst's pages crowd one quantum whichever the resolution, and a
-  leaf of 65 536 quanta reaches only a few bursts.
+  leaf of 65 536 quanta reaches only a few bursts. The cost is pages: cuts
+  fall on coarser quantum boundaries, so the bursty stream writes 715
+  pages for 558 and the sequential one 750 for 638 — less full, to be
+  weighed in a bench.
 - **A lookup reads 64 bits at a time.** Whether a leaf starts by a key,
   and in which of its quanta the key lies, compares the key's bits with
   the residue's, or subtracts them, 64 at a time, copying neither
