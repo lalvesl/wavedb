@@ -113,49 +113,66 @@
     {
       "name": "update",
       "count": 50000,
-      "wall_ns": 130519743237,
-      "total_ns": 130225564616,
-      "p50_ns": 2537334,
-      "p95_ns": 4382850,
-      "p99_ns": 5507215,
-      "max_ns": 207004636,
-      "bytes_written": 507580416,
-      "read_bytes": 3137536,
-      "rchar": 3773500,
-      "ops_per_sec": 383.084
+      "wall_ns": 130928244545,
+      "total_ns": 130648384518,
+      "p50_ns": 2513567,
+      "p95_ns": 4415296,
+      "p99_ns": 6244114,
+      "max_ns": 212300325,
+      "bytes_written": 506048512,
+      "read_bytes": 3112960,
+      "rchar": 3756726,
+      "read_ios": 257,
+      "write_ios": 100046,
+      "device_read_bytes": 3112960,
+      "device_write_bytes": 498221056,
+      "ops_per_sec": 381.889
     }
   ],
   "footprints": [
     {
       "point": "baseline",
-      "apparent_bytes": 40677260,
-      "allocated_bytes": 42713088,
+      "apparent_bytes": 40677126,
+      "allocated_bytes": 42934272,
       "log_bytes": 16777216,
       "files": 973
     },
     {
       "point": "hot",
-      "apparent_bytes": 228082748,
-      "allocated_bytes": 243974144,
+      "apparent_bytes": 228107190,
+      "allocated_bytes": 239910912,
       "log_bytes": 134217728,
       "files": 988
     },
     {
       "point": "settled",
-      "apparent_bytes": 228416567,
-      "allocated_bytes": 244412416,
+      "apparent_bytes": 228441076,
+      "allocated_bytes": 240349184,
       "log_bytes": 134217728,
       "files": 988
     },
     {
       "point": "compacted",
-      "apparent_bytes": 223842762,
-      "allocated_bytes": 225013760,
+      "apparent_bytes": 223875463,
+      "allocated_bytes": 225046528,
       "log_bytes": 134217728,
       "files": 902
     }
   ],
   "opens": [],
+  "reopen": {
+    "at": "read_disk",
+    "cache": "cold",
+    "kind": "restart",
+    "wall_ns": 208082814,
+    "read_bytes": 1167360,
+    "rchar": 1165177,
+    "read_calls": 208,
+    "read_ios": 60,
+    "write_ios": 22,
+    "device_read_bytes": 1167360,
+    "device_write_bytes": 86016
+  },
   "census": [],
   "notes": [
     "Retains no superseded versions once vacuumed: an UPDATE writes a new tuple and the dead one is reclaimed.",
