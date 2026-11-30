@@ -114,49 +114,66 @@
     {
       "name": "update",
       "count": 50000,
-      "wall_ns": 188983751643,
-      "total_ns": 188789072974,
-      "p50_ns": 3241121,
-      "p95_ns": 6061829,
-      "p99_ns": 11230711,
-      "max_ns": 248120792,
-      "bytes_written": 43629408256,
+      "wall_ns": 192018343334,
+      "total_ns": 191819364006,
+      "p50_ns": 3254053,
+      "p95_ns": 6150743,
+      "p99_ns": 11952621,
+      "max_ns": 280930793,
+      "bytes_written": 43693109248,
       "read_bytes": 40960,
-      "rchar": 10574840,
-      "ops_per_sec": 264.573
+      "rchar": 5176275,
+      "read_ios": 8,
+      "write_ios": 150666,
+      "device_read_bytes": 40960,
+      "device_write_bytes": 905236480,
+      "ops_per_sec": 260.392
     }
   ],
   "footprints": [
     {
       "point": "baseline",
-      "apparent_bytes": 209787760,
-      "allocated_bytes": 209817600,
-      "log_bytes": 209715200,
-      "files": 23
+      "apparent_bytes": 209832898,
+      "allocated_bytes": 209866752,
+      "log_bytes": 209764352,
+      "files": 24
     },
     {
       "point": "hot",
-      "apparent_bytes": 262344018,
-      "allocated_bytes": 287858688,
-      "log_bytes": 210182144,
+      "apparent_bytes": 263171533,
+      "allocated_bytes": 266809344,
+      "log_bytes": 210194432,
       "files": 30
     },
     {
       "point": "settled",
-      "apparent_bytes": 262386774,
-      "allocated_bytes": 262418432,
-      "log_bytes": 210210816,
+      "apparent_bytes": 263188524,
+      "allocated_bytes": 263217152,
+      "log_bytes": 210190336,
       "files": 29
     },
     {
       "point": "compacted",
-      "apparent_bytes": 242062422,
-      "allocated_bytes": 242094080,
-      "log_bytes": 210210816,
-      "files": 29
+      "apparent_bytes": 242152236,
+      "allocated_bytes": 242184192,
+      "log_bytes": 210264064,
+      "files": 30
     }
   ],
   "opens": [],
+  "reopen": {
+    "at": "read_disk",
+    "cache": "cold",
+    "kind": "restart",
+    "wall_ns": 503818728,
+    "read_bytes": 225280,
+    "rchar": 1258610794,
+    "read_calls": 1422,
+    "read_ios": 42,
+    "write_ios": 76,
+    "device_read_bytes": 225280,
+    "device_write_bytes": 299008
+  },
   "census": [],
   "notes": [
     "Retains no superseded versions: `replace_one` overwrites the document and the previous one is unrecoverable.",
