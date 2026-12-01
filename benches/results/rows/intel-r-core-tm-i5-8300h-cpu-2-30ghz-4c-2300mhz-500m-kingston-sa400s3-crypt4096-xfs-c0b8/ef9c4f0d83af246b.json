@@ -114,16 +114,20 @@
     {
       "name": "update",
       "count": 50000,
-      "wall_ns": 21696814704,
-      "total_ns": 21567198140,
-      "p50_ns": 224056,
-      "p95_ns": 432448,
-      "p99_ns": 1506248,
-      "max_ns": 232072405,
-      "bytes_written": 580325376,
+      "wall_ns": 22386422757,
+      "total_ns": 22237854548,
+      "p50_ns": 226564,
+      "p95_ns": 434364,
+      "p99_ns": 1816382,
+      "max_ns": 195095170,
+      "bytes_written": 556322816,
       "read_bytes": 0,
-      "rchar": 190007155,
-      "ops_per_sec": 2304.486
+      "rchar": 181277206,
+      "read_ios": 0,
+      "write_ios": 5536,
+      "device_read_bytes": 0,
+      "device_write_bytes": 160542720,
+      "ops_per_sec": 2233.497
     }
   ],
   "footprints": [
@@ -136,27 +140,40 @@
     },
     {
       "point": "hot",
-      "apparent_bytes": 258204218,
-      "allocated_bytes": 268148736,
-      "log_bytes": 209981440,
+      "apparent_bytes": 257917161,
+      "allocated_bytes": 263929856,
+      "log_bytes": 209960960,
       "files": 30
     },
     {
       "point": "settled",
-      "apparent_bytes": 258192415,
-      "allocated_bytes": 258224128,
-      "log_bytes": 209985536,
+      "apparent_bytes": 257920097,
+      "allocated_bytes": 257949696,
+      "log_bytes": 209973248,
       "files": 29
     },
     {
       "point": "compacted",
-      "apparent_bytes": 258280576,
-      "allocated_bytes": 258314240,
+      "apparent_bytes": 258019135,
+      "allocated_bytes": 258052096,
       "log_bytes": 210046976,
       "files": 30
     }
   ],
   "opens": [],
+  "reopen": {
+    "at": "read_disk",
+    "cache": "cold",
+    "kind": "restart",
+    "wall_ns": 504413859,
+    "read_bytes": 225280,
+    "rchar": 1258612306,
+    "read_calls": 1422,
+    "read_ios": 43,
+    "write_ios": 76,
+    "device_read_bytes": 225280,
+    "device_write_bytes": 315392
+  },
   "census": [],
   "notes": [
     "Retains no superseded versions: `replace_one` overwrites the document and the previous one is unrecoverable.",
