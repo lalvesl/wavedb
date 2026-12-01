@@ -1,13 +1,13 @@
 <section id="v1v2">
 <div class="head">
-<p class="eyebrow rise">V1 e V2 · o começo</p>
-<h2 class="rise" style="--i:1">Primeiro, uma tabela de hash</h2>
+<p class="eyebrow rise">{{v1v2.eyebrow}}</p>
+<h2 class="rise" style="--i:1">{{v1v2.title}}</h2>
 </div>
 <div class="two">
 <div class="card rise" style="--i:2">
-<p class="vtag">V1</p>
-<h3>HashMap</h3>
-<svg width="720" height="220" viewBox="0 0 720 220" aria-label="Chaves caindo em quatro baldes de uma tabela de hash">
+<p class="vtag">{{v1v2.vtag_1}}</p>
+<h3>{{v1v2.h3_1}}</h3>
+<svg width="720" height="220" viewBox="0 0 720 220" aria-label="{{v1v2.aria_1}}">
 <rect x="40" y="60" width="130" height="140" rx="10" fill="none" stroke="#0A1F33" stroke-width="3"/>
 <rect x="210" y="60" width="130" height="140" rx="10" fill="none" stroke="#0A1F33" stroke-width="3"/>
 <rect x="380" y="60" width="130" height="140" rx="10" fill="none" stroke="#0A1F33" stroke-width="3"/>
@@ -27,12 +27,12 @@
 <circle cx="655" cy="175" r="12" fill="#0A1F33"><animate attributeName="opacity" values="0;0;1" dur="1.7s" begin="0s"/></circle>
 <circle cx="575" cy="140" r="12" fill="#0A1F33"><animate attributeName="opacity" values="0;0;1" dur="1.9s" begin="0s"/></circle>
 </svg>
-<p class="sm soft">Id → bytes numa HashMap. Rápida e simples, mas tudo precisa caber na RAM, não há ordem e reabrir é reler tudo.</p>
+<p class="sm soft">{{v1v2.p_1}}</p>
 </div>
 <div class="card rise" style="--i:3">
-<p class="vtag">V2</p>
-<h3>Hashing linear</h3>
-<svg width="720" height="220" viewBox="0 0 720 220" aria-label="Uma fila de baldes, um ponteiro de split andando sob eles, um balde cheio esticado esperando a vez e dois baldes novos surgindo no fim">
+<p class="vtag">{{v1v2.vtag_2}}</p>
+<h3>{{v1v2.h3_2}}</h3>
+<svg width="720" height="220" viewBox="0 0 720 220" aria-label="{{v1v2.aria_2}}">
 <rect x="20" y="70" width="70" height="120" rx="8" fill="#E2ECE8" stroke="#0A1F33" stroke-width="3"/>
 <rect x="104" y="70" width="70" height="120" rx="8" fill="#E2ECE8" stroke="#0A1F33" stroke-width="3"/>
 <rect x="188" y="70" width="70" height="120" rx="8" fill="#E2ECE8" stroke="#0A1F33" stroke-width="3"/>
@@ -43,8 +43,8 @@
 <rect x="608" y="70" width="70" height="120" rx="8" fill="#CDEFEA" stroke="#0B7A6E" stroke-width="3" stroke-dasharray="8 6"><animate attributeName="opacity" values="0;0;1" dur="2.0s" begin="0s"/></rect>
 <polygon points="55,198 41,216 69,216" fill="#0B7A6E"><animateTransform attributeName="transform" type="translate" values="0 0;84 0;168 0;0 0" dur="6s" begin="0s" repeatCount="indefinite"/></polygon>
 </svg>
-<p class="sm soft">As páginas vão para o disco. A tabela cresce um balde por vez, na vez do ponteiro, não no balde que encheu: o laranja estica e espera a vez.</p>
+<p class="sm soft">{{v1v2.p_2}}</p>
 </div>
 </div>
-<aside>V1: uma HashMap de Id para bytes. Funciona, mas tudo vive na RAM, não há ordem e reabrir é reler tudo. V2: hashing linear com páginas no disco. O ponteiro de split anda pelos baldes e divide um por vez; um balde que encheu fora da vez fica elástico, ocupando mais blocos, até o ponteiro chegar nele.</aside>
+<aside>{{v1v2.notes}}</aside>
 </section>
