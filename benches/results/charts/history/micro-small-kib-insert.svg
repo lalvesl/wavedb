@@ -1,5 +1,5 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="1370" height="732" viewBox="0 0 1370 732" font-family="Helvetica, Arial, sans-serif" role="img" aria-label="micro (small) · KiB/insert (lower is better)">
-<rect width="1370" height="732" fill="#ffffff"/>
+<svg xmlns="http://www.w3.org/2000/svg" width="1420" height="732" viewBox="0 0 1420 732" font-family="Helvetica, Arial, sans-serif" role="img" aria-label="micro (small) · KiB/insert (lower is better)">
+<rect width="1420" height="732" fill="#ffffff"/>
 <text x="12.0" y="26.0" font-size="16" fill="#222222" text-anchor="start" font-weight="bold">micro (small) · KiB/insert (lower is better)</text>
 <text x="12.0" y="44.0" font-size="11" fill="#666666" text-anchor="start">wavedb, every run of every lane, oldest to newest</text>
 <rect x="12.0" y="54.0" width="10.0" height="10.0" fill="#56B4E9" stroke="#333333" stroke-width="0.6"/>
@@ -9,16 +9,16 @@
 <rect x="245.0" y="54.0" width="10.0" height="10.0" fill="#0072B2" stroke="#333333" stroke-width="0.6"/>
 <text x="260.0" y="63.0" font-size="11" fill="#222222" text-anchor="start">wavedb/single</text>
 <text x="68.0" y="90.0" font-size="13" fill="#222222" text-anchor="start" font-weight="bold">relaxed</text>
-<text x="668.0" y="90.0" font-size="10" fill="#666666" text-anchor="end">scale 0 to 80</text>
-<line x1="68.0" y1="352.0" x2="668.0" y2="352.0" stroke="#222222" stroke-width="1"/>
+<text x="693.0" y="90.0" font-size="10" fill="#666666" text-anchor="end">scale 0 to 80</text>
+<line x1="68.0" y1="352.0" x2="693.0" y2="352.0" stroke="#222222" stroke-width="1"/>
 <text x="62.0" y="355.5" font-size="10" fill="#666666" text-anchor="end">0</text>
-<line x1="68.0" y1="292.0" x2="668.0" y2="292.0" stroke="#e0e0e0" stroke-width="1"/>
+<line x1="68.0" y1="292.0" x2="693.0" y2="292.0" stroke="#e0e0e0" stroke-width="1"/>
 <text x="62.0" y="295.5" font-size="10" fill="#666666" text-anchor="end">20</text>
-<line x1="68.0" y1="232.0" x2="668.0" y2="232.0" stroke="#e0e0e0" stroke-width="1"/>
+<line x1="68.0" y1="232.0" x2="693.0" y2="232.0" stroke="#e0e0e0" stroke-width="1"/>
 <text x="62.0" y="235.5" font-size="10" fill="#666666" text-anchor="end">40</text>
-<line x1="68.0" y1="172.0" x2="668.0" y2="172.0" stroke="#e0e0e0" stroke-width="1"/>
+<line x1="68.0" y1="172.0" x2="693.0" y2="172.0" stroke="#e0e0e0" stroke-width="1"/>
 <text x="62.0" y="175.5" font-size="10" fill="#666666" text-anchor="end">60</text>
-<line x1="68.0" y1="112.0" x2="668.0" y2="112.0" stroke="#e0e0e0" stroke-width="1"/>
+<line x1="68.0" y1="112.0" x2="693.0" y2="112.0" stroke="#e0e0e0" stroke-width="1"/>
 <text x="62.0" y="115.5" font-size="10" fill="#666666" text-anchor="end">80</text>
 <rect x="84.5" y="169.9" width="6.0" height="182.1" fill="#0072B2" stroke="#333333" stroke-width="0.6"/>
 <text x="83.5" y="366.0" font-size="10" fill="#222222" text-anchor="end" transform="rotate(-60 83.5 366.0)">3945a91 2026-10-09</text>
@@ -96,6 +96,10 @@
 <rect x="652.5" y="351.7" width="6.0" height="0.3" fill="#009E73" stroke="#333333" stroke-width="0.6"/>
 <rect x="659.5" y="351.7" width="6.0" height="0.3" fill="#0072B2" stroke="#333333" stroke-width="0.6"/>
 <text x="658.5" y="366.0" font-size="10" fill="#222222" text-anchor="end" transform="rotate(-60 658.5 366.0)">8ef455e 2026-12-04</text>
+<rect x="670.5" y="351.7" width="6.0" height="0.3" fill="#56B4E9" stroke="#333333" stroke-width="0.6"/>
+<rect x="677.5" y="351.7" width="6.0" height="0.3" fill="#009E73" stroke="#333333" stroke-width="0.6"/>
+<rect x="684.5" y="351.7" width="6.0" height="0.3" fill="#0072B2" stroke="#333333" stroke-width="0.6"/>
+<text x="683.5" y="366.0" font-size="10" fill="#222222" text-anchor="end" transform="rotate(-60 683.5 366.0)">640546e 2026-12-04</text>
 <rect x="68.0" y="456.0" width="25.0" height="22.0" fill="#eef2f6"/>
 <text x="80.5" y="471.0" font-size="10" fill="#222222" text-anchor="middle">A</text>
 <rect x="93.0" y="456.0" width="25.0" height="22.0" fill="#f7f1e6"/>
@@ -131,71 +135,68 @@
 <rect x="543.0" y="456.0" width="100.0" height="22.0" fill="#f7f1e6"/>
 <text x="593.0" y="471.0" font-size="10" fill="#222222" text-anchor="middle">L</text>
 <line x1="543.0" y1="112.0" x2="543.0" y2="478.0" stroke="#888888" stroke-width="1" stroke-dasharray="4,3"/>
-<rect x="643.0" y="456.0" width="25.0" height="22.0" fill="#eef2f6"/>
-<text x="655.5" y="471.0" font-size="10" fill="#222222" text-anchor="middle">M</text>
+<rect x="643.0" y="456.0" width="50.0" height="22.0" fill="#eef2f6"/>
+<text x="668.0" y="471.0" font-size="10" fill="#222222" text-anchor="middle">M</text>
 <line x1="643.0" y1="112.0" x2="643.0" y2="478.0" stroke="#888888" stroke-width="1" stroke-dasharray="4,3"/>
-<text x="748.0" y="90.0" font-size="13" fill="#222222" text-anchor="start" font-weight="bold">durable</text>
-<text x="1348.0" y="90.0" font-size="10" fill="#666666" text-anchor="end">scale 0 to 400</text>
-<line x1="748.0" y1="352.0" x2="1348.0" y2="352.0" stroke="#222222" stroke-width="1"/>
-<text x="742.0" y="355.5" font-size="10" fill="#666666" text-anchor="end">0</text>
-<line x1="748.0" y1="292.0" x2="1348.0" y2="292.0" stroke="#e0e0e0" stroke-width="1"/>
-<text x="742.0" y="295.5" font-size="10" fill="#666666" text-anchor="end">100</text>
-<line x1="748.0" y1="232.0" x2="1348.0" y2="232.0" stroke="#e0e0e0" stroke-width="1"/>
-<text x="742.0" y="235.5" font-size="10" fill="#666666" text-anchor="end">200</text>
-<line x1="748.0" y1="172.0" x2="1348.0" y2="172.0" stroke="#e0e0e0" stroke-width="1"/>
-<text x="742.0" y="175.5" font-size="10" fill="#666666" text-anchor="end">300</text>
-<line x1="748.0" y1="112.0" x2="1348.0" y2="112.0" stroke="#e0e0e0" stroke-width="1"/>
-<text x="742.0" y="115.5" font-size="10" fill="#666666" text-anchor="end">400</text>
-<rect x="764.5" y="266.7" width="6.0" height="85.3" fill="#0072B2" stroke="#333333" stroke-width="0.6"/>
-<text x="763.5" y="366.0" font-size="10" fill="#222222" text-anchor="end" transform="rotate(-60 763.5 366.0)">3945a91 2026-10-09</text>
-<rect x="789.5" y="266.9" width="6.0" height="85.1" fill="#0072B2" stroke="#333333" stroke-width="0.6"/>
-<text x="788.5" y="366.0" font-size="10" fill="#222222" text-anchor="end" transform="rotate(-60 788.5 366.0)">0fee104 2026-10-09</text>
-<rect x="814.5" y="188.3" width="6.0" height="163.7" fill="#0072B2" stroke="#333333" stroke-width="0.6"/>
-<text x="813.5" y="366.0" font-size="10" fill="#222222" text-anchor="end" transform="rotate(-60 813.5 366.0)">4590276 2026-10-17</text>
-<rect x="839.5" y="168.7" width="6.0" height="183.3" fill="#0072B2" stroke="#333333" stroke-width="0.6"/>
-<text x="838.5" y="366.0" font-size="10" fill="#222222" text-anchor="end" transform="rotate(-60 838.5 366.0)">7adaa11 2026-10-17</text>
-<rect x="864.5" y="231.0" width="6.0" height="121.0" fill="#0072B2" stroke="#333333" stroke-width="0.6"/>
-<text x="863.5" y="366.0" font-size="10" fill="#222222" text-anchor="end" transform="rotate(-60 863.5 366.0)">e63a9d0 2026-10-18</text>
-<rect x="875.5" y="239.4" width="6.0" height="112.6" fill="#56B4E9" stroke="#333333" stroke-width="0.6"/>
-<rect x="889.5" y="230.4" width="6.0" height="121.6" fill="#0072B2" stroke="#333333" stroke-width="0.6"/>
-<text x="888.5" y="366.0" font-size="10" fill="#222222" text-anchor="end" transform="rotate(-60 888.5 366.0)">1fd1c9f 2026-10-18</text>
-<rect x="900.5" y="239.1" width="6.0" height="112.9" fill="#56B4E9" stroke="#333333" stroke-width="0.6"/>
-<rect x="914.5" y="231.3" width="6.0" height="120.7" fill="#0072B2" stroke="#333333" stroke-width="0.6"/>
-<text x="913.5" y="366.0" font-size="10" fill="#222222" text-anchor="end" transform="rotate(-60 913.5 366.0)">5fc77d4 2026-10-23</text>
-<rect x="925.5" y="240.3" width="6.0" height="111.7" fill="#56B4E9" stroke="#333333" stroke-width="0.6"/>
-<rect x="939.5" y="237.8" width="6.0" height="114.2" fill="#0072B2" stroke="#333333" stroke-width="0.6"/>
-<text x="938.5" y="366.0" font-size="10" fill="#222222" text-anchor="end" transform="rotate(-60 938.5 366.0)">404a19b 2026-10-31</text>
-<rect x="950.5" y="258.0" width="6.0" height="94.0" fill="#56B4E9" stroke="#333333" stroke-width="0.6"/>
-<rect x="964.5" y="256.5" width="6.0" height="95.5" fill="#0072B2" stroke="#333333" stroke-width="0.6"/>
-<text x="963.5" y="366.0" font-size="10" fill="#222222" text-anchor="end" transform="rotate(-60 963.5 366.0)">32f83e5 2026-11-08</text>
-<rect x="975.5" y="304.6" width="6.0" height="47.4" fill="#56B4E9" stroke="#333333" stroke-width="0.6"/>
-<rect x="989.5" y="303.7" width="6.0" height="48.3" fill="#0072B2" stroke="#333333" stroke-width="0.6"/>
-<text x="988.5" y="366.0" font-size="10" fill="#222222" text-anchor="end" transform="rotate(-60 988.5 366.0)">60d8d88 2026-11-13</text>
-<rect x="1000.5" y="344.3" width="6.0" height="7.7" fill="#56B4E9" stroke="#333333" stroke-width="0.6"/>
-<text x="1013.5" y="366.0" font-size="10" fill="#222222" text-anchor="end" transform="rotate(-60 1013.5 366.0)">54a7aad 2026-11-13</text>
-<text x="1038.5" y="366.0" font-size="10" fill="#222222" text-anchor="end" transform="rotate(-60 1038.5 366.0)">2fae3a5 2026-11-14</text>
-<rect x="1050.5" y="347.1" width="6.0" height="4.9" fill="#56B4E9" stroke="#333333" stroke-width="0.6"/>
-<rect x="1064.5" y="347.9" width="6.0" height="4.1" fill="#0072B2" stroke="#333333" stroke-width="0.6"/>
-<text x="1063.5" y="366.0" font-size="10" fill="#222222" text-anchor="end" transform="rotate(-60 1063.5 366.0)">ee0fedc 2026-11-14</text>
-<rect x="1089.5" y="347.2" width="6.0" height="4.8" fill="#0072B2" stroke="#333333" stroke-width="0.6"/>
-<text x="1088.5" y="366.0" font-size="10" fill="#222222" text-anchor="end" transform="rotate(-60 1088.5 366.0)">a4fa4f2 2026-11-20</text>
-<rect x="1100.5" y="347.4" width="6.0" height="4.6" fill="#56B4E9" stroke="#333333" stroke-width="0.6"/>
-<rect x="1107.5" y="347.9" width="6.0" height="4.1" fill="#009E73" stroke="#333333" stroke-width="0.6"/>
-<rect x="1114.5" y="348.2" width="6.0" height="3.8" fill="#0072B2" stroke="#333333" stroke-width="0.6"/>
-<text x="1113.5" y="366.0" font-size="10" fill="#222222" text-anchor="end" transform="rotate(-60 1113.5 366.0)">3a395f6 2026-11-22</text>
-<rect x="1125.5" y="315.9" width="6.0" height="36.1" fill="#56B4E9" stroke="#333333" stroke-width="0.6"/>
-<rect x="1139.5" y="302.5" width="6.0" height="49.5" fill="#0072B2" stroke="#333333" stroke-width="0.6"/>
-<text x="1138.5" y="366.0" font-size="10" fill="#222222" text-anchor="end" transform="rotate(-60 1138.5 366.0)">7584828 2026-11-25</text>
-<rect x="1150.5" y="347.4" width="6.0" height="4.6" fill="#56B4E9" stroke="#333333" stroke-width="0.6"/>
-<rect x="1157.5" y="347.9" width="6.0" height="4.1" fill="#009E73" stroke="#333333" stroke-width="0.6"/>
-<rect x="1164.5" y="348.1" width="6.0" height="3.9" fill="#0072B2" stroke="#333333" stroke-width="0.6"/>
-<text x="1163.5" y="366.0" font-size="10" fill="#222222" text-anchor="end" transform="rotate(-60 1163.5 366.0)">a5aeb8d 2026-11-25</text>
-<rect x="1175.5" y="316.2" width="6.0" height="35.8" fill="#56B4E9" stroke="#333333" stroke-width="0.6"/>
-<rect x="1182.5" y="301.6" width="6.0" height="50.4" fill="#009E73" stroke="#333333" stroke-width="0.6"/>
-<rect x="1189.5" y="302.1" width="6.0" height="49.9" fill="#0072B2" stroke="#333333" stroke-width="0.6"/>
-<text x="1188.5" y="366.0" font-size="10" fill="#222222" text-anchor="end" transform="rotate(-60 1188.5 366.0)">0b3d284 2026-11-26</text>
-<rect x="1200.5" y="347.4" width="6.0" height="4.6" fill="#56B4E9" stroke="#333333" stroke-width="0.6"/>
-<rect x="1214.5" y="348.2" width="6.0" height="3.8" fill="#0072B2" stroke="#333333" stroke-width="0.6"/>
+<text x="773.0" y="90.0" font-size="13" fill="#222222" text-anchor="start" font-weight="bold">durable</text>
+<text x="1398.0" y="90.0" font-size="10" fill="#666666" text-anchor="end">scale 0 to 400</text>
+<line x1="773.0" y1="352.0" x2="1398.0" y2="352.0" stroke="#222222" stroke-width="1"/>
+<text x="767.0" y="355.5" font-size="10" fill="#666666" text-anchor="end">0</text>
+<line x1="773.0" y1="292.0" x2="1398.0" y2="292.0" stroke="#e0e0e0" stroke-width="1"/>
+<text x="767.0" y="295.5" font-size="10" fill="#666666" text-anchor="end">100</text>
+<line x1="773.0" y1="232.0" x2="1398.0" y2="232.0" stroke="#e0e0e0" stroke-width="1"/>
+<text x="767.0" y="235.5" font-size="10" fill="#666666" text-anchor="end">200</text>
+<line x1="773.0" y1="172.0" x2="1398.0" y2="172.0" stroke="#e0e0e0" stroke-width="1"/>
+<text x="767.0" y="175.5" font-size="10" fill="#666666" text-anchor="end">300</text>
+<line x1="773.0" y1="112.0" x2="1398.0" y2="112.0" stroke="#e0e0e0" stroke-width="1"/>
+<text x="767.0" y="115.5" font-size="10" fill="#666666" text-anchor="end">400</text>
+<rect x="789.5" y="266.7" width="6.0" height="85.3" fill="#0072B2" stroke="#333333" stroke-width="0.6"/>
+<text x="788.5" y="366.0" font-size="10" fill="#222222" text-anchor="end" transform="rotate(-60 788.5 366.0)">3945a91 2026-10-09</text>
+<rect x="814.5" y="266.9" width="6.0" height="85.1" fill="#0072B2" stroke="#333333" stroke-width="0.6"/>
+<text x="813.5" y="366.0" font-size="10" fill="#222222" text-anchor="end" transform="rotate(-60 813.5 366.0)">0fee104 2026-10-09</text>
+<rect x="839.5" y="188.3" width="6.0" height="163.7" fill="#0072B2" stroke="#333333" stroke-width="0.6"/>
+<text x="838.5" y="366.0" font-size="10" fill="#222222" text-anchor="end" transform="rotate(-60 838.5 366.0)">4590276 2026-10-17</text>
+<rect x="864.5" y="168.7" width="6.0" height="183.3" fill="#0072B2" stroke="#333333" stroke-width="0.6"/>
+<text x="863.5" y="366.0" font-size="10" fill="#222222" text-anchor="end" transform="rotate(-60 863.5 366.0)">7adaa11 2026-10-17</text>
+<rect x="889.5" y="231.0" width="6.0" height="121.0" fill="#0072B2" stroke="#333333" stroke-width="0.6"/>
+<text x="888.5" y="366.0" font-size="10" fill="#222222" text-anchor="end" transform="rotate(-60 888.5 366.0)">e63a9d0 2026-10-18</text>
+<rect x="900.5" y="239.4" width="6.0" height="112.6" fill="#56B4E9" stroke="#333333" stroke-width="0.6"/>
+<rect x="914.5" y="230.4" width="6.0" height="121.6" fill="#0072B2" stroke="#333333" stroke-width="0.6"/>
+<text x="913.5" y="366.0" font-size="10" fill="#222222" text-anchor="end" transform="rotate(-60 913.5 366.0)">1fd1c9f 2026-10-18</text>
+<rect x="925.5" y="239.1" width="6.0" height="112.9" fill="#56B4E9" stroke="#333333" stroke-width="0.6"/>
+<rect x="939.5" y="231.3" width="6.0" height="120.7" fill="#0072B2" stroke="#333333" stroke-width="0.6"/>
+<text x="938.5" y="366.0" font-size="10" fill="#222222" text-anchor="end" transform="rotate(-60 938.5 366.0)">5fc77d4 2026-10-23</text>
+<rect x="950.5" y="240.3" width="6.0" height="111.7" fill="#56B4E9" stroke="#333333" stroke-width="0.6"/>
+<rect x="964.5" y="237.8" width="6.0" height="114.2" fill="#0072B2" stroke="#333333" stroke-width="0.6"/>
+<text x="963.5" y="366.0" font-size="10" fill="#222222" text-anchor="end" transform="rotate(-60 963.5 366.0)">404a19b 2026-10-31</text>
+<rect x="975.5" y="258.0" width="6.0" height="94.0" fill="#56B4E9" stroke="#333333" stroke-width="0.6"/>
+<rect x="989.5" y="256.5" width="6.0" height="95.5" fill="#0072B2" stroke="#333333" stroke-width="0.6"/>
+<text x="988.5" y="366.0" font-size="10" fill="#222222" text-anchor="end" transform="rotate(-60 988.5 366.0)">32f83e5 2026-11-08</text>
+<rect x="1000.5" y="304.6" width="6.0" height="47.4" fill="#56B4E9" stroke="#333333" stroke-width="0.6"/>
+<rect x="1014.5" y="303.7" width="6.0" height="48.3" fill="#0072B2" stroke="#333333" stroke-width="0.6"/>
+<text x="1013.5" y="366.0" font-size="10" fill="#222222" text-anchor="end" transform="rotate(-60 1013.5 366.0)">60d8d88 2026-11-13</text>
+<rect x="1025.5" y="344.3" width="6.0" height="7.7" fill="#56B4E9" stroke="#333333" stroke-width="0.6"/>
+<text x="1038.5" y="366.0" font-size="10" fill="#222222" text-anchor="end" transform="rotate(-60 1038.5 366.0)">54a7aad 2026-11-13</text>
+<text x="1063.5" y="366.0" font-size="10" fill="#222222" text-anchor="end" transform="rotate(-60 1063.5 366.0)">2fae3a5 2026-11-14</text>
+<rect x="1075.5" y="347.1" width="6.0" height="4.9" fill="#56B4E9" stroke="#333333" stroke-width="0.6"/>
+<rect x="1089.5" y="347.9" width="6.0" height="4.1" fill="#0072B2" stroke="#333333" stroke-width="0.6"/>
+<text x="1088.5" y="366.0" font-size="10" fill="#222222" text-anchor="end" transform="rotate(-60 1088.5 366.0)">ee0fedc 2026-11-14</text>
+<rect x="1114.5" y="347.2" width="6.0" height="4.8" fill="#0072B2" stroke="#333333" stroke-width="0.6"/>
+<text x="1113.5" y="366.0" font-size="10" fill="#222222" text-anchor="end" transform="rotate(-60 1113.5 366.0)">a4fa4f2 2026-11-20</text>
+<rect x="1125.5" y="347.4" width="6.0" height="4.6" fill="#56B4E9" stroke="#333333" stroke-width="0.6"/>
+<rect x="1132.5" y="347.9" width="6.0" height="4.1" fill="#009E73" stroke="#333333" stroke-width="0.6"/>
+<rect x="1139.5" y="348.2" width="6.0" height="3.8" fill="#0072B2" stroke="#333333" stroke-width="0.6"/>
+<text x="1138.5" y="366.0" font-size="10" fill="#222222" text-anchor="end" transform="rotate(-60 1138.5 366.0)">3a395f6 2026-11-22</text>
+<rect x="1150.5" y="315.9" width="6.0" height="36.1" fill="#56B4E9" stroke="#333333" stroke-width="0.6"/>
+<rect x="1164.5" y="302.5" width="6.0" height="49.5" fill="#0072B2" stroke="#333333" stroke-width="0.6"/>
+<text x="1163.5" y="366.0" font-size="10" fill="#222222" text-anchor="end" transform="rotate(-60 1163.5 366.0)">7584828 2026-11-25</text>
+<rect x="1175.5" y="347.4" width="6.0" height="4.6" fill="#56B4E9" stroke="#333333" stroke-width="0.6"/>
+<rect x="1182.5" y="347.9" width="6.0" height="4.1" fill="#009E73" stroke="#333333" stroke-width="0.6"/>
+<rect x="1189.5" y="348.1" width="6.0" height="3.9" fill="#0072B2" stroke="#333333" stroke-width="0.6"/>
+<text x="1188.5" y="366.0" font-size="10" fill="#222222" text-anchor="end" transform="rotate(-60 1188.5 366.0)">a5aeb8d 2026-11-25</text>
+<rect x="1200.5" y="316.2" width="6.0" height="35.8" fill="#56B4E9" stroke="#333333" stroke-width="0.6"/>
+<rect x="1207.5" y="301.6" width="6.0" height="50.4" fill="#009E73" stroke="#333333" stroke-width="0.6"/>
+<rect x="1214.5" y="302.1" width="6.0" height="49.9" fill="#0072B2" stroke="#333333" stroke-width="0.6"/>
 <text x="1213.5" y="366.0" font-size="10" fill="#222222" text-anchor="end" transform="rotate(-60 1213.5 366.0)">0b3d284 2026-11-26</text>
 <rect x="1225.5" y="347.1" width="6.0" height="4.9" fill="#56B4E9" stroke="#333333" stroke-width="0.6"/>
 <rect x="1232.5" y="347.8" width="6.0" height="4.2" fill="#009E73" stroke="#333333" stroke-width="0.6"/>
