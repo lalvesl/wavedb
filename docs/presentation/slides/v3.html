@@ -1,12 +1,12 @@
 <section id="v3">
 <div class="head">
-<p class="eyebrow rise">V3 · a main3</p>
-<h2 class="rise" style="--i:1">Hashing extensível: páginas compartilhadas</h2>
+<p class="eyebrow rise">{{v3.eyebrow}}</p>
+<h2 class="rise" style="--i:1">{{v3.title}}</h2>
 </div>
 <div class="split">
 <div class="host" style="width:860px; height:560px">
 <!-- dir cells x40 w160 y=20+60i h60; pages A 560,40,260,120  B 560,190,260,120  C 560,340,260,80  D 560,450,260,80 -->
-<svg style="position:absolute; left:0; top:0" width="860" height="560" viewBox="0 0 860 560" aria-label="Diretório de oito entradas; quatro apontam para a página A, duas para B, uma para C e uma para D">
+<svg style="position:absolute; left:0; top:0" width="860" height="560" viewBox="0 0 860 560" aria-label="{{v3.aria}}">
 <rect x="40" y="20" width="160" height="480" fill="#FBFCFA" stroke="#0A1F33" stroke-width="2"/>
 <path d="M40 80 H200 M40 140 H200 M40 200 H200 M40 260 H200 M40 320 H200 M40 380 H200 M40 440 H200" stroke="#0A1F33" stroke-width="2"/>
 <rect x="560" y="40" width="260" height="120" rx="12" fill="#CDEFEA" stroke="#0A1F33" stroke-width="2"/>
@@ -22,26 +22,26 @@
 <path d="M200 230 C380 230, 380 380, 552 380" fill="none" stroke="#E0663F" stroke-width="3" stroke-dasharray="500" stroke-dashoffset="0"><animate attributeName="stroke-dashoffset" from="500" to="0" dur="1.1s" begin="0s"/></path>
 <path d="M200 470 C380 470, 380 490, 552 490" fill="none" stroke="#0A1F33" stroke-width="3" stroke-dasharray="500" stroke-dashoffset="0"><animate attributeName="stroke-dashoffset" from="500" to="0" dur="1.5s" begin="0s"/></path>
 </svg>
-<p class="lbl-c mono" style="left:40px; top:34px; width:160px">000</p>
-<p class="lbl-c mono" style="left:40px; top:94px; width:160px">001</p>
-<p class="lbl-c mono" style="left:40px; top:154px; width:160px">010</p>
-<p class="lbl-c mono" style="left:40px; top:214px; width:160px">011</p>
-<p class="lbl-c mono" style="left:40px; top:274px; width:160px">100</p>
-<p class="lbl-c mono" style="left:40px; top:334px; width:160px">101</p>
-<p class="lbl-c mono" style="left:40px; top:394px; width:160px">110</p>
-<p class="lbl-c mono" style="left:40px; top:454px; width:160px">111</p>
-<p class="lbl-c" style="left:560px; top:84px; width:260px">A: ℓ=1, 4 setas</p>
-<p class="lbl-c" style="left:560px; top:234px; width:260px">B: ℓ=2, 2 setas</p>
-<p class="lbl-c" style="left:560px; top:364px; width:260px">C: ℓ=3</p>
-<p class="lbl-c" style="left:560px; top:474px; width:260px">D: ℓ=3</p>
-<p class="lbl soft" style="left:40px; top:516px; width:400px">diretório, d = 3</p>
+<p class="lbl-c mono" style="left:40px; top:34px; width:160px">{{v3.lbl-c_1}}</p>
+<p class="lbl-c mono" style="left:40px; top:94px; width:160px">{{v3.lbl-c_2}}</p>
+<p class="lbl-c mono" style="left:40px; top:154px; width:160px">{{v3.lbl-c_3}}</p>
+<p class="lbl-c mono" style="left:40px; top:214px; width:160px">{{v3.lbl-c_4}}</p>
+<p class="lbl-c mono" style="left:40px; top:274px; width:160px">{{v3.lbl-c_5}}</p>
+<p class="lbl-c mono" style="left:40px; top:334px; width:160px">{{v3.lbl-c_6}}</p>
+<p class="lbl-c mono" style="left:40px; top:394px; width:160px">{{v3.lbl-c_7}}</p>
+<p class="lbl-c mono" style="left:40px; top:454px; width:160px">{{v3.lbl-c_8}}</p>
+<p class="lbl-c" style="left:560px; top:84px; width:260px">{{v3.lbl-c_9}}</p>
+<p class="lbl-c" style="left:560px; top:234px; width:260px">{{v3.lbl-c_10}}</p>
+<p class="lbl-c" style="left:560px; top:364px; width:260px">{{v3.lbl-c_11}}</p>
+<p class="lbl-c" style="left:560px; top:474px; width:260px">{{v3.lbl-c_12}}</p>
+<p class="lbl soft" style="left:40px; top:516px; width:400px">{{v3.lbl}}</p>
 </div>
 <div class="stack">
-<p class="soft rise" style="--i:2">O diretório tem 2^d entradas, e várias apontam para a mesma página (ℓ é a profundidade local dela).</p>
-<p class="soft rise" style="--i:3">Uma página cheia se divide sozinha, na rodada que a escreveu.</p>
-<p class="soft rise" style="--i:4">O diretório dobra copiando a si mesmo: nenhum registro se move.</p>
-<p class="warn rise" style="--i:5">O limite: o hash espalha tudo. Sem ordem, listas e índices viraram segmentos com um índice esparso por cima.</p>
+<p class="soft rise" style="--i:2">{{v3.p_1}}</p>
+<p class="soft rise" style="--i:3">{{v3.p_2}}</p>
+<p class="soft rise" style="--i:4">{{v3.p_3}}</p>
+<p class="warn rise" style="--i:5">{{v3.warn}}</p>
 </div>
 </div>
-<aside>A versão da main3. Pelos bits baixos do hash, as entradas 000, 010, 100 e 110 caem todas na página A, que tem profundidade local 1. Quando A encher, ela se divide sozinha e metade das setas passa para a nova página, sem mexer no resto. O problema é que hash não tem ordem: “os pedidos do usuário por data” exigia estruturas extras por cima.</aside>
+<aside>{{v3.notes}}</aside>
 </section>
