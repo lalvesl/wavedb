@@ -1,34 +1,34 @@
 <section id="wirepipe" class="dark">
 <div class="head">
-<p class="eyebrow rise">Wire · pipelines e views</p>
-<h2 class="rise" style="--i:1">Um só caminho de entrada e saída</h2>
+<p class="eyebrow rise">{{wirepipe.eyebrow}}</p>
+<h2 class="rise" style="--i:1">{{wirepipe.title}}</h2>
 </div>
 <div class="wire-grid">
 <div class="stack">
 <div class="code-card rise" style="--i:2">
-<p class="tag">RFC 0092 · pipelines</p>
+<p class="tag">{{wirepipe.tag}}</p>
 <p class="code">let bytes = encode(&amp;user)<br>&#160;&#160;&#160;&#160;.checked().compress()<br>&#160;&#160;&#160;&#160;.encrypt(&amp;key, nonce)<br>&#160;&#160;&#160;&#160;.to_bytes()?;<br><br>let u: User = decode(&amp;bytes)<br>&#160;&#160;&#160;&#160;.checked().decrypt(&amp;key)<br>&#160;&#160;&#160;&#160;.decompress().value()?;<br><br>let r: UserRef&lt;'_&gt; =<br>&#160;&#160;&#160;&#160;decode(&amp;plain).view()?;</p>
 </div>
-<p class="point">Wire&lt;T&gt;: um buffer, Send, e ele mesmo é WaveWire. Um #[server] devolve Vec&lt;Wire&lt;T&gt;&gt; e nada é recodificado.</p>
+<p class="point">{{wirepipe.point_1}}</p>
 </div>
 <div class="stack">
-<p class="bytes-l">O frame no disco: os estágios sempre na mesma ordem</p>
+<p class="bytes-l">{{wirepipe.bytes-l}}</p>
 <div class="anat">
-<div class="cell c-b pop" style="width:170px; --i:5"><p class="cell-t">crc32</p><p class="cell-s">4 B</p></div>
-<div class="cell c-d pop" style="width:200px; --i:4"><p class="cell-t">nonce</p><p class="cell-s">12 B</p></div>
-<div class="cell c-a pop" style="width:460px; --i:3"><p class="cell-t">AES-256-GCM-SIV</p><p class="cell-s">de zstd([stack][heap])</p></div>
-<div class="cell c-d pop" style="width:200px; --i:4"><p class="cell-t">tag</p><p class="cell-s">16 B</p></div>
+<div class="cell c-b pop" style="width:170px; --i:5"><p class="cell-t">{{wirepipe.cell-t_1}}</p><p class="cell-s">{{wirepipe.cell-s_1}}</p></div>
+<div class="cell c-d pop" style="width:200px; --i:4"><p class="cell-t">{{wirepipe.cell-t_2}}</p><p class="cell-s">{{wirepipe.cell-s_2}}</p></div>
+<div class="cell c-a pop" style="width:460px; --i:3"><p class="cell-t">{{wirepipe.cell-t_3}}</p><p class="cell-s">{{wirepipe.cell-s_3}}</p></div>
+<div class="cell c-d pop" style="width:200px; --i:4"><p class="cell-t">{{wirepipe.cell-t_4}}</p><p class="cell-s">{{wirepipe.cell-s_4}}</p></div>
 </div>
-<p class="point">Escrita: compress → encrypt → crc32. Leitura ao contrário. O crc é o de fora: um scrub verifica sem a chave.</p>
+<p class="point">{{wirepipe.point_2}}</p>
 <table class="cost rise" style="--i:6">
-<tr><th style="width:52%">decode contra view (criterion, 2,3 GHz)</th><th style="width:24%">decode</th><th style="width:24%">view</th></tr>
-<tr><td>Thing, ~260 B</td><td>152 ns</td><td>79 ns</td></tr>
-<tr><td>Doc: 1 KiB + 16 strings</td><td>1,02 µs</td><td>347 ns</td></tr>
-<tr><td>Vec&lt;u8&gt; de 64 KiB</td><td>2,68 µs</td><td>2,7 ns</td></tr>
-<tr><td>Página de 391 registros, raw</td><td>67 µs</td><td>17 µs</td></tr>
+<tr><th style="width:52%">{{wirepipe.r1c1}}</th><th style="width:24%">{{wirepipe.r1c2}}</th><th style="width:24%">{{wirepipe.r1c3}}</th></tr>
+<tr><td>{{wirepipe.r2c1}}</td><td>{{wirepipe.r2c2}}</td><td>{{wirepipe.r2c3}}</td></tr>
+<tr><td>{{wirepipe.r3c1}}</td><td>{{wirepipe.r3c2}}</td><td>{{wirepipe.r3c3}}</td></tr>
+<tr><td>{{wirepipe.r4c1}}</td><td>{{wirepipe.r4c2}}</td><td>{{wirepipe.r4c3}}</td></tr>
+<tr><td>{{wirepipe.r5c1}}</td><td>{{wirepipe.r5c2}}</td><td>{{wirepipe.r5c3}}</td></tr>
 </table>
-<p class="point">No navegador, gzip e AES-GCM do WebCrypto; um codec e uma cifra por pipeline, checados em tipo.</p>
+<p class="point">{{wirepipe.point_3}}</p>
 </div>
 </div>
-<aside>Não existe to_wire solto: tudo passa por encode e decode, e os estágios são encadeados. checked põe um crc32 por fora, compress usa zstd, encrypt usa AES-256-GCM-SIV. A ordem é fixa, qualquer que seja a ordem das chamadas. Na leitura, value copia para o tipo dono, view devolve a gêmea emprestada, UserRef, que lê direto do buffer: para 64 KiB de bytes, 2,7 nanossegundos contra 2,68 microssegundos. E o Wire é ele mesmo serializável, então o servidor devolve o que leu sem recodificar.</aside>
+<aside>{{wirepipe.notes}}</aside>
 </section>
