@@ -30,7 +30,7 @@ members = [
 # it links the competitor drivers (rusqlite today; mongodb/tokio-postgres/
 # mysql_async in later phases), and none of those may enter the shipped
 # dependency graph or `cargo deny check`'s audit surface.
-exclude = ["benches"]
+exclude = ["benches", "slides"]
 
 [workspace.package]
 edition = "2024"
