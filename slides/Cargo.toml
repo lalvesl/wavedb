@@ -1,0 +1,23 @@
+[package]
+name = "slides"
+version = "0.1.0"
+edition = "2024"
+publish = false
+description = "Serves the WaveDB talk deck (docs/presentation) as a web page with include and translation tags."
+
+# Independent of the main workspace (which excludes this folder).
+[workspace]
+
+[lib]
+name = "slides"
+path = "src/lib.rs"
+
+[[bin]]
+name = "slides"
+path = "src/main.rs"
+
+[dependencies]
+actix-web = { version = "4", default-features = false, features = ["macros"] }
+serde = { version = "1", features = ["derive"] }
+serde_json = { version = "1", features = ["preserve_order"] }
+toml = "0.8"
