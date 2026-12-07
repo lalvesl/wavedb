@@ -1,0 +1,78 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1194" height="456" viewBox="0 0 1194 456" font-family="Helvetica, Arial, sans-serif" role="img" aria-label="read_disk/s (higher is better)">
+<rect width="1194" height="456" fill="#ffffff"/>
+<text x="12.0" y="26.0" font-size="16" fill="#222222" text-anchor="start" font-weight="bold">read_disk/s (higher is better)</text>
+<text x="12.0" y="44.0" font-size="11" fill="#666666" text-anchor="start">micro (small) · 2026-12-04T21-14Z</text>
+<text x="68.0" y="72.0" font-size="13" fill="#222222" text-anchor="start" font-weight="bold">relaxed</text>
+<text x="580.0" y="72.0" font-size="10" fill="#666666" text-anchor="end">scale 0 to 300,000</text>
+<line x1="68.0" y1="326.0" x2="580.0" y2="326.0" stroke="#222222" stroke-width="1"/>
+<text x="62.0" y="329.5" font-size="10" fill="#666666" text-anchor="end">0</text>
+<line x1="68.0" y1="246.0" x2="580.0" y2="246.0" stroke="#e0e0e0" stroke-width="1"/>
+<text x="62.0" y="249.5" font-size="10" fill="#666666" text-anchor="end">100,000</text>
+<line x1="68.0" y1="166.0" x2="580.0" y2="166.0" stroke="#e0e0e0" stroke-width="1"/>
+<text x="62.0" y="169.5" font-size="10" fill="#666666" text-anchor="end">200,000</text>
+<line x1="68.0" y1="86.0" x2="580.0" y2="86.0" stroke="#e0e0e0" stroke-width="1"/>
+<text x="62.0" y="89.5" font-size="10" fill="#666666" text-anchor="end">300,000</text>
+<rect x="80.2" y="91.6" width="39.7" height="234.4" fill="#56B4E9" stroke="#333333" stroke-width="0.6"/>
+<text x="100.0" y="86.6" font-size="10" fill="#222222" text-anchor="middle">293,003.4</text>
+<text x="104.0" y="342.0" font-size="10" fill="#222222" text-anchor="end" transform="rotate(-35 104.0 342.0)">wavedb/multi</text>
+<rect x="144.2" y="259.0" width="39.7" height="67.0" fill="#009E73" stroke="#333333" stroke-width="0.6"/>
+<text x="164.0" y="254.0" font-size="10" fill="#222222" text-anchor="middle">83,720.9</text>
+<text x="168.0" y="342.0" font-size="10" fill="#222222" text-anchor="end" transform="rotate(-35 168.0 342.0)">wavedb/object</text>
+<rect x="208.2" y="237.4" width="39.7" height="88.6" fill="#0072B2" stroke="#333333" stroke-width="0.6"/>
+<text x="228.0" y="232.4" font-size="10" fill="#222222" text-anchor="middle">110,753.7</text>
+<text x="232.0" y="342.0" font-size="10" fill="#222222" text-anchor="end" transform="rotate(-35 232.0 342.0)">wavedb/single</text>
+<rect x="272.2" y="321.9" width="39.7" height="4.1" fill="#E69F00" stroke="#333333" stroke-width="0.6"/>
+<text x="292.0" y="316.9" font-size="10" fill="#222222" text-anchor="middle">5,161.5</text>
+<text x="296.0" y="342.0" font-size="10" fill="#222222" text-anchor="end" transform="rotate(-35 296.0 342.0)">mongodb</text>
+<rect x="336.2" y="317.6" width="39.7" height="8.4" fill="#D55E00" stroke="#333333" stroke-width="0.6"/>
+<text x="356.0" y="312.6" font-size="10" fill="#222222" text-anchor="middle">10,550</text>
+<text x="360.0" y="342.0" font-size="10" fill="#222222" text-anchor="end" transform="rotate(-35 360.0 342.0)">mysql</text>
+<rect x="400.2" y="317.1" width="39.7" height="8.9" fill="#F0E442" stroke="#333333" stroke-width="0.6"/>
+<text x="420.0" y="312.1" font-size="10" fill="#222222" text-anchor="middle">11,080.9</text>
+<text x="424.0" y="342.0" font-size="10" fill="#222222" text-anchor="end" transform="rotate(-35 424.0 342.0)">postgres</text>
+<rect x="464.2" y="310.3" width="39.7" height="15.7" fill="#999999" stroke="#333333" stroke-width="0.6"/>
+<text x="484.0" y="305.3" font-size="10" fill="#222222" text-anchor="middle">19,614.2</text>
+<text x="488.0" y="342.0" font-size="10" fill="#222222" text-anchor="end" transform="rotate(-35 488.0 342.0)">sqlite</text>
+<rect x="528.2" y="292.3" width="39.7" height="33.7" fill="#882255" stroke="#333333" stroke-width="0.6"/>
+<text x="548.0" y="287.3" font-size="10" fill="#222222" text-anchor="middle">42,095.7</text>
+<text x="552.0" y="342.0" font-size="10" fill="#222222" text-anchor="end" transform="rotate(-35 552.0 342.0)">valkey</text>
+<text x="660.0" y="72.0" font-size="13" fill="#222222" text-anchor="start" font-weight="bold">durable</text>
+<text x="1172.0" y="72.0" font-size="10" fill="#666666" text-anchor="end">scale 0 to 100,000</text>
+<line x1="660.0" y1="326.0" x2="1172.0" y2="326.0" stroke="#222222" stroke-width="1"/>
+<text x="654.0" y="329.5" font-size="10" fill="#666666" text-anchor="end">0</text>
+<line x1="660.0" y1="278.0" x2="1172.0" y2="278.0" stroke="#e0e0e0" stroke-width="1"/>
+<text x="654.0" y="281.5" font-size="10" fill="#666666" text-anchor="end">20,000</text>
+<line x1="660.0" y1="230.0" x2="1172.0" y2="230.0" stroke="#e0e0e0" stroke-width="1"/>
+<text x="654.0" y="233.5" font-size="10" fill="#666666" text-anchor="end">40,000</text>
+<line x1="660.0" y1="182.0" x2="1172.0" y2="182.0" stroke="#e0e0e0" stroke-width="1"/>
+<text x="654.0" y="185.5" font-size="10" fill="#666666" text-anchor="end">60,000</text>
+<line x1="660.0" y1="134.0" x2="1172.0" y2="134.0" stroke="#e0e0e0" stroke-width="1"/>
+<text x="654.0" y="137.5" font-size="10" fill="#666666" text-anchor="end">80,000</text>
+<line x1="660.0" y1="86.0" x2="1172.0" y2="86.0" stroke="#e0e0e0" stroke-width="1"/>
+<text x="654.0" y="89.5" font-size="10" fill="#666666" text-anchor="end">100,000</text>
+<rect x="672.2" y="124.9" width="39.7" height="201.1" fill="#56B4E9" stroke="#333333" stroke-width="0.6"/>
+<text x="692.0" y="119.9" font-size="10" fill="#222222" text-anchor="middle">83,796.9</text>
+<text x="696.0" y="342.0" font-size="10" fill="#222222" text-anchor="end" transform="rotate(-35 696.0 342.0)">wavedb/multi</text>
+<rect x="736.2" y="254.1" width="39.7" height="71.9" fill="#009E73" stroke="#333333" stroke-width="0.6"/>
+<text x="756.0" y="249.1" font-size="10" fill="#222222" text-anchor="middle">29,963.2</text>
+<text x="760.0" y="342.0" font-size="10" fill="#222222" text-anchor="end" transform="rotate(-35 760.0 342.0)">wavedb/object</text>
+<rect x="800.2" y="258.8" width="39.7" height="67.2" fill="#0072B2" stroke="#333333" stroke-width="0.6"/>
+<text x="820.0" y="253.8" font-size="10" fill="#222222" text-anchor="middle">27,982</text>
+<text x="824.0" y="342.0" font-size="10" fill="#222222" text-anchor="end" transform="rotate(-35 824.0 342.0)">wavedb/single</text>
+<rect x="864.2" y="314.2" width="39.7" height="11.8" fill="#E69F00" stroke="#333333" stroke-width="0.6"/>
+<text x="884.0" y="309.2" font-size="10" fill="#222222" text-anchor="middle">4,903.8</text>
+<text x="888.0" y="342.0" font-size="10" fill="#222222" text-anchor="end" transform="rotate(-35 888.0 342.0)">mongodb</text>
+<rect x="928.2" y="304.2" width="39.7" height="21.8" fill="#D55E00" stroke="#333333" stroke-width="0.6"/>
+<text x="948.0" y="299.2" font-size="10" fill="#222222" text-anchor="middle">9,090.7</text>
+<text x="952.0" y="342.0" font-size="10" fill="#222222" text-anchor="end" transform="rotate(-35 952.0 342.0)">mysql</text>
+<rect x="992.2" y="295.9" width="39.7" height="30.1" fill="#F0E442" stroke="#333333" stroke-width="0.6"/>
+<text x="1012.0" y="290.9" font-size="10" fill="#222222" text-anchor="middle">12,541.1</text>
+<text x="1016.0" y="342.0" font-size="10" fill="#222222" text-anchor="end" transform="rotate(-35 1016.0 342.0)">postgres</text>
+<rect x="1056.2" y="268.5" width="39.7" height="57.5" fill="#999999" stroke="#333333" stroke-width="0.6"/>
+<text x="1076.0" y="263.5" font-size="10" fill="#222222" text-anchor="middle">23,958.6</text>
+<text x="1080.0" y="342.0" font-size="10" fill="#222222" text-anchor="end" transform="rotate(-35 1080.0 342.0)">sqlite</text>
+<rect x="1120.2" y="224.0" width="39.7" height="102.0" fill="#882255" stroke="#333333" stroke-width="0.6"/>
+<text x="1140.0" y="219.0" font-size="10" fill="#222222" text-anchor="middle">42,509.9</text>
+<text x="1144.0" y="342.0" font-size="10" fill="#222222" text-anchor="end" transform="rotate(-35 1144.0 342.0)">valkey</text>
+<text x="12.0" y="446.0" font-size="10" fill="#666666" text-anchor="start">Linear scale from zero; each panel has its own scale.</text>
+</svg>
