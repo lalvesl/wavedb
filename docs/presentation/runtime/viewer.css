@@ -1,0 +1,41 @@
+/* Viewer chrome: a fixed 1920x1080 canvas, scaled to the window by viewer.js. */
+
+html, body { margin: 0; height: 100%; background: #0A1F33; overflow: hidden; }
+
+#deck { position: fixed; inset: 0; overflow: hidden; background: #0A1F33; }
+
+/* The slide is the containing block of its pinned children. */
+#deck > section {
+  display: none;
+  position: relative;
+  width: 1920px;
+  height: 1080px;
+  box-sizing: border-box;
+  overflow: hidden;
+  transform-origin: 0 0;
+}
+#deck > section.active { display: flex; }
+#deck > section[hidden] { display: none; }
+
+/* Speaker notes are never shown. */
+aside { display: none !important; }
+
+#counter {
+  position: fixed;
+  right: 14px;
+  bottom: 10px;
+  font: 600 14px/1 'Inter', Arial, sans-serif;
+  color: #B9D3DA;
+  opacity: 0.75;
+  pointer-events: none;
+  user-select: none;
+}
+
+/* Custom elements the slides use. */
+x-icon { display: inline-block; flex: none; }
+x-icon > svg { display: block; width: 100%; height: 100%; }
+
+/* The border only carries the stroke width; viewer.js reads it, then clears it. */
+x-connector { display: block; position: relative; flex: none; box-sizing: border-box; border: 2px solid transparent; }
+x-connector[x1] { position: absolute; left: 0; top: 0; width: 0; height: 0; }
+x-connector > svg { position: absolute; left: 0; top: 0; overflow: visible; pointer-events: none; }
