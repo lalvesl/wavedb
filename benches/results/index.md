@@ -2959,6 +2959,124 @@ within a panel only.
 Rows: every digest in the tables above (`row`), under
 `benches/results/rows/intel-r-core-tm-i5-8300h-cpu-2-30ghz-4c-2300mhz-500m-kingston-sa400s3-crypt4096-xfs-c0b8/`.
 
+## `2026-12-04T21-14Z` · intel-r-core-tm-i5-8300h-cpu-2-30ghz-4c-2300mhz-500m-kingston-sa400s3-crypt4096-xfs-c0b8 · `640546e`
+
+`micro`, `small` tier (200 000 live records / 50.8 MB logical), caged (500 MB, 4
+CPUs), clock pinned at 2.3 GHz, `forced`, `mongodb`, `mysql`, `postgres`,
+`sqlite`, `valkey` and `wavedb` (16 rows). Peer versions: MongoDB `8.2.12`,
+MySQL `8.4.11`, PostgreSQL `18.6`, SQLite `3.53.3`, Valkey `9.1.2`.
+
+### micro
+
+| system | durability | code | row | insert/s | read_hot/s | read_cold/s | read_disk/s | update/s | KiB/insert | write IO/insert | KiB/update | write IO/update | disk B/read_hot | disk IO/read_hot | disk B/read_cold | disk IO/read_cold | disk B/read_disk | disk IO/read_disk | disk B/update | disk IO/update | reopen ms | reopen disk MB | reopen disk IO | peak MB | compacted MB |
+|---|---|---|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|
+| mongodb/- | durable | — | 524f66c7 | 324.1 | 5344.5 | 5405 | 4903.8 | 260.4 | 4.9 | 2.16 | 17.7 | 3.01 | 0 | 0 | 0 | 0 | 451 | 0.0165 | 1 | 0.00016 | 504 | 0.225 | 42 | 267 | 242.2 |
+| mongodb/- | relaxed | — | ef9c4f0d | 5303.8 | 5411.5 | 5212.3 | 5161.5 | 2233.5 | 0.5 | 0.00983 | 3.1 | 0.111 | 0 | 0 | 0 | 0 | 446 | 0.0181 | 0 | 0 | 504 | 0.225 | 43 | 264 | 258.1 |
+| mysql/- | durable | — | ad33575a | 366.4 | 13725.6 | 9287.4 | 9090.7 | 301.4 | 6.8 | 2.3 | 40.8 | 3.75 | 0 | 0 | 1084 | 0.0662 | 1120 | 0.0684 | 28 | 0.00172 | 1179 | 34.9 | 1221 | 290 | 280.8 |
+| mysql/- | relaxed | — | 486dcbdb | 6569.3 | 14218.5 | 10639.7 | 10550 | 5228.1 | 2.1 | 0.0574 | 7.7 | 0.261 | 0 | 0 | 1084 | 0.0662 | 1086 | 0.0663 | 14 | 0.00086 | 1167 | 36.7 | 1332 | 290 | 280.8 |
+| postgres/- | durable | — | 4ed5835d | 403.2 | 22698.8 | 21764.8 | 12541.1 | 381.9 | 9.8 | 2.01 | 9.7 | 2 | 0 | 0 | 0 | 0 | 1306 | 0.137 | 62 | 0.00514 | 208 | 1.17 | 60 | 240 | 225 |
+| postgres/- | relaxed | — | 756351f2 | 11562.2 | 21866.7 | 21117.4 | 11080.9 | 15045.5 | 1.6 | 0.0212 | 0.6 | 0.005 | 0 | 0 | 0 | 0 | 1306 | 0.137 | 41 | 0.00414 | 214 | 1.17 | 60 | 249 | 243.9 |
+| sqlite/- | durable | — | a2a20103 | 427.9 | 109038.7 | 110188.9 | 23958.6 | 417.1 | 15.4 | 2.46 | 20.8 | 3.76 | 0 | 0 | 0 | 0 | 1124 | 0.23 | 4 | 0.0009 | 2.26 | 0.0164 | 2 | 72 | 56.8 |
+| sqlite/- | relaxed | — | b94e9448 | 4335.7 | 109747.2 | 110470.6 | 19614.2 | 6515.6 | 11.4 | 0.535 | 16.8 | 1.82 | 0 | 0 | 0 | 0 | 1124 | 0.23 | 4 | 0.0009 | 2.13 | 0.0164 | 2 | 68 | 56.8 |
+| valkey/- | durable | — | 3dfe6224 | 215.5 | 42977.3 | 43027 | 42509.9 | 212.4 | 8.4 | 3.11 | 8.5 | 3.12 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 1882 | 88.5 | 684 | 226 | 45.4 |
+| valkey/- | relaxed | — | 09e8f923 | 22175.9 | 43080.6 | 43083.7 | 42095.7 | 14254.6 | 0.4 | 0.0036 | 0.4 | 0.00372 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0.00008 | 1999 | 88.5 | 683 | 223 | 45.4 |
+| wavedb/multi | durable | `640546e` | 65eb55e6 | 311.8 | 319501.4 | 108675.6 | 83796.9 | 279.4 | 12.5 | 2 | 24.4 | 2.03 | 125 | 0.0153 | 192 | 0.0235 | 278 | 0.034 | 948 | 0.148 | 126 | 6.75 | 59 | 2666 | 82 |
+| wavedb/multi | relaxed | `640546e` | e73518be | 93480.2 | 1955238.6 | 756466.8 | 293003.4 | 16523.7 | 0.1 | 0.00048 | 1.1 | 0.00902 | 0 | 0 | 0 | 0 | 81 | 0.00338 | 113 | 0.00256 | 289 | 11 | 416 | 65 | 17.2 |
+| wavedb/object | durable | `640546e` | c28c8b3a | 160.2 | 134697.8 | 34100.2 | 29963.2 | 98 | 13.4 | 3.01 | 44.2 | 3.24 | 127 | 0.0155 | 550 | 0.0672 | 728 | 0.0889 | 6088 | 0.767 | 215 | 13.7 | 109 | 2624 | 81.5 |
+| wavedb/object | relaxed | `640546e` | 5dfb236f | 15021.1 | 532678.6 | 212354.7 | 83720.9 | 4366.9 | 0.1 | 0.00167 | 2.5 | 0.0228 | 0 | 0 | 0 | 0 | 221 | 0.00876 | 30 | 0.00156 | 37.1 | 1.59 | 20 | 121 | 31.2 |
+| wavedb/single | durable | `640546e` | 1d611429 | 190.5 | 131854.8 | 40372.2 | 27982 | 157.5 | 10 | 3 | 21.6 | 3.03 | 133 | 0.0163 | 450 | 0.0549 | 736 | 0.0898 | 424 | 0.087 | 93.9 | 4.15 | 36 | 2121 | 79.1 |
+| wavedb/single | relaxed | `640546e` | 5e7574ce | 23158.4 | 561663.2 | 228482.1 | 110753.7 | 8478.1 | 0.1 | 0.000745 | 1.2 | 0.00964 | 0 | 0 | 0 | 0 | 222 | 0.00834 | 11 | 0.00048 | 455 | 17.1 | 1094 | 80 | 17.4 |
+
+`KiB/<phase>` and `disk B/<phase>`: the bytes the disk wrote and read per
+operation, from the same source as the IO columns beside them (so bytes and
+requests describe the same reads and writes, partial pages and readahead
+included): `wbytes`/`rbytes` of the cgroup's `io.stat`, or the sectors of
+`/proc/diskstats` x 512, as the row's `io_source` says. Rows recorded before
+2026-12-04 have no `io_source` and use the process counters instead
+(`write_bytes` and `read_bytes` of `/proc/<pid>/io`, a server's processes
+included).
+`write IO/<phase>` and `disk IO/<phase>`: the write and read requests the
+disk completed per operation (3 significant digits; often far below 1,
+because one request carries many operations), from the row's cage:
+`rios`/`wios` of the cgroup's `io.stat` for the device under the run
+directory (counted once, not again for the disk beneath an encryption
+layer), or, when the cage has no `io.stat`, the deltas of `/proc/diskstats`
+for that device (noisier: it is machine-wide). The row's `io_source` names
+which. The object store's process is in the cage, so `wavedb/object` is
+counted too. A dash for a row recorded before these existed.
+
+`reopen ms`, `reopen disk MB` and `reopen disk IO` (micro): what it cost to
+bring the system back before `read_disk`, in total and not per operation.
+At that boundary each system is stopped, its files are dropped from the OS
+page cache and it is started again, outside every measured window; these
+columns are that start, from the moment it begins until the system answers
+reads with its data loaded (Valkey answers `-LOADING` while it replays its
+AOF, and the window ends at the first `+PONG`; the SQL servers and MongoDB
+when they accept a query; SQLite when the connection has read its header).
+The stop (its shutdown checkpoint) and the page-cache drop are not in it, nor
+the client's reconnect. Disk MB and IO are the reads the device served in
+the window (the same source as `disk B` and `disk IO`: the cgroup's `io.stat`
+or `/proc/diskstats`, as `io_source` says; a row without one shows the
+process counters' bytes and no IO). Valkey pays here what the others pay per
+read: its `read_disk` reads memory. WaveDB's `read_disk` does not restart the
+store (it empties its caches), so its columns are the timed open of the
+store's files as the workload left them, with the page cache dropped first,
+from its disk (`opens`, `written`, cold); `wavedb/object` includes its
+gateway's reads. A dash for a row recorded before this was measured.
+
+Charts: one per table column, relaxed on the left and durable on the right;
+each panel is scaled linearly from zero on its own, so heights compare
+within a panel only.
+
+#### micro charts
+
+![micro: insert/s](charts/intel-r-core-tm-i5-8300h-cpu-2-30ghz-4c-2300mhz-500m-kingston-sa400s3-crypt4096-xfs-c0b8/2026-12-04T21-14Z/micro-small-insert-per-s.svg)
+
+![micro: read_hot/s](charts/intel-r-core-tm-i5-8300h-cpu-2-30ghz-4c-2300mhz-500m-kingston-sa400s3-crypt4096-xfs-c0b8/2026-12-04T21-14Z/micro-small-read-hot-per-s.svg)
+
+![micro: read_cold/s](charts/intel-r-core-tm-i5-8300h-cpu-2-30ghz-4c-2300mhz-500m-kingston-sa400s3-crypt4096-xfs-c0b8/2026-12-04T21-14Z/micro-small-read-cold-per-s.svg)
+
+![micro: read_disk/s](charts/intel-r-core-tm-i5-8300h-cpu-2-30ghz-4c-2300mhz-500m-kingston-sa400s3-crypt4096-xfs-c0b8/2026-12-04T21-14Z/micro-small-read-disk-per-s.svg)
+
+![micro: update/s](charts/intel-r-core-tm-i5-8300h-cpu-2-30ghz-4c-2300mhz-500m-kingston-sa400s3-crypt4096-xfs-c0b8/2026-12-04T21-14Z/micro-small-update-per-s.svg)
+
+![micro: KiB/insert](charts/intel-r-core-tm-i5-8300h-cpu-2-30ghz-4c-2300mhz-500m-kingston-sa400s3-crypt4096-xfs-c0b8/2026-12-04T21-14Z/micro-small-kib-insert.svg)
+
+![micro: write IO/insert](charts/intel-r-core-tm-i5-8300h-cpu-2-30ghz-4c-2300mhz-500m-kingston-sa400s3-crypt4096-xfs-c0b8/2026-12-04T21-14Z/micro-small-write-io-insert.svg)
+
+![micro: KiB/update](charts/intel-r-core-tm-i5-8300h-cpu-2-30ghz-4c-2300mhz-500m-kingston-sa400s3-crypt4096-xfs-c0b8/2026-12-04T21-14Z/micro-small-kib-update.svg)
+
+![micro: write IO/update](charts/intel-r-core-tm-i5-8300h-cpu-2-30ghz-4c-2300mhz-500m-kingston-sa400s3-crypt4096-xfs-c0b8/2026-12-04T21-14Z/micro-small-write-io-update.svg)
+
+![micro: disk B/read_hot](charts/intel-r-core-tm-i5-8300h-cpu-2-30ghz-4c-2300mhz-500m-kingston-sa400s3-crypt4096-xfs-c0b8/2026-12-04T21-14Z/micro-small-disk-b-read-hot.svg)
+
+![micro: disk IO/read_hot](charts/intel-r-core-tm-i5-8300h-cpu-2-30ghz-4c-2300mhz-500m-kingston-sa400s3-crypt4096-xfs-c0b8/2026-12-04T21-14Z/micro-small-disk-io-read-hot.svg)
+
+![micro: disk B/read_cold](charts/intel-r-core-tm-i5-8300h-cpu-2-30ghz-4c-2300mhz-500m-kingston-sa400s3-crypt4096-xfs-c0b8/2026-12-04T21-14Z/micro-small-disk-b-read-cold.svg)
+
+![micro: disk IO/read_cold](charts/intel-r-core-tm-i5-8300h-cpu-2-30ghz-4c-2300mhz-500m-kingston-sa400s3-crypt4096-xfs-c0b8/2026-12-04T21-14Z/micro-small-disk-io-read-cold.svg)
+
+![micro: disk B/read_disk](charts/intel-r-core-tm-i5-8300h-cpu-2-30ghz-4c-2300mhz-500m-kingston-sa400s3-crypt4096-xfs-c0b8/2026-12-04T21-14Z/micro-small-disk-b-read-disk.svg)
+
+![micro: disk IO/read_disk](charts/intel-r-core-tm-i5-8300h-cpu-2-30ghz-4c-2300mhz-500m-kingston-sa400s3-crypt4096-xfs-c0b8/2026-12-04T21-14Z/micro-small-disk-io-read-disk.svg)
+
+![micro: disk B/update](charts/intel-r-core-tm-i5-8300h-cpu-2-30ghz-4c-2300mhz-500m-kingston-sa400s3-crypt4096-xfs-c0b8/2026-12-04T21-14Z/micro-small-disk-b-update.svg)
+
+![micro: disk IO/update](charts/intel-r-core-tm-i5-8300h-cpu-2-30ghz-4c-2300mhz-500m-kingston-sa400s3-crypt4096-xfs-c0b8/2026-12-04T21-14Z/micro-small-disk-io-update.svg)
+
+![micro: reopen ms](charts/intel-r-core-tm-i5-8300h-cpu-2-30ghz-4c-2300mhz-500m-kingston-sa400s3-crypt4096-xfs-c0b8/2026-12-04T21-14Z/micro-small-reopen-ms.svg)
+
+![micro: reopen disk MB](charts/intel-r-core-tm-i5-8300h-cpu-2-30ghz-4c-2300mhz-500m-kingston-sa400s3-crypt4096-xfs-c0b8/2026-12-04T21-14Z/micro-small-reopen-disk-mb.svg)
+
+![micro: reopen disk IO](charts/intel-r-core-tm-i5-8300h-cpu-2-30ghz-4c-2300mhz-500m-kingston-sa400s3-crypt4096-xfs-c0b8/2026-12-04T21-14Z/micro-small-reopen-disk-io.svg)
+
+![micro: peak MB](charts/intel-r-core-tm-i5-8300h-cpu-2-30ghz-4c-2300mhz-500m-kingston-sa400s3-crypt4096-xfs-c0b8/2026-12-04T21-14Z/micro-small-peak-mb.svg)
+
+![micro: compacted MB](charts/intel-r-core-tm-i5-8300h-cpu-2-30ghz-4c-2300mhz-500m-kingston-sa400s3-crypt4096-xfs-c0b8/2026-12-04T21-14Z/micro-small-compacted-mb.svg)
+
+Rows: every digest in the tables above (`row`), under
+`benches/results/rows/intel-r-core-tm-i5-8300h-cpu-2-30ghz-4c-2300mhz-500m-kingston-sa400s3-crypt4096-xfs-c0b8/`.
+
 <!-- wavedb-history:start -->
 
 ## WaveDB history
@@ -2981,15 +3099,33 @@ dashed line marks a change of lane (another disk, filesystem or clock).
 
 ![micro (small) · KiB/insert](charts/history/micro-small-kib-insert.svg)
 
+![micro (small) · write IO/insert](charts/history/micro-small-write-io-insert.svg)
+
 ![micro (small) · KiB/update](charts/history/micro-small-kib-update.svg)
+
+![micro (small) · write IO/update](charts/history/micro-small-write-io-update.svg)
 
 ![micro (small) · disk B/read_hot](charts/history/micro-small-disk-b-read-hot.svg)
 
+![micro (small) · disk IO/read_hot](charts/history/micro-small-disk-io-read-hot.svg)
+
 ![micro (small) · disk B/read_cold](charts/history/micro-small-disk-b-read-cold.svg)
+
+![micro (small) · disk IO/read_cold](charts/history/micro-small-disk-io-read-cold.svg)
 
 ![micro (small) · disk B/read_disk](charts/history/micro-small-disk-b-read-disk.svg)
 
+![micro (small) · disk IO/read_disk](charts/history/micro-small-disk-io-read-disk.svg)
+
 ![micro (small) · disk B/update](charts/history/micro-small-disk-b-update.svg)
+
+![micro (small) · disk IO/update](charts/history/micro-small-disk-io-update.svg)
+
+![micro (small) · reopen ms](charts/history/micro-small-reopen-ms.svg)
+
+![micro (small) · reopen disk MB](charts/history/micro-small-reopen-disk-mb.svg)
+
+![micro (small) · reopen disk IO](charts/history/micro-small-reopen-disk-io.svg)
 
 ![micro (small) · peak MB](charts/history/micro-small-peak-mb.svg)
 
