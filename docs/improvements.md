@@ -19,12 +19,16 @@ written before them reads `—` until it is rated. A difficulty of
 | entry | area | difficulty | gain |
 |---|---|---|---|
 | [Most leaves of an index hold one entry](#most-leaves-of-an-index-hold-one-entry) | Storage | medium | xhigh |
+| [A durable write in a store of its own files takes three requests](#a-durable-write-in-a-store-of-its-own-files-takes-three-requests) | Storage | low | high |
 | [A whole entry's read copies every delta of it](#a-whole-entrys-read-copies-every-delta-of-it) | Storage | medium | high |
+| [A relaxed store reopens with a thousand reads](#a-relaxed-store-reopens-with-a-thousand-reads) | Storage | medium | high |
+| [A save rewrites its anchor's whole page](#a-save-rewrites-its-anchors-whole-page) | Storage | high | high |
 | [The node's compaction triggers know nothing of deltas](#the-nodes-compaction-triggers-know-nothing-of-deltas) | Storage | low | medium |
 | [A delta slot's pages keep the engine's usual size](#a-delta-slots-pages-keep-the-engines-usual-size) | Storage | low | medium |
 | [The object store writes no deltas](#the-object-store-writes-no-deltas) | Storage | high | medium |
 | [A list's records are copied out of a lane scan](#a-lists-records-are-copied-out-of-a-lane-scan) | Wire | medium | medium |
 | [A view from the record cache without the check](#a-view-from-the-record-cache-without-the-check) | Wire | xhigh | medium |
+| [A durable store peaks at forty times its data on disk](#a-durable-store-peaks-at-forty-times-its-data-on-disk) | Storage | unknown | medium |
 | [`in_run` collects a run's tails per lookup](#in_run-collects-a-runs-tails-per-lookup) | Storage | low | low |
 | [`pages --all` calls a page of a deleted file dead](#pages---all-calls-a-page-of-a-deleted-file-dead) | Inspect | medium | low |
 | [A leaf is searched with branches](#a-leaf-is-searched-with-branches) | Storage | high | low |
@@ -436,6 +440,81 @@ order of cost:
   newest durable batch names, freed since by a batch not yet durable, or
   a cleanup would cut a run a crash reopens from.
 - **Decided** 2026-12-04, reading the inspector's `alloc --ranges`.
+
+### A save rewrites its anchor's whole page
+
+- **Now.** A lane's writes to an entry that has a page are deltas
+  ([RFC 0087](../rfcs/0087-one-ordered-structure-writes-as-deltas-PLANNED.md)
+  §3), but anchors and derived slots, the `Id`-keyed records, keep the old
+  path: a save's `Put` of the anchor, and the superseded version's `Set` at
+  its derived slot beside it, make the settle rewrite the whole page they
+  fall in. An insert lands at the tail (its anchor's `KEY` is the insert
+  instant); a save lands wherever the record was born, in the middle. In
+  the micro bench (2026-12-04T21-14Z, relaxed) an update writes 1.1 to
+  1.2 KiB and 0.0096 requests to the disk, against an insert's 0.1 KiB and
+  0.00075: each settle round of random updates rewrites hundreds of pages,
+  each whole.
+- **Instead.** RFC 0087's "anchors later": anchors and derived slots get
+  delta slots like a lane's, a save writing only the new record, the fold
+  merging it into the page later. A save should then cost about what an
+  insert does.
+- **Difficulty / gain.** high / high. It reaches the `Put` path, the
+  `Expect` guard and the reads that resolve a record from its anchor's
+  page today (every walk ends at an anchor), and the object store, which
+  writes no deltas yet. The gain is every update's write cost, the
+  operation most applications do most.
+- **Decided** 2026-12-04, reading the first run with request counts.
+
+### A durable write in a store of its own files takes three requests
+
+- **Now.** In the micro bench (2026-12-04T21-14Z, durable) an insert costs
+  3.0 write requests on `wavedb/single` and `wavedb/object`, 2.0 on
+  `wavedb/multi` and on PostgreSQL. The guess, not yet verified: a store
+  writing its own files (`Storage::Own`) appends past the file's end, so
+  every `fsync` also journals the inode's new size, while the storage
+  thread writes into space already there.
+- **Instead.** Check it first: append and `fsync` against `fallocate`d
+  space on the bench disk, counting requests. If the size change is the
+  third request, preallocate the active data file (`fallocate`, a step
+  ahead of the writes) and sync with `fdatasync`, which then has no
+  metadata to journal.
+- **Difficulty / gain.** low / high. A few lines where a data file opens
+  and grows, and the allocator's notion of a file's end must ignore the
+  preallocated tail. A third fewer requests on every durable write.
+- **Decided** 2026-12-04, reading the first run with request counts.
+
+### A relaxed store reopens with a thousand reads
+
+- **Now.** The cold open after the micro bench (2026-12-04T21-14Z) reads,
+  on `wavedb/single`, 17.1 MB in 1094 requests (455 ms) when the store was
+  written relaxed, against 4.2 MB in 36 (94 ms) when it was written
+  durable; `wavedb/multi` 416 against 59. PostgreSQL restarts in 60, MySQL
+  in about 1 300, Valkey in about 680 (its whole AOF, 88 MB). The walk
+  from the root reads one header a link, and the index records it rebuilds
+  from lie scattered across many of them.
+- **Instead.** First see why with `wavedb-inspect` on a relaxed store:
+  how many headers the walk reads, how far apart, and what each restates.
+  Then make the open's reads few and large (RFC 0085's restate cadence,
+  and its 16 against 4 blocks read at once, are the first knobs).
+- **Difficulty / gain.** medium / high. The open is what a restart, a
+  crash and a client cache's start cost; the durable store already shows
+  it can be 36 requests.
+- **Decided** 2026-12-04, reading the first run with `reopen` measured.
+
+### A durable store peaks at forty times its data on disk
+
+- **Now.** In the micro bench a durable `wavedb` row peaks at 2.1 to
+  2.7 GB allocated on disk for 50.8 MB of logical data (relaxed: 65 to
+  121 MB), back to about 80 MB once compacted; the same at 8ef455e
+  (2.1 GB). The likely cause is that each durable batch writes a window of
+  its own (pages and header, whole blocks) and frees what it supersedes
+  only for a later cleanup, but it is not measured where the space goes.
+- **Instead.** Find where it goes with `wavedb-inspect` (`alloc`, `pages
+  --all`) on a durable store before its compaction, then decide: reuse
+  freed runs sooner, or compact on a lower ceiling during durable streams.
+- **Difficulty / gain.** unknown / medium. Disk is the cheaper resource
+  here, but 40x is a cleanup bill every durable workload pays.
+- **Decided** 2026-12-04, reading the first run with request counts.
 
 ## Inspect
 
