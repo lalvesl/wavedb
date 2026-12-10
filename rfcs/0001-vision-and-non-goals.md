@@ -2,7 +2,7 @@
 
 - **Status:** Accepted
 - **Crates:** all
-- **Reference:** root `readme.md`
+- **Reference:** root `README.md`
 
 ## Summary
 
