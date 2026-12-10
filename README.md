@@ -9,7 +9,7 @@ schema runs in the browser, in the app and on the server.
 
 [![Rust 1.99](https://img.shields.io/badge/rust-1.99-orange?logo=rust)](rust-toolchain.toml)
 [![Edition 2024](https://img.shields.io/badge/edition-2024-orange)](Cargo.toml)
-[![License: MIT OR Apache-2.0](https://img.shields.io/badge/license-MIT%20OR%20Apache--2.0-blue)](Cargo.toml)
+[![License: MIT](https://img.shields.io/badge/license-MIT-blue)](LICENSE)
 [![unsafe: forbidden](https://img.shields.io/badge/unsafe-forbidden-success)](docs/development_standards.md)
 [![Status: research](https://img.shields.io/badge/status-research%20%2F%20pre--release-yellow)](#status)
 
@@ -294,12 +294,4 @@ ad-hoc SQL engine. Reads are `get`, collection walks and server functions.
 
 ## License
 
-Dual-licensed under **MIT or Apache-2.0**, at your option.
-
----
-
-<div align="center">
-
-Made by **Lucas Alves de Lima** · [lalvesl.com](https://lalvesl.com)
-
-</div>
+[MIT](LICENSE).
